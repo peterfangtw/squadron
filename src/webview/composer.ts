@@ -1168,18 +1168,3 @@ $('send').onclick = () => {
   submit();
   if (($('chat-rename') as HTMLInputElement).hidden) focusBox();
 };
-
-/**
- * The script half of the shell's `cursor: text`: a press in the box outside a
- * control puts the caret in the text.
- *
- * `mousedown` with the default prevented: by `click`, the press has moved
- * focus, and on the gap under the last line the caret arrives and leaves.
- * `closest`, not a target test: a press can land on a glyph inside a control.
- */
-document.querySelector<HTMLElement>('.shell')?.addEventListener('mousedown', (e) => {
-  const at = e.target as HTMLElement | null;
-  if (!at || at.closest('button, textarea, input, a, [role="button"], #input')) return;
-  e.preventDefault();
-  focusBox();
-});

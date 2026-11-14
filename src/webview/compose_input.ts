@@ -60,6 +60,21 @@ export function mount(options: Options): ComposeInput {
   });
   const toolbar = formatbar.attachFormatbar(options.formatbar, editor);
   editor.update({ onFormat: (formats) => toolbar.paint(formats) });
+  const shell = options.input.closest<HTMLElement>('.shell');
+  const focusBlankSpace = (event: MouseEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (
+      event.button !== 0 ||
+      options.locked() ||
+      !target ||
+      target.closest('button, textarea, input, select, a, [role="button"], .ProseMirror')
+    )
+      return;
+    // Prevent the press from moving focus away again after the editor takes it.
+    event.preventDefault();
+    editor.focus();
+  };
+  shell?.addEventListener('mousedown', focusBlankSpace);
   const detach = mentions.attachMentions(editor.selection, {
     opened: () => options.opened(),
     sources: () => options.sources(),
@@ -132,6 +147,7 @@ export function mount(options: Options): ComposeInput {
       if (disposed) return;
       disposed = true;
       detach();
+      shell?.removeEventListener('mousedown', focusBlankSpace);
       options.input.removeEventListener('paste', paste, true);
       editor.destroy();
     }
@@ -209,6 +225,7 @@ export function workflowSlot(
       root.replaceChildren(
         picker.picker({
           label: 'Apply workflow…',
+          floating: true,
           options: workflows.map((workflow) => ({
             id: workflow.id,
             label: workflow.label,
@@ -227,14 +244,29 @@ export function choiceControls(
 ): { render(): void; dispose(): void } {
   const model = kit.dropdownTrigger('', 'model');
   const effort = kit.dropdownTrigger('', 'effort');
+  const effortContext = (): ChoiceContext => {
+    const ctx = context();
+    return {
+      ...ctx,
+      target: ctx.target ?? (ctx.allowDefault ? boardSettings.startingPick() : undefined)
+    };
+  };
   model.wrap.append(
-    kit.opensMenu(model.wrap, model.button, 'start', (menu) =>
-      boardSettings.modelChoices(menu, context())
+    kit.opensMenu(
+      model.wrap,
+      model.button,
+      'start',
+      (menu) => boardSettings.modelChoices(menu, context()),
+      true
     )
   );
   effort.wrap.append(
-    kit.opensMenu(effort.wrap, effort.button, 'start', (menu) =>
-      boardSettings.effortChoices(menu, context())
+    kit.opensMenu(
+      effort.wrap,
+      effort.button,
+      'start',
+      (menu) => boardSettings.effortChoices(menu, effortContext()),
+      true
     )
   );
   root.append(model.wrap, effort.wrap);
@@ -242,12 +274,23 @@ export function choiceControls(
     render: () => {
       if (kit.heldOpen(model.wrap) || kit.heldOpen(effort.wrap)) return;
       const ctx = context();
+      const target = effortContext().target;
       const selected = ctx.models.find(
-        (row) => row.value === ctx.target?.model && row.window === ctx.target?.window
+        (row) => row.value === target?.model && row.window === target?.window
       );
-      model.label.textContent = selected?.name ?? ctx.target?.model ?? 'Current default';
-      model.button.disabled = ctx.disabled ?? false;
-      effort.label.textContent = ctx.target?.effort ?? selected?.defaultEffort ?? 'effort';
+      const named = selected?.name ?? target?.model ?? 'Current default';
+      model.label.textContent =
+        named +
+        (target?.window !== undefined &&
+        ctx.models.filter((row) => row.value === target.model).length > 1
+          ? ` (${dom.ctxLabel(target.window)})`
+          : '');
+      model.button.dataset.tip = ctx.target
+        ? 'Model for this routine'
+        : `Current default: ${named}`;
+      model.button.disabled = effort.button.disabled = ctx.disabled ?? false;
+      effort.label.textContent = target?.effort ?? selected?.defaultEffort ?? 'effort';
+      effort.button.dataset.tip = 'How hard this session will reason';
       effort.wrap.hidden = !selected?.efforts?.length;
     },
     dispose: () => {

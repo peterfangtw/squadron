@@ -9,6 +9,12 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.29
+
+- Saved routines open for reading; use Edit and Save to change their task and schedule.
+- Routine inputs start compact, grow with text, and accept typing after a click in blank space.
+- Workflow, model and effort menus fit inside the routine drawer, with matching model and effort controls.
+
 ## 0.6.28
 
 - Grok correctly shows signed out after logout leaves an empty credential file.

@@ -19,7 +19,7 @@ export const css = /* css */ `
      textarea alone. That is the difference between one object and three stacked
      ones, and it is the whole of what the reader sees change.
 
-     cursor:text, with the press handler in webview/composer.ts, is what makes it
+     cursor:text, with the press handler in webview/compose_input.ts, is what makes it
      read as one input: clicking anywhere that is not a control puts the caret in
      the box.
 

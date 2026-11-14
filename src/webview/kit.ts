@@ -444,6 +444,8 @@ function anchorMenu(
   // A cap left by the last open would be what `offsetHeight` reports, and the
   // menu would stay squeezed however much room this open has.
   if (fixed) menu.style.maxHeight = '';
+  const bounds = fixed ? wrap.closest('#bottomdrawer-body')?.getBoundingClientRect() : undefined;
+  if (bounds) menu.style.maxWidth = Math.max(0, bounds.width - LAYER_INSET * 2) + 'px';
   void menu.offsetHeight;
   const width = menu.offsetWidth || menu.getBoundingClientRect().width;
   if (fixed) {
@@ -451,17 +453,17 @@ function anchorMenu(
     const height = menu.offsetHeight;
     const at = placeAnchored({
       anchor: {
-        left: anchor.left,
-        right: anchor.right,
-        top: anchor.top,
-        bottom: anchor.bottom,
+        left: anchor.left - (bounds?.left ?? 0),
+        right: anchor.right - (bounds?.left ?? 0),
+        top: anchor.top - (bounds?.top ?? 0),
+        bottom: anchor.bottom - (bounds?.top ?? 0),
         width: anchor.width,
         height: anchor.height
       },
       popup: { width, height },
       viewport: {
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight
+        width: bounds?.width ?? document.documentElement.clientWidth,
+        height: bounds?.height ?? document.documentElement.clientHeight
       },
       preferAlign: align,
       // gap 5 and margin 6 (LAYER_INSET) are placeAnchored defaults matching
@@ -469,9 +471,9 @@ function anchorMenu(
       gap: 5,
       margin: LAYER_INSET
     });
-    menu.style.left = at.left + 'px';
+    menu.style.left = at.left + (bounds?.left ?? 0) + 'px';
     menu.style.right = 'auto';
-    menu.style.top = at.top + 'px';
+    menu.style.top = at.top + (bounds?.top ?? 0) + 'px';
     menu.style.maxHeight = at.maxHeight === undefined ? '' : at.maxHeight + 'px';
     return;
   }
@@ -512,6 +514,11 @@ function wireMenu(o: {
   o.trigger.setAttribute('aria-expanded', 'false');
   o.trigger.setAttribute('aria-haspopup', 'menu');
 
+  const moved = (event: Event): void => {
+    if (event.type === 'resize' || (event.target instanceof Node && event.target.contains(o.wrap)))
+      closeMenu();
+  };
+
   // Closing only closes. Rebuilding the bar here would detach the very trigger
   // whose click handler is running — leaving the handle pointing at orphans,
   // which held the bar frozen for good. The next state push repaints it, and
@@ -525,6 +532,8 @@ function wireMenu(o: {
   // sit unshown for that long after the menu closes. Self-healing and cosmetic,
   // but no longer immediate. See `UNCHANGED_MS` in `host/panel.ts`.
   const close = (): void => {
+    document.removeEventListener('scroll', moved, true);
+    window.removeEventListener('resize', moved);
     o.menu.hidden = true;
     o.menu.replaceChildren();
     o.trigger.setAttribute('aria-expanded', 'false');
@@ -577,6 +586,10 @@ function wireMenu(o: {
       })
     });
     o.place(o.menu);
+    if (o.portal) {
+      document.addEventListener('scroll', moved, true);
+      window.addEventListener('resize', moved);
+    }
     // Portalled menus can measure `offsetWidth` as 0 (or a wrong box) on the
     // same turn they leave `display: none` and land on `body`. A second place
     // after layout keeps `end` alignment under a right-of-bar control (accounts

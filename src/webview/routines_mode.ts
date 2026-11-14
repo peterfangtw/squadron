@@ -1,4 +1,5 @@
 import * as dom from './dom';
+import * as icons from '../ui/icons';
 import * as kit from './kit';
 import * as state from './state';
 import * as editor from './routine_editor';
@@ -26,6 +27,8 @@ let mounted:
       status: HTMLElement;
       saved: HTMLElement;
       error: HTMLElement;
+      edit: HTMLButtonElement;
+      save: HTMLButtonElement;
       run: HTMLButtonElement;
       skip: HTMLButtonElement;
       association: HTMLElement;
@@ -72,7 +75,7 @@ export function closed(): void {
 function closeEditor(): void {
   if (!mounted) return;
   stash();
-  editor.flush(mounted.buffer);
+  if (kit.heldOpen(mounted.root)) kit.closeMenu();
   mounted.choices.dispose();
   mounted.input.dispose();
   mounted = undefined;
@@ -118,7 +121,11 @@ export function paint(): void {
     selected = undefined;
   }
   if (selected === undefined && view.rows[0]) selected = view.rows[0].id;
-  kit.morph(list, [...view.rows.map((row) => routineRow(row, view.scope)), newRow(view.scope)]);
+  kit.morph(list, [
+    ...view.rows.map((row) => routineRow(row, view.scope)),
+    ...editor.unsaved(view.scope).map(draftRow),
+    newRow(view.scope)
+  ]);
   const savedRow = selected === undefined ? undefined : rowBy(selected);
   const buffer = savedRow
     ? editor.load(view.scope, savedRow)
@@ -145,6 +152,18 @@ export function paint(): void {
   if (!mounted) return;
   const held = mounted;
   const draft = buffer.draft;
+  const reading = !buffer.editing;
+  held.name.readOnly = reading;
+  held.input.editor.update({ readOnly: reading });
+  for (const control of [held.cadence, held.time, held.weekday, held.hours])
+    control.disabled = reading;
+  dom.q(held.root, '.compose-formatbar').hidden = reading;
+  dom.q(held.root, '.compose-attach').hidden = reading;
+  held.edit.hidden = !reading;
+  held.edit.disabled = !!buffer.loading || !!buffer.saving;
+  held.save.hidden = reading;
+  held.save.disabled = !!buffer.saving || !!buffer.conflict;
+
   dom
     .q(held.root, '.compose-editor')
     .classList.toggle('empty', compose.showComposeHint(draft.task.doc));
@@ -176,6 +195,8 @@ export function paint(): void {
       paint();
     }
   );
+  for (const control of held.root.querySelectorAll<HTMLButtonElement>('.compose-workflow button'))
+    control.disabled = reading;
   held.choices.render();
   held.status.textContent = savedRow
     ? `${savedRow.status}${savedRow.nextDueAt === undefined ? '' : ` · Next due ${new Date(savedRow.nextDueAt).toLocaleString()}`}`
@@ -207,7 +228,11 @@ export function paint(): void {
     draft.task.workflowId !== undefined &&
     !state.ui.state.workflows?.some((workflow) => workflow.id === draft.task.workflowId);
   held.run.disabled =
-    !!savedRow?.runId ||
+    buffer.editing ||
+    !!buffer.saving ||
+    !savedRow ||
+    buffer.revision !== savedRow.definitionRevision ||
+    !!savedRow.runId ||
     !!buffer.running ||
     !!buffer.conflict ||
     missingWorkflow ||
@@ -219,7 +244,11 @@ export function paint(): void {
       ? 'Retry'
       : 'Run now';
   held.skip.disabled =
-    !savedRow || !!savedRow.runId || !!buffer.saving || buffer.edits !== buffer.savedEdits;
+    buffer.editing ||
+    !savedRow ||
+    !!savedRow.runId ||
+    !!buffer.saving ||
+    buffer.edits !== buffer.savedEdits;
   held.association.replaceChildren();
   if (savedRow?.runId) {
     if (savedRow.sessionAction === 'openLocal')
@@ -247,12 +276,16 @@ export function paint(): void {
 }
 
 function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement {
+  const buffered = editor.get(row.id);
+  const on =
+    buffered?.pendingEnabled ??
+    (buffered && !buffered.loading ? buffered.draft.enabled : row.enabled);
   const root = dom.el(
     'div',
-    `routine-row${row.id === selected ? ' sel' : ''}${row.enabled ? '' : ' paused'}`
+    `routine-row wsrow${row.id === selected ? ' sel' : ''}${on ? '' : ' paused'}`
   );
   root.dataset.key = row.id;
-  const choose = button(row.name, () => {
+  const choose = button('', () => {
     closeEditor();
     selected = row.id;
     confirming = undefined;
@@ -260,62 +293,92 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
   });
   choose.dataset.routineId = row.id;
   choose.className = 'routine-select';
-  choose.append(dom.el('span', 'routine-meta', `${cadenceLabel(row.schedule)} · ${row.status}`));
-  const enabled = dom.el('input', 'check') as HTMLInputElement;
-  enabled.type = 'checkbox';
-  const buffered = editor.get(row.id);
-  enabled.checked =
-    buffered?.pendingEnabled ??
-    (buffered && !buffered.loading ? buffered.draft.enabled : row.enabled);
-  enabled.disabled = !!buffered?.conflict;
+  choose.setAttribute('aria-pressed', String(row.id === selected));
+  choose.append(
+    dom.el('span', 'routine-title', row.name),
+    dom.el('span', 'routine-meta', cadenceLabel(row.schedule)),
+    dom.el('span', 'routine-state', row.status)
+  );
+  const enabled = kit.switchRow(
+    `Enable ${row.name}`,
+    undefined,
+    on,
+    (next) => {
+      const current = rowBy(row.id);
+      if (current) editor.setEnabled(editor.load(token, current), next);
+    },
+    undefined,
+    'switch'
+  ) as HTMLButtonElement;
+  enabled.classList.add('routine-enable');
   enabled.setAttribute('aria-label', `Enable ${row.name}`);
-  enabled.onchange = (event) => {
-    const current = rowBy(row.id);
-    if (current)
-      editor.setEnabled(
-        editor.load(token, current),
-        (event.currentTarget as HTMLInputElement).checked
-      );
-  };
-  const duplicate = button('Duplicate', () => {
+  enabled.disabled = !!buffered?.conflict || !!buffered?.editing || !!buffered?.saving;
+  enabled.dataset.tip = on ? 'Enabled — click to pause' : 'Paused — click to enable';
+  const duplicate = kit.iconButton(icons.icon('copy', 13), `Duplicate ${row.name}`, () => {
     const current = rowBy(row.id);
     if (current) editor.simple(editor.load(token, current), 'duplicateRoutine', current);
-  });
-  duplicate.className = 'routine-small';
-  const remove = button(confirming === row.id ? 'Delete routine' : 'Delete', () => {
-    if (confirming !== row.id) {
-      confirming = row.id;
-      paint();
-      return;
-    }
-    const current = rowBy(row.id);
-    if (current) editor.simple(editor.load(token, current), 'deleteRoutine', current);
-    confirming = undefined;
-  });
-  remove.className = 'routine-small';
-  duplicate.disabled = remove.disabled = !!editor.get(row.id)?.saving;
-  const enableTarget = dom.el('label', 'routine-enable');
-  enableTarget.append(enabled);
+  }) as HTMLButtonElement;
+  duplicate.className = 'act dup';
+  duplicate.dataset.key = `${row.id}:duplicate`;
+  const remove = kit.iconButton(icons.icon('trash', 13), `Delete ${row.name}`, () => {
+    confirming = row.id;
+    paint();
+  }) as HTMLButtonElement;
+  remove.className = 'act del';
+  remove.dataset.key = `${row.id}:delete`;
+  duplicate.disabled = remove.disabled = !!buffered?.saving;
   const actions = dom.el('div', 'routine-row-actions');
   actions.append(duplicate, remove);
-  root.append(choose, enableTarget, actions);
-  if (confirming === row.id)
-    actions.append(
-      button('Keep', () => {
+  root.append(choose, enabled, actions);
+  if (confirming === row.id) {
+    const prompt = dom.el('div', 'routine-delete');
+    prompt.dataset.key = `${row.id}:confirm`;
+    const confirm = button('Delete', () => {
+      const current = rowBy(row.id);
+      if (current) editor.simple(editor.load(token, current), 'deleteRoutine', current);
+      confirming = undefined;
+      paint();
+    });
+    confirm.disabled = !!buffered?.saving;
+    prompt.append(
+      dom.el('span', null, 'Delete this routine?'),
+      confirm,
+      button('Cancel', () => {
         confirming = undefined;
         paint();
       })
     );
+    root.append(prompt);
+  }
+  return root;
+}
+
+function draftRow(buffer: editor.Buffer): HTMLElement {
+  const root = dom.el('div', `routine-row wsrow${buffer.id === selected ? ' sel' : ''}`);
+  root.dataset.key = buffer.id;
+  const choose = button('', () => {
+    closeEditor();
+    selected = buffer.id;
+    confirming = undefined;
+    paint();
+  });
+  choose.className = 'routine-select';
+  choose.append(
+    dom.el('span', 'routine-title', buffer.draft.name.trim() || 'New routine'),
+    dom.el('span', 'routine-meta', 'Unsaved draft')
+  );
+  root.append(choose);
   return root;
 }
 
 function newRow(token: RoutineScopeToken): HTMLElement {
-  const root = button('New routine', () => {
+  const root = button('', () => {
     closeEditor();
     selected = editor.create(token).id;
     paint();
   });
   root.className = 'wsnew';
+  root.append(dom.el('span', 'plus', '＋'), dom.el('span', 'nm', 'New routine'));
   root.dataset.key = 'routine:new';
   return root;
 }
@@ -354,7 +417,7 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
       sessions: state.ui.state.groups.flatMap((group) => group.sessions),
       skills: state.ui.state.skills ?? []
     }),
-    locked: () => false,
+    locked: () => !buffer.editing,
     canAttach: () => true,
     attach: (image) => {
       const id = crypto.randomUUID();
@@ -389,6 +452,7 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
         : undefined,
     efforts: state.ui.state.efforts,
     allowDefault: true,
+    disabled: !buffer.editing,
     onPick: (target) => {
       editor.edit(buffer, (draft) => {
         draft.task.targetChoice = target ? { kind: 'explicit', target } : { kind: 'default' };
@@ -485,11 +549,16 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     const row = rowBy(buffer.id);
     if (row) editor.simple(buffer, 'skipRoutine', row);
   });
+  const edit = button('Edit', () => {
+    buffer.editing = true;
+    paint();
+    name.focus();
+  });
   const save = button('Save', () => {
     stash();
-    editor.flush(buffer);
+    editor.save(buffer);
   });
-  actions.append(run, skip, save, saved);
+  actions.append(run, skip, edit, save, saved);
   const association = dom.el('div', 'routine-association');
   root.append(name, task, cadenceRow, status, actions, blocked, association);
   if (buffer.draft.task.savedFromCwd !== buffer.scope.launchCwd)
@@ -514,6 +583,8 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     status,
     saved,
     error: blocked,
+    edit,
+    save,
     run,
     skip,
     association

@@ -1498,11 +1498,12 @@ src/
     compose_input.ts instance-scoped rich input shared by chat and routine authoring:
                  native Prose/formatting/mentions, capture, image paste, correlated
                  file replies and model/effort controls. No ChatIdentity ownership
-    routine_editor.ts routine buffers, revisioned/coalesced saves, conflict recovery
-                 and single-use Run intents settled from replies/state, independent
+    routine_editor.ts routine buffers, explicit revisioned saves, conflict recovery
+                 and saved-definition runs settled from replies/state, independent
                  of the mounted editor; delayed replies stay with their routine
-    routines_mode.ts repository routine list/editor in the bottom drawer; Enter
-                 edits text, Run is explicit, due pills use the shared pill stack
+    routines_mode.ts repository routine list/detail in the bottom drawer; Edit and New
+                 enter authoring, Save returns to reading, Run requires saved work;
+                 due pills use the shared pill stack
     composer.ts  the message box: attachments, their chips, the workflow
                  mentioned on the next send, and the send itself
     formatbar.ts the shared formatting toolbar: controls over one

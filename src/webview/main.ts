@@ -379,7 +379,6 @@ window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
   // Before any surface repaints, and whichever sheet is up: a flip that a
   // push agrees with while its surface is shut is still the write landing.
   holds.settle();
-  routineEditor.reconcileRuns();
   sweepRecycled(replaced);
   if (!defaultDraftInitialized && (chats.active() || ui.state.defaultCwd !== undefined)) {
     defaultDraftInitialized = true;

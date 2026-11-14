@@ -7,15 +7,14 @@ export type Buffer = {
   scope: RoutineScopeToken;
   revision: number | null;
   draft: routines.Draft;
+  editing: boolean;
   edits: number;
   savedEdits: number;
   loading?: boolean;
   saving?: { operationId: string; edits: number };
-  timer?: ReturnType<typeof setTimeout>;
   error?: string;
   runError?: string;
   conflict?: RoutineReply['result'];
-  pendingRun?: number;
   pendingEnabled?: boolean;
   running?: string;
 };
@@ -35,11 +34,18 @@ export function get(id: string): Buffer | undefined {
   return buffers.get(id);
 }
 
+export function unsaved(scope: RoutineScopeToken): Buffer[] {
+  return [...buffers.values()].filter(
+    (buffer) => buffer.revision === null && buffer.scope.repoKey === scope.repoKey
+  );
+}
+
 export function create(scope: RoutineScopeToken): Buffer {
   const buffer: Buffer = {
     id: crypto.randomUUID(),
     scope,
     revision: null,
+    editing: true,
     edits: 0,
     savedEdits: 0,
     draft: {
@@ -74,6 +80,7 @@ export function load(scope: RoutineScopeToken, row: RoutineRowView): Buffer {
   const buffer = create(scope);
   buffers.delete(buffer.id);
   buffer.id = row.id;
+  buffer.editing = false;
   buffer.revision = row.definitionRevision;
   buffers.set(buffer.id, buffer);
   requestLoad(buffer);
@@ -103,20 +110,20 @@ function post(buffer: Buffer, request: Request): string {
 }
 
 export function edit(buffer: Buffer, update: (draft: routines.Draft) => void): void {
-  buffer.pendingRun = undefined;
   buffer.runError = undefined;
+  if (!buffer.editing) return;
   update(buffer.draft);
   buffer.edits++;
   if (!buffer.conflict) buffer.error = undefined;
-  clearTimeout(buffer.timer);
-  buffer.timer = setTimeout(() => flush(buffer), 400);
 }
 
-export function flush(buffer: Buffer): void {
-  clearTimeout(buffer.timer);
-  buffer.timer = undefined;
-  if (buffer.loading || buffer.saving || buffer.conflict || buffer.edits === buffer.savedEdits)
+export function save(buffer: Buffer): void {
+  if (buffer.loading || buffer.saving || buffer.conflict) return;
+  if (buffer.edits === buffer.savedEdits && buffer.revision !== null) {
+    buffer.editing = false;
+    changed();
     return;
+  }
   const operationId = post(buffer, {
     type: 'saveRoutine',
     id: buffer.id,
@@ -128,82 +135,19 @@ export function flush(buffer: Buffer): void {
 }
 
 export function run(buffer: Buffer, row: RoutineRowView | undefined): void {
-  if (buffer.running || buffer.conflict || buffer.loading) return;
-  buffer.runError = undefined;
-  buffer.pendingRun = buffer.edits;
-  resumeRun(buffer, row);
-}
-
-function resumeRun(buffer: Buffer, row: RoutineRowView | undefined): void {
-  if (buffer.pendingRun === undefined) return;
-  if (buffer.pendingRun !== buffer.edits || buffer.conflict || buffer.loading || buffer.running) {
-    buffer.pendingRun = undefined;
-    return;
-  }
   if (
-    !buffer.saving &&
-    row &&
-    buffer.revision !== null &&
-    row.definitionRevision > buffer.revision
-  ) {
-    buffer.pendingRun = undefined;
-    buffer.runError = 'This routine changed before it could run. Review it and click Run again.';
-    changed();
-    return;
-  }
-  if (buffer.edits !== buffer.savedEdits) {
-    flush(buffer);
-    return;
-  }
-  if (
+    buffer.editing ||
     buffer.saving ||
+    buffer.conflict ||
+    buffer.loading ||
+    buffer.running ||
     !row ||
     buffer.revision === null ||
     buffer.revision !== row.definitionRevision
   )
     return;
-  if (buffer.error) {
-    buffer.pendingRun = undefined;
-    return;
-  }
-  if (
-    buffer.draft.task.workflowId &&
-    !state.ui.state.workflows?.some((workflow) => workflow.id === buffer.draft.task.workflowId)
-  ) {
-    buffer.pendingRun = undefined;
-    buffer.runError = 'The saved workflow is unavailable. Restore it or choose another.';
-    changed();
-    return;
-  }
-  buffer.pendingRun = undefined;
-  const runId = crypto.randomUUID();
-  buffer.running = post(buffer, {
-    type: 'runRoutine',
-    id: buffer.id,
-    expectedDefinitionRevision: buffer.revision,
-    occurrenceKey: row.occurrenceKey,
-    runId
-  });
+  runSaved(buffer.scope, row);
   changed();
-}
-
-export function reconcileRuns(): void {
-  const view = state.ui.state.routines;
-  if (view?.kind !== 'ready') return;
-  for (const buffer of buffers.values()) {
-    if (buffer.pendingRun === undefined) continue;
-    if (
-      buffer.scope.repoKey !== view.scope.repoKey ||
-      buffer.scope.launchCwd !== view.scope.launchCwd
-    ) {
-      buffer.pendingRun = undefined;
-      continue;
-    }
-    resumeRun(
-      buffer,
-      view.rows.find((row) => row.id === buffer.id)
-    );
-  }
 }
 
 export function runSaved(scope: RoutineScopeToken, row: RoutineRowView): void {
@@ -226,17 +170,9 @@ export function setEnabled(buffer: Buffer, enabled: boolean): void {
     changed();
     return;
   }
-  const dirty = buffer.edits !== buffer.savedEdits;
-  edit(buffer, (draft) => {
-    draft.enabled = enabled;
-  });
-  if (buffer.saving || dirty || buffer.revision === null) {
-    flush(buffer);
-    changed();
-    return;
-  }
-  clearTimeout(buffer.timer);
-  buffer.timer = undefined;
+  if (buffer.editing || buffer.saving || buffer.revision === null) return;
+  buffer.draft.enabled = enabled;
+  buffer.edits++;
   const operationId = post(buffer, {
     type: 'setRoutineEnabled',
     id: buffer.id,
@@ -260,7 +196,6 @@ export function simple(
 }
 
 export function clear(buffer: Buffer): void {
-  clearTimeout(buffer.timer);
   composeInput.discardFilePicks(buffer.id);
   buffers.delete(buffer.id);
   for (const [id, pending] of operations) if (pending.buffer === buffer) operations.delete(id);
@@ -283,7 +218,8 @@ export function resolveConflict(buffer: Buffer, keep: boolean): void {
     }
     buffer.pendingEnabled = undefined;
   }
-  if (keep) flush(buffer);
+  if (keep) save(buffer);
+  else buffer.editing = false;
   changed();
 }
 
@@ -322,19 +258,16 @@ export function takeReply(message: RoutineReply): void {
       buffer.error = undefined;
       if (message.action === 'setRoutineEnabled' && result.draft && buffer.edits === saving.edits)
         buffer.draft = result.draft;
-      if (buffer.edits > saving.edits) flush(buffer);
+      if (buffer.edits === saving.edits) buffer.editing = false;
     } else {
       buffer.error = result.reason ?? 'Could not save. Your edits are preserved.';
-      buffer.pendingRun = undefined;
       if (result.kind === 'conflict') buffer.conflict = result;
     }
   } else if (message.action === 'runRoutine') {
-    buffer.pendingRun = undefined;
     if (result.kind !== 'ok') buffer.runError = result.reason ?? 'The run could not be started.';
   } else if (result.kind !== 'ok') {
     buffer.error = result.reason ?? 'The action could not be completed.';
   } else if (message.action === 'deleteRoutine') clear(buffer);
   changed();
-  reconcileRuns();
   if (message.action === 'runRoutine' && result.kind !== 'ok') runFailed(buffer.id);
 }

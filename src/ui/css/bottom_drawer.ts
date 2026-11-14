@@ -48,14 +48,8 @@ export const css = /* css */ `
      \`position: fixed; top: auto\` is the other half of this selector, and it
      was declared in css/board.ts for a model menu on a card that no longer
      exists — the specs line is a span again and the menu is the composer's now.
-     One selector, one surface, one block: the only .fmenu.floating the panel
-     builds is a workflow-canvas chip menu (webview/wfcanvas.ts holds the codebase's sole
-     \`opensMenu(..., true)\`). The \`top: auto\` is there because the unscoped
-     .fmenu in css/tickets.ts pins \`top: calc(100% + 5px)\`, and on a *fixed*
-     box that 100% is the viewport rather than the wrap. Only one other menu
-     hits it that way (.mnmenu, css/composer.ts); the three upward-opening ones
-     reset top for the ordinary reason, because they set bottom. Taskhub H65. */
-  .fmenu.floating { position: fixed; top: auto; z-index: 25; }
+     The \`top: auto\` clears .fmenu's viewport-relative percentage pin. */
+  .fmenu.floating { position: fixed; top: auto; z-index: 25; box-sizing: border-box; }
   #bottomdrawer { position: absolute; left: 12px; right: 12px; bottom: 0; z-index: 23;
             max-height: min(62%, 460px); display: flex; flex-direction: column;
             border-radius: 12px 12px 0 0;
@@ -387,21 +381,23 @@ export const css = /* css */ `
   }
 
 
-  #bottomdrawer.routines { --bd-list: min(240px, 38%); --bd-detail: minmax(0, 1fr);
+  #bottomdrawer.routines { --bd-list: min(260px, 42%); --bd-detail: minmax(0, 1fr);
     font-size: var(--av-fs-md); }
   #bottomdrawer.routines .bdlist { overflow-y: auto; }
   #bottomdrawer.routines :is(.bdlist, .bddetail) > .empty { color: var(--av-fg-2); line-height: 1.5; }
-  .routine-row { display: grid; grid-template-columns: minmax(0, 1fr) 24px;
-    gap: 4px; padding: 9px 8px; border-radius: 6px; }
-  .routine-row.sel { background: var(--av-hover); }
+  .routine-row { flex-wrap: wrap; gap: 6px; padding: 9px 8px; cursor: default; }
   .routine-row.paused .routine-select { color: var(--av-fg-3); }
-  .routine-select { text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-    background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
-  .routine-meta { display: block; font-size: var(--av-fs-md); line-height: 1.5; color: var(--av-fg-3); margin-top: 4px; }
-  .routine-row .routine-small { min-height: 24px; justify-self: start; color: var(--av-fg-3);
-    background: none; border: 0; font: inherit; cursor: pointer; }
-  .routine-enable { display: flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; cursor: pointer; }
-  .routine-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+  .routine-select { flex: 1; display: grid; gap: 3px; text-align: left; min-width: 0;
+    background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+  .routine-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .routine-meta { display: block; font-size: var(--av-fs-md); line-height: 1.35; color: var(--av-fg-3); }
+  .routine-state { font-size: var(--av-fs-md); line-height: 1.35; }
+  #bottomdrawer.routines .routine-enable { flex: none; display: inline-flex; align-items: center;
+    justify-content: center; width: 32px; min-height: 28px; padding: 0; border-radius: 4px; }
+  .routine-enable .txt { display: none; }
+  .routine-enable:disabled { cursor: default; opacity: .4; }
+  .routine-row-actions { display: flex; gap: 2px; }
+  .routine-delete { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
   .routine-editor { display: flex; flex-direction: column; gap: 12px; padding: 4px 6px 12px; min-width: 0; overflow-wrap: anywhere; }
   .routine-editor input, .routine-editor select { min-height: 28px; min-width: 0; box-sizing: border-box;
     font: inherit; color: var(--av-fg); background: var(--av-input-bg); border: 1px solid var(--av-input-border); border-radius: 5px; padding: 4px 6px;
@@ -409,7 +405,7 @@ export const css = /* css */ `
   body:is([data-theme="paper"], [data-theme="polaroid"], .vscode-light[data-theme="follow"]) .routine-editor :is(input, select) { color-scheme: light; }
   .routine-name { width: 100%; }
   .routine-input { padding: 0; }
-  .routine-input .compose-editor { min-height: 90px; max-height: 190px; overflow-y: auto; }
+  .routine-input .compose-editor { max-height: 190px; }
   .routine-cadence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .routine-cadence .num { width: 72px; }
   .routine-timezone, .routine-status, .routine-save, .routine-last { color: var(--av-fg-3); font-size: var(--av-fs-md); white-space: normal; }
