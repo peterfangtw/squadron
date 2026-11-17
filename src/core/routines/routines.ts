@@ -20,7 +20,6 @@ type DefinitionAction = { id?: string; expectedDefinitionRevision: number | null
   | { kind: 'save'; draft: types.Draft }
   | { kind: 'duplicate' | 'delete' }
   | { kind: 'setEnabled'; enabled: boolean }
-  | { kind: 'skip'; occurrenceKey: string }
   | {
       kind: 'reserve';
       runId: string;
@@ -218,7 +217,6 @@ export async function applyRoutineAction(
           existing.deletedAt = now;
           existing.definitionRevision++;
           return ok(existing);
-        case 'skip':
         case 'reserve': {
           if (existing.activeRunId)
             return {
@@ -233,11 +231,6 @@ export async function applyRoutineAction(
               'The scheduled occurrence changed. Review it before running.',
               existing
             );
-          if (action.kind === 'skip') {
-            if (!current.handled)
-              existing.handled.push({ key: current.key, outcome: 'skipped', at: now });
-            return ok(existing);
-          }
           if (!store.UUID.test(action.runId) || !incoming.readHostIdentity(action.owner))
             return failure('invalid', 'Invalid run identity.');
           try {

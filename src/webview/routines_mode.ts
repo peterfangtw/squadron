@@ -9,6 +9,7 @@ import * as compose from '../ui/compose_doc';
 import * as prose from './prose';
 import * as bottomDrawer from './bottom_drawer';
 import * as numInput from './num_input';
+import * as timePicker from './time_picker';
 import type * as types from '../core/routines/types';
 
 let selected: string | undefined;
@@ -20,9 +21,9 @@ let mounted:
       input: input.ComposeInput;
       choices: ReturnType<typeof input.choiceControls>;
       name: HTMLInputElement;
-      cadence: HTMLSelectElement;
-      time: HTMLInputElement;
-      weekday: HTMLSelectElement;
+      cadence: kit.DropdownTrigger;
+      time: timePicker.TimePicker;
+      weekday: kit.DropdownTrigger;
       hours: HTMLInputElement;
       status: HTMLElement;
       saved: HTMLElement;
@@ -30,7 +31,6 @@ let mounted:
       edit: HTMLButtonElement;
       save: HTMLButtonElement;
       run: HTMLButtonElement;
-      skip: HTMLButtonElement;
       association: HTMLElement;
     }
   | undefined;
@@ -155,8 +155,9 @@ export function paint(): void {
   const reading = !buffer.editing;
   held.name.readOnly = reading;
   held.input.editor.update({ readOnly: reading });
-  for (const control of [held.cadence, held.time, held.weekday, held.hours])
+  for (const control of [held.cadence.button, held.weekday.button, held.hours])
     control.disabled = reading;
+  held.time.update(draft.schedule.kind === 'interval' ? '09:00' : draft.schedule.time, reading);
   dom.q(held.root, '.compose-formatbar').hidden = reading;
   dom.q(held.root, '.compose-attach').hidden = reading;
   held.edit.hidden = !reading;
@@ -168,18 +169,19 @@ export function paint(): void {
     .q(held.root, '.compose-editor')
     .classList.toggle('empty', compose.showComposeHint(draft.task.doc));
   if (document.activeElement !== held.name) held.name.value = draft.name;
-  held.cadence.value = draft.schedule.kind;
-  held.time.hidden = draft.schedule.kind === 'interval';
+  held.cadence.label.textContent =
+    cadenceChoices.find(([value]) => value === draft.schedule.kind)?.[1] ?? 'Daily';
+  held.time.wrap.hidden = draft.schedule.kind === 'interval';
   held.hours.hidden = draft.schedule.kind !== 'interval';
-  held.weekday.hidden = draft.schedule.kind !== 'weekly';
+  held.weekday.wrap.hidden = draft.schedule.kind !== 'weekly';
   if (draft.schedule.kind === 'interval') {
     if (document.activeElement !== held.hours) {
       held.hours.value = String(draft.schedule.hours);
       held.hours.dataset.value = String(draft.schedule.hours);
     }
   } else {
-    if (document.activeElement !== held.time) held.time.value = draft.schedule.time;
-    if (draft.schedule.kind === 'weekly') held.weekday.value = String(draft.schedule.weekday);
+    if (draft.schedule.kind === 'weekly')
+      held.weekday.label.textContent = weekdays[draft.schedule.weekday - 1] ?? 'Monday';
   }
   const liveDoc = held.input.editor.snapshot() as compose.ComposeDoc;
   if (!compose.sameDoc(liveDoc, draft.task.doc))
@@ -243,12 +245,6 @@ export function paint(): void {
     : savedRow?.status === 'Needs attention'
       ? 'Retry'
       : 'Run now';
-  held.skip.disabled =
-    buffer.editing ||
-    !savedRow ||
-    !!savedRow.runId ||
-    !!buffer.saving ||
-    buffer.edits !== buffer.savedEdits;
   held.association.replaceChildren();
   if (savedRow?.runId) {
     if (savedRow.sessionAction === 'openLocal')
@@ -294,11 +290,12 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
   choose.dataset.routineId = row.id;
   choose.className = 'routine-select';
   choose.setAttribute('aria-pressed', String(row.id === selected));
-  choose.append(
-    dom.el('span', 'routine-title', row.name),
+  const summary = dom.el('span', 'routine-summary');
+  summary.append(
     dom.el('span', 'routine-meta', cadenceLabel(row.schedule)),
     dom.el('span', 'routine-state', row.status)
   );
+  choose.append(dom.el('span', 'routine-title', row.name), summary);
   const enabled = kit.switchRow(
     `Enable ${row.name}`,
     undefined,
@@ -331,6 +328,7 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
   actions.append(duplicate, remove);
   root.append(choose, enabled, actions);
   if (confirming === row.id) {
+    root.classList.add('confirming');
     const prompt = dom.el('div', 'routine-delete');
     prompt.dataset.key = `${row.id}:confirm`;
     const confirm = button('Delete', () => {
@@ -339,15 +337,14 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
       confirming = undefined;
       paint();
     });
+    confirm.classList.add('act', 'danger');
     confirm.disabled = !!buffered?.saving;
-    prompt.append(
-      dom.el('span', null, 'Delete this routine?'),
-      confirm,
-      button('Cancel', () => {
-        confirming = undefined;
-        paint();
-      })
-    );
+    const cancel = button('Cancel', () => {
+      confirming = undefined;
+      paint();
+    });
+    cancel.classList.add('act');
+    prompt.append(dom.el('span', 'ask', 'Delete this routine?'), confirm, cancel);
     root.append(prompt);
   }
   return root;
@@ -363,9 +360,11 @@ function draftRow(buffer: editor.Buffer): HTMLElement {
     paint();
   });
   choose.className = 'routine-select';
+  const summary = dom.el('span', 'routine-summary');
+  summary.append(dom.el('span', 'routine-meta', 'Unsaved draft'));
   choose.append(
     dom.el('span', 'routine-title', buffer.draft.name.trim() || 'New routine'),
-    dom.el('span', 'routine-meta', 'Unsaved draft')
+    summary
   );
   root.append(choose);
   return root;
@@ -476,27 +475,40 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     });
     state.vscode.postMessage({ type: 'pickFiles', cwd: buffer.scope.launchCwd, operationId });
   };
-  const cadence = dom.el('select') as HTMLSelectElement;
-  cadence.setAttribute('aria-label', 'Cadence');
-  for (const [value, label] of [
-    ['daily', 'Daily'],
-    ['weekly', 'Weekly'],
-    ['interval', 'Every N hours']
-  ]) {
-    const option = dom.el('option', null, label);
-    (option as HTMLOptionElement).value = value ?? '';
-    cadence.append(option);
-  }
-  const time = dom.el('input') as HTMLInputElement;
-  time.type = 'time';
-  time.setAttribute('aria-label', 'Local time');
-  const weekday = dom.el('select') as HTMLSelectElement;
-  weekday.setAttribute('aria-label', 'Weekday');
-  ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach(
-    (label, index) => {
-      const option = dom.el('option', null, label) as HTMLOptionElement;
-      option.value = String(index + 1);
-      weekday.append(option);
+  const cadence = scheduleChoice(
+    'Cadence',
+    cadenceChoices,
+    () => buffer.draft.schedule.kind,
+    (value) => {
+      editor.edit(buffer, (draft) => {
+        draft.schedule =
+          value === 'interval'
+            ? { kind: 'interval', hours: 24 }
+            : value === 'weekly'
+              ? { kind: 'weekly', weekday: 1, time: '09:00' }
+              : { kind: 'daily', time: '09:00' };
+      });
+      paint();
+    }
+  );
+  const time = timePicker.timePicker({
+    value: buffer.draft.schedule.kind === 'interval' ? '09:00' : buffer.draft.schedule.time,
+    onCommit: (value) => {
+      editor.edit(buffer, (draft) => {
+        if (draft.schedule.kind !== 'interval') draft.schedule.time = value;
+      });
+      paint();
+    }
+  });
+  const weekday = scheduleChoice(
+    'Weekday',
+    weekdays.map((label, index) => [String(index + 1), label]),
+    () => (buffer.draft.schedule.kind === 'weekly' ? String(buffer.draft.schedule.weekday) : '1'),
+    (value) => {
+      editor.edit(buffer, (draft) => {
+        if (draft.schedule.kind === 'weekly') draft.schedule.weekday = Number(value);
+      });
+      paint();
     }
   );
   const hours = numInput.numInput({
@@ -509,30 +521,11 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
         if (draft.schedule.kind === 'interval') draft.schedule.hours = value;
       })
   });
-  cadence.onchange = () => {
-    editor.edit(buffer, (draft) => {
-      draft.schedule =
-        cadence.value === 'interval'
-          ? { kind: 'interval', hours: 24 }
-          : cadence.value === 'weekly'
-            ? { kind: 'weekly', weekday: 1, time: '09:00' }
-            : { kind: 'daily', time: '09:00' };
-    });
-    paint();
-  };
-  time.onchange = () =>
-    editor.edit(buffer, (draft) => {
-      if (draft.schedule.kind !== 'interval') draft.schedule.time = time.value;
-    });
-  weekday.onchange = () =>
-    editor.edit(buffer, (draft) => {
-      if (draft.schedule.kind === 'weekly') draft.schedule.weekday = Number(weekday.value);
-    });
   const cadenceRow = dom.el('div', 'routine-cadence');
   cadenceRow.append(
-    cadence,
-    weekday,
-    time,
+    cadence.wrap,
+    weekday.wrap,
+    time.wrap,
     hours,
     dom.el('span', 'routine-timezone', Intl.DateTimeFormat().resolvedOptions().timeZone)
   );
@@ -545,10 +538,6 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     editor.run(buffer, rowBy(buffer.id));
   });
   run.dataset.routineRun = buffer.id;
-  const skip = button('Skip cycle', () => {
-    const row = rowBy(buffer.id);
-    if (row) editor.simple(buffer, 'skipRoutine', row);
-  });
   const edit = button('Edit', () => {
     buffer.editing = true;
     paint();
@@ -558,7 +547,7 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     stash();
     editor.save(buffer);
   });
-  actions.append(run, skip, edit, save, saved);
+  actions.append(run, edit, save, saved);
   const association = dom.el('div', 'routine-association');
   root.append(name, task, cadenceRow, status, actions, blocked, association);
   if (buffer.draft.task.savedFromCwd !== buffer.scope.launchCwd)
@@ -586,7 +575,6 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     edit,
     save,
     run,
-    skip,
     association
   };
 }
@@ -621,4 +609,38 @@ function cadenceLabel(schedule: types.Schedule): string {
   return schedule.kind === 'interval'
     ? `Every ${schedule.hours} hours`
     : `${schedule.kind === 'daily' ? 'Daily' : 'Weekly'} at ${schedule.time}`;
+}
+
+const cadenceChoices: [string, string][] = [
+  ['daily', 'Daily'],
+  ['weekly', 'Weekly'],
+  ['interval', 'Every N hours']
+];
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+function scheduleChoice(
+  label: string,
+  options: [string, string][],
+  value: () => string,
+  pick: (value: string) => void
+): kit.DropdownTrigger {
+  const control = kit.dropdownTrigger('', 'routine-choice');
+  control.button.setAttribute('aria-label', label);
+  kit.opensMenu(
+    control.wrap,
+    control.button,
+    'start',
+    (menu) => {
+      for (const [key, text] of options)
+        menu.append(
+          kit.menuItem(text, key === value(), 'one', () => {
+            kit.closeMenu();
+            pick(key);
+            control.button.focus();
+          })
+        );
+    },
+    true
+  );
+  return control;
 }

@@ -185,14 +185,12 @@ export function setEnabled(buffer: Buffer, enabled: boolean): void {
 
 export function simple(
   buffer: Buffer,
-  action: 'duplicateRoutine' | 'deleteRoutine' | 'skipRoutine',
+  action: 'duplicateRoutine' | 'deleteRoutine',
   row: RoutineRowView
 ): void {
   if (buffer.saving || buffer.conflict) return;
   const base = { id: row.id, expectedDefinitionRevision: row.definitionRevision };
-  if (action === 'skipRoutine')
-    post(buffer, { ...base, type: action, occurrenceKey: row.occurrenceKey });
-  else post(buffer, { ...base, type: action });
+  post(buffer, { ...base, type: action });
 }
 
 export function clear(buffer: Buffer): void {

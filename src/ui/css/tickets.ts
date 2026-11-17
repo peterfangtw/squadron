@@ -1,6 +1,12 @@
 /** Ticket board, shared menus/tips/settings, card arrangement and empty states. */
 
 export const css = /* css */ `
+  .fmenu.time-picker-menu { padding: 12px; }
+  .time-picker-fields { display: flex; gap: 12px; margin-bottom: 12px; }
+  .time-picker-fields label { display: flex; flex-direction: column; gap: 6px; font-size: var(--av-fs-md); color: var(--av-fg-2); }
+  .time-picker-fields .num { width: 64px; min-height: 28px; box-sizing: border-box; padding: 4px 6px; font: inherit;
+    color: var(--av-fg); background: var(--av-input-bg); border: 1px solid var(--av-input-border); border-radius: 5px; }
+
   #tk-head { gap: 12px; font-size: var(--av-fs-md); }
   #tk-source { flex: 0 1 auto; max-width: min(43cqw, 420px); min-width: 0; }
   #tk-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; }
@@ -292,7 +298,8 @@ export const css = /* css */ `
   /* How finished a switch is, beside its name. Outlined rather than filled: a
      caveat on the label is not a second state of the control, and a solid chip
      here reads as loud as the switch. */
-  .mrow .tag { margin-left: 6px; padding: 0 4px; border-radius: 3px;
+  .mrow .tag { margin-left: 6px; }
+  .mrow .tag, #bottomdrawer-head .tag { padding: 0 4px; border-radius: 3px;
              border: 1px solid var(--av-border); font-size: var(--av-fs-sm);
              text-transform: uppercase; letter-spacing: .06em;
              color: var(--av-fg-3); }

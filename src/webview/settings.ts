@@ -317,9 +317,11 @@ function accountSettings(): HTMLElement[] {
     const title = row.querySelector('.em .t');
     const detail = row.querySelector('.pl');
     if (title) title.textContent = account.name;
-    if (detail)
+    if (detail) {
       detail.textContent =
         account.state === 'signed_in' ? (account.label ?? account.detail) : account.detail;
+      detail.setAttribute('data-tip', detail.textContent);
+    }
     // A signed-in row already says so: its address and its Sign out.
     if (account.state !== 'signed_in') {
       const status = dom.el(
@@ -333,8 +335,6 @@ function accountSettings(): HTMLElement[] {
       );
       row.querySelector('.id')?.append(status);
     }
-    // One column beside the identity rather than lines under it, so every
-    // account fits one page of the modal.
     const usage = dom.el('div', 'account-usage');
     usage.append(...row.querySelectorAll('.win'));
     row.querySelector('.id')?.after(usage);

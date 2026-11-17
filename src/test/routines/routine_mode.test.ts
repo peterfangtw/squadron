@@ -92,6 +92,28 @@ function saveButton(panel: harness.Panel): HTMLButtonElement {
   return button;
 }
 
+it('labels only the Routines drawer heading as beta when switching modes', (t) => {
+  const panel = viewing(t);
+  const doc = panel.window.document;
+  const badge = (): HTMLElement | null => doc.querySelector('#bottomdrawer-head .tag');
+  assert.equal(badge()?.textContent, 'beta');
+  assert.equal(badge()?.hidden, false);
+  doc.querySelector<HTMLElement>('.warm-tab')!.click();
+  assert.equal(badge()?.hidden, true);
+  doc.querySelector<HTMLElement>('.routines-tab')!.click();
+  assert.equal(badge()?.hidden, false);
+});
+
+it('offers running and editing a routine without a skip action', (t) => {
+  const panel = viewing(t);
+  const labels = [
+    ...panel.window.document.querySelectorAll<HTMLButtonElement>('.routine-actions button')
+  ]
+    .filter((button) => !button.hidden)
+    .map((button) => button.textContent);
+  assert.deepEqual(labels, ['Run now', 'Edit']);
+});
+
 it('focuses the routine editor from blank input space without stealing control presses', (t) => {
   const panel = editing(t);
   const doc = panel.window.document;
@@ -136,6 +158,11 @@ it('retries a refused Run without requiring an unrelated edit', (t) => {
   assert.notEqual(
     panel.window.document.querySelector('.routine-save')?.textContent,
     'Could not save'
+  );
+  panel.push({ ...harness.stateMessage([]), routines });
+  assert.match(
+    panel.window.document.querySelector('.routine-error')?.textContent ?? '',
+    /The saved file is unavailable/
   );
   run.click();
   assert.equal(panel.posted.filter((message) => message.type === 'runRoutine').length, 2);

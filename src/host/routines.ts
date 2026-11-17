@@ -67,7 +67,12 @@ export function activate(reconciler: reconcile.Reconciler, changed: () => void):
           context.repoKey,
           context.launchCwd,
           snapshot.snapshot.repository.revision,
-          views.routineRows(snapshot.snapshot, Date.now(), local)
+          views.routineRows(
+            snapshot.snapshot,
+            Date.now(),
+            local,
+            domain.routineEvidencePath(context)
+          )
         ])
       );
     } catch (error) {
@@ -95,13 +100,20 @@ export function activate(reconciler: reconcile.Reconciler, changed: () => void):
   };
 }
 
-function local(attempt: types.Attempt): 'busy' | 'idle' | undefined {
+function local(attempt: types.Attempt): views.RunPresence | undefined {
+  if (attempt.owner.windowId !== vscode.env.sessionId) return undefined;
+  const startup = sessions.startupStatus(attempt.runId);
+  if (startup.pending) return { kind: 'starting' };
+  const unavailable: views.RunPresence | undefined =
+    startup.result && !startup.result.ok
+      ? { kind: 'unresolved', reason: startup.result.reason }
+      : undefined;
   const receiver = attempt.receiver;
-  if (!receiver || receiver.host.windowId !== vscode.env.sessionId) return undefined;
+  if (!receiver || receiver.host.windowId !== vscode.env.sessionId) return unavailable;
   const current = sessions.ownedIncomingSnapshot(receiver.pid)?.receiverIdentity;
   const session = sessions.ownedSession(receiver.pid);
   if (!current || !incoming.sameReceiver(current, receiver) || !session || session.state.exit)
-    return undefined;
+    return unavailable;
   return session.state.running ? 'busy' : 'idle';
 }
 
@@ -141,13 +153,11 @@ export async function snapshot(
       repoRoot: context.repoRoot,
       label: path.basename(context.repoRoot),
       revision: result.snapshot.repository.revision,
-      rows: views.routineRows(result.snapshot, Date.now(), presence).map((row) =>
-        row.runId && row.sessionAction === 'unavailable'
-          ? {
-              ...row,
-              reason: `${row.reason ?? 'Startup or cleanup is not yet confirmed.'} Inspect ${domain.routineEvidencePath(context)}`
-            }
-          : row
+      rows: views.routineRows(
+        result.snapshot,
+        Date.now(),
+        presence,
+        domain.routineEvidencePath(context)
       )
     };
   } catch (error) {
@@ -206,7 +216,7 @@ async function perform(
       registration?.requestCheck();
       return { kind: 'ok' };
     }
-    if (!local(attempt) || !attempt.receiver)
+    if (typeof local(attempt) !== 'string' || !attempt.receiver)
       return { kind: 'refused', reason: 'Open this session in its own IDE window.' };
     const session = host.sessions.find((value) => value.pid === attempt.receiver?.pid);
     if (!session)

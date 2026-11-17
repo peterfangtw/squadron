@@ -52,6 +52,7 @@ export const scenarios: readonly string[] = [
   'monorepo.smoke',
   'notices.smoke',
   'accounts.smoke',
+  'accounts_layout.smoke',
   'mcp.smoke',
   'workflow_repair.smoke',
   'workflow_wait.smoke',

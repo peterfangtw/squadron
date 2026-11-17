@@ -107,9 +107,7 @@ function fill(node: HTMLElement): HTMLElement[] | null {
  * Same brain as fixed menus; tip only differs on gap and align.
  *
  * `position: fixed`, so the coordinates are the anchor's own rect and no
- * positioned ancestor has to be found or invented. The layer is a child of
- * `<body>` for the same reason: a tip inside a bar that morphs is a tip the
- * next paint can take away mid-read.
+ * positioned ancestor has to be found or invented.
  */
 function place(): void {
   if (!tip || !anchor) return;
@@ -161,7 +159,8 @@ function show(node: HTMLElement): void {
   // is to rename rather than to out-specify, and this is that rule applied.
   tip = el('div', node.dataset.tipRows === undefined ? 'tip phrase' : 'tip');
   tip.append(...body);
-  document.body.append(tip);
+  // A modal dialog's top layer hides siblings appended to body.
+  (node.closest('dialog[open]') ?? document.body).append(tip);
   place();
 }
 

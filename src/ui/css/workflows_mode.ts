@@ -69,7 +69,10 @@ export const css = /* css */ `
                 font-size: var(--av-fs-md); opacity: 0; }
   .wsrow:hover .act, .wsrow:focus-within .act { opacity: 1; }
   .wsrow .act:hover { color: var(--av-fg); background: var(--av-list-hover); }
-  .wsrow .act.del:hover { color: var(--av-warn-border); }
+  /* The ring is the focus state: this control has no border to move. */
+  .wsrow .act.del:is(:hover, :focus-visible) { color: var(--av-warn-border); }
+  .wsrow .act.del:focus-visible { background: var(--av-list-hover);
+                                  outline: 2px solid var(--av-focus); outline-offset: 1px; }
   /* The delete confirm, asked on the row it is about and in place of that row's
      three controls. Its buttons carry .act so the hover-reveal selector above
      does not have to know about them — and then unset the opacity, because a
@@ -86,8 +89,9 @@ export const css = /* css */ `
   .wsrow .act.fbtn.danger { color: var(--av-warn-border);
                             border-color: var(--av-warn-border); }
   /* The row under a pending confirm already wears the hover tint, so the plain
-     .act:hover rule would give the buttons no feedback at all. */
-  .wsrow .act.fbtn:hover { background:
+     .act:hover rule would give the buttons no feedback at all. The ring is
+     the one \`.fbtn\` already draws. */
+  .wsrow .act.fbtn:is(:hover, :focus-visible) { background:
                              color-mix(in srgb, var(--av-menu-fg) 12%, var(--av-menu-bg)); }
 
   /* The flight. Copies the board's own vocabulary rather than its code:

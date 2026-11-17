@@ -6,7 +6,6 @@ const KINDS = {
   duplicateRoutine: 'duplicate',
   deleteRoutine: 'delete',
   setRoutineEnabled: 'setEnabled',
-  skipRoutine: 'skip',
   runRoutine: 'reserve',
   openRoutineSession: null,
   recheckRoutine: null
@@ -39,10 +38,6 @@ export function mutation(message: RoutineWebviewMessage): routines.Action | unde
     case 'setEnabled':
       return message.type === 'setRoutineEnabled'
         ? { ...base, kind, enabled: message.enabled }
-        : undefined;
-    case 'skip':
-      return message.type === 'skipRoutine'
-        ? { ...base, kind, occurrenceKey: message.occurrenceKey }
         : undefined;
     case 'duplicate':
     case 'delete':

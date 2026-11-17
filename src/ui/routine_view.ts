@@ -1,12 +1,18 @@
 import * as schedule from '../core/routines/schedule';
 import type * as types from '../core/routines/types';
 
-export type RunPresence = 'busy' | 'idle' | { kind: 'foreign'; label?: string };
+export type RunPresence =
+  | 'busy'
+  | 'idle'
+  | { kind: 'foreign'; label?: string }
+  | { kind: 'starting' }
+  | { kind: 'unresolved'; reason?: string };
 
 export function routineRows(
   snapshot: types.Snapshot,
   now: number,
-  local: (attempt: types.Attempt) => RunPresence | undefined
+  local: (attempt: types.Attempt) => RunPresence | undefined,
+  evidencePath?: string
 ): RoutineRowView[] {
   const { repository } = snapshot;
   return Object.values(repository.routines)
@@ -21,7 +27,8 @@ export function routineRows(
         .sort((a, b) => b.requestedAt - a.requestedAt)[0];
       const presence = active ? local(active) : undefined;
       const localState = typeof presence === 'string' ? presence : undefined;
-      const foreign = typeof presence === 'object' ? presence : undefined;
+      const foreign =
+        typeof presence === 'object' && presence.kind === 'foreign' ? presence : undefined;
       const status: RoutineRowView['status'] = active
         ? localState
           ? localState === 'busy'
@@ -30,10 +37,12 @@ export function routineRows(
           : foreign
             ? 'In another window'
             : !active.reason &&
-                (active.phase === 'reserved' ||
-                  active.phase === 'spawning' ||
-                  active.phase === 'child' ||
-                  active.phase === 'bound')
+                ((typeof presence === 'object' && presence.kind === 'starting') ||
+                  (!presence &&
+                    (active.phase === 'reserved' ||
+                      active.phase === 'spawning' ||
+                      active.phase === 'child' ||
+                      active.phase === 'bound')))
               ? 'Starting'
               : 'Unresolved'
         : !definition.enabled
@@ -47,6 +56,18 @@ export function routineRows(
               : occurrence.dueAt !== undefined && occurrence.dueAt <= now
                 ? 'Due'
                 : 'Upcoming';
+      const reason =
+        active?.reason ??
+        (typeof presence === 'object' && presence.kind === 'unresolved'
+          ? presence.reason
+          : undefined) ??
+        (status === 'Unresolved'
+          ? active?.observation?.coverage === 'limited'
+            ? 'Descendant coverage is limited; cleanup cannot yet be confirmed. Recheck the original run.'
+            : 'Startup or cleanup evidence is incomplete. Recheck the original run.'
+          : !active && last?.phase === 'stopped'
+            ? last.reason
+            : undefined);
       return {
         id: definition.id,
         definitionRevision: definition.definitionRevision,
@@ -73,14 +94,9 @@ export function routineRows(
         location: active?.cwd,
         windowLabel: foreign?.label,
         reason:
-          active?.reason ??
-          (status === 'Unresolved'
-            ? active?.observation?.coverage === 'limited'
-              ? 'Descendant coverage is limited; cleanup cannot yet be confirmed. Recheck the original run.'
-              : 'Startup or cleanup evidence is incomplete. Recheck the original run.'
-            : !active && last?.phase === 'stopped'
-              ? last.reason
-              : undefined),
+          reason && status === 'Unresolved' && evidencePath
+            ? `${reason} Inspect ${evidencePath}`
+            : reason,
         lastRun: last
           ? { at: last.requestedAt, done: last.phase === 'done', note: last.note }
           : undefined

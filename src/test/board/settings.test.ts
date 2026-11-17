@@ -18,6 +18,30 @@ function tab(dialog: HTMLElement, name: string): void {
 }
 
 test.describe('settings modal', () => {
+  test.it('keeps the full account address available when its label is truncated', (t) => {
+    const p = harness.openPanel(t);
+    const label = 'alexandra.morgan+engineering@international-example.com';
+    const state = (address: string) =>
+      harness.stateMessage([], {
+        accounts: [
+          {
+            brand: 'claude',
+            name: 'Claude',
+            mark: 'claude',
+            state: 'signed_in',
+            label: address,
+            detail: 'Claude'
+          }
+        ]
+      });
+    p.push(state(label));
+    const dialog = modal(p);
+    tab(dialog, 'Accounts');
+    assert.equal(dialog.querySelector('.acct .pl')?.getAttribute('data-tip'), label);
+    p.push(state('reader@example.com'));
+    assert.equal(dialog.querySelector('.acct .pl')?.getAttribute('data-tip'), 'reader@example.com');
+  });
+
   test.it(
     'nudges the gear, Report and Survey until Survey is clicked, then remembers the click',
     (t) => {

@@ -194,7 +194,7 @@ ${panelStylesheet()}
   <div id="bottomdrawer-scrim" hidden></div>
   <div id="bottomdrawer" hidden>
     <div class="pull"></div>
-    <div id="bottomdrawer-head"><span class="ttl">Workflows</span><button class="x" id="bottomdrawer-close" aria-label="Close" data-tip="Close">&#10005;</button><div id="bottomdrawer-note" class="wnote" hidden></div></div>
+    <div id="bottomdrawer-head"><span class="ttl">Workflows</span><span class="tag" id="bottomdrawer-beta" hidden>beta</span><button class="x" id="bottomdrawer-close" aria-label="Close" data-tip="Close">&#10005;</button><div id="bottomdrawer-note" class="wnote" hidden></div></div>
     <div id="bottomdrawer-find" hidden><input id="bottomdrawer-filter" type="text" placeholder="Filter workflows…" hidden></div>
     <!-- Two columns, both always drawn: the list, and the steps of whichever
          row is selected. The detail column holds a hint when none is, rather

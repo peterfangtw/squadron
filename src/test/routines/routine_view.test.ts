@@ -117,3 +117,39 @@ it('keeps unknown ownership unresolved and explains limited descendant coverage'
   assert.equal(row?.status, 'Unresolved');
   assert.match(row.reason ?? '', /descendant coverage/i);
 });
+
+it('keeps startup pending through every pre-ready phase without an error notice', () => {
+  const state = snapshot();
+  const active = state.repository.attempts.active!;
+  for (const phase of ['reserved', 'spawning', 'child', 'bound', 'admitted', 'started'] as const) {
+    active.phase = phase;
+    const row = views.routineRows(state, 20, () => ({ kind: 'starting' }), '/evidence')[0]!;
+    assert.equal(row.status, 'Starting', phase);
+    assert.equal(row.reason, undefined, phase);
+    assert.equal(row.sessionAction, 'unavailable', phase);
+  }
+  const row = views.routineRows(state, 20, () => 'busy', '/evidence')[0]!;
+  assert.equal(row.status, 'Running');
+  assert.equal(row.sessionAction, 'openLocal');
+  assert.equal(row.reason, undefined);
+});
+
+it('retains failed startup diagnostics and unknown cleanup after pending ends', () => {
+  const state = snapshot();
+  const active = state.repository.attempts.active!;
+  active.phase = 'reserved';
+  const row = views.routineRows(
+    state,
+    20,
+    () => ({
+      kind: 'unresolved',
+      reason: 'Native handoff was not confirmed.'
+    }),
+    '/evidence'
+  )[0]!;
+  assert.equal(row.status, 'Unresolved');
+  assert.match(row.reason ?? '', /Native handoff was not confirmed/);
+  assert.match(row.reason ?? '', /Inspect \/evidence/);
+  assert.equal(row.runId, 'active');
+  assert.equal(row.due, false);
+});

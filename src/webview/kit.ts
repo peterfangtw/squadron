@@ -434,7 +434,7 @@ function anchorMenu(
 ): void {
   // Trigger is a tighter anchor than wrap when the wrap once held a portalled
   // menu or other siblings; prefer the control the reader pressed when present.
-  const trigger = wrap.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+  const trigger = wrap.querySelector<HTMLElement>('[aria-haspopup]');
   const anchor = (trigger ?? wrap).getBoundingClientRect();
   // offsetWidth, not a rect: the bottom hub's menu opens with a scale, and a
   // rect read on the frame it unhides is the scaled width — a menu measured 4%
@@ -649,6 +649,47 @@ export function opensMenu(
   return menu;
 }
 
+export function opensPopover(
+  wrap: HTMLElement,
+  trigger: HTMLElement,
+  label: string,
+  fill: (popover: HTMLElement) => void,
+  focus: (popover: HTMLElement) => HTMLElement | null
+): HTMLElement {
+  const popover = el('div', 'fmenu floating');
+  popover.hidden = true;
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-label', label);
+  wireMenu({
+    wrap,
+    trigger,
+    menu: popover,
+    fill,
+    focus,
+    place: () => anchorMenu(wrap, popover, 'start', true),
+    portal: true
+  });
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  popover.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || imeKey(event)) return;
+    const controls = [
+      ...popover.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+      )
+    ].filter((control) => !control.closest('[hidden]'));
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  });
+  return popover;
+}
+
 /**
  * A menu's search band: the box that stays put while the list under it scrolls.
  *
@@ -812,7 +853,7 @@ function anchorFlyout(wrap: HTMLElement, menu: HTMLElement): void {
 export function onMenuKey(e: KeyboardEvent): void {
   if (imeKey(e)) return;
   const top = openMenus[openMenus.length - 1];
-  if (!top) return;
+  if (!top || top.menu.getAttribute('role') !== 'menu') return;
   // Caret keys belong to editable fields.
   const typing = typingIn(document.activeElement);
   if (

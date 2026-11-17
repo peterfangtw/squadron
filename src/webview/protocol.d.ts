@@ -2926,7 +2926,6 @@ type RoutineWebviewMessage = RoutineRequestBase &
         expectedDefinitionRevision: number;
         enabled: boolean;
       }
-    | { type: 'skipRoutine'; id: string; expectedDefinitionRevision: number; occurrenceKey: string }
     | {
         type: 'runRoutine';
         id: string;

@@ -48,6 +48,24 @@ boot.section(
       await kit.openDraft();
     });
 
+    boot.step('places the beta badge beside the Routines heading', async () => {
+      await boot.panel().locator('.routines-tab').click();
+      const head = boot.panel().locator('#bottomdrawer-head');
+      const badge = head.locator('.tag');
+      await badge.waitFor({ state: 'visible' });
+      const titleBox = await head.locator('.ttl').boundingBox();
+      const badgeBox = await badge.boundingBox();
+      const closeBox = await head.locator('.x').boundingBox();
+      assert.ok(titleBox && badgeBox && closeBox);
+      assert.ok(badgeBox.x >= titleBox.x + titleBox.width, 'The badge follows the heading');
+      assert.ok(badgeBox.x + badgeBox.width < closeBox.x, 'The close button stays clear');
+      assert.ok(
+        Math.abs(badgeBox.y + badgeBox.height / 2 - titleBox.y - titleBox.height / 2) <= 1,
+        'The badge and heading share a vertical center'
+      );
+      await head.locator('.x').click();
+    });
+
     boot.step(
       'mounts the shared input beside chat and saves a reminder without starting anything',
       async () => {
@@ -153,7 +171,31 @@ boot.section(
               });
           await menu.press('Escape');
         }
-        await boot.panel().locator('.routine-cadence input[type=time]').fill('00:00');
+        await boot.panel().getByRole('button', { name: 'Local time', exact: true }).click();
+        const hour = boot.panel().getByRole('textbox', { name: 'Hours (0–23)', exact: true });
+        const minute = boot.panel().getByRole('textbox', { name: 'Minutes (0–59)', exact: true });
+        const setTime = boot.panel().getByRole('button', { name: 'Set time', exact: true });
+        await hour.press('Shift+Tab');
+        assert.equal(await setTime.evaluate((node) => node === document.activeElement), true);
+        await setTime.press('Tab');
+        assert.equal(await hour.evaluate((node) => node === document.activeElement), true);
+        await hour.press('Tab');
+        assert.equal(await minute.evaluate((node) => node === document.activeElement), true);
+        await minute.press('Tab');
+        assert.equal(await setTime.evaluate((node) => node === document.activeElement), true);
+        await setTime.press('Shift+Tab');
+        assert.equal(await minute.evaluate((node) => node === document.activeElement), true);
+        await minute.press('Escape');
+        const timeTrigger = boot.panel().getByRole('button', { name: 'Local time', exact: true });
+        assert.equal(await timeTrigger.evaluate((node) => node === document.activeElement), true);
+        assert.equal(
+          await boot.panel().getByRole('dialog', { name: 'Choose local time' }).count(),
+          0
+        );
+        await timeTrigger.click();
+        await hour.fill('0');
+        await boot.panel().getByRole('textbox', { name: 'Minutes (0–59)', exact: true }).fill('0');
+        await boot.panel().getByRole('button', { name: 'Set time', exact: true }).click();
         await boot
           .panel()
           .locator('.routine-actions button')
@@ -196,11 +238,14 @@ boot.section(
           .locator('.routine-input')
           .evaluate((node) => {
             const editor = node.getBoundingClientRect();
+            const shell = node.querySelector('.shell')!.getBoundingClientRect();
+            const name = document.querySelector('.routine-name')!.getBoundingClientRect();
             const chat = document.getElementById('composer')!.getBoundingClientRect();
             const board = document.getElementById('board')!.getBoundingClientRect();
             const tools = node.querySelector('.compose-tools')!.getBoundingClientRect();
             return {
               editor: { left: editor.left, right: editor.right, width: editor.width },
+              inset: { left: shell.left - name.left, right: shell.right - name.right },
               chat: { left: chat.left, width: chat.width },
               board: { right: board.right },
               tools: { width: tools.width }
@@ -210,11 +255,18 @@ boot.section(
         assert.ok(geometry.editor.right <= geometry.board.right + 1);
         assert.ok(geometry.chat.left >= geometry.board.right - 1);
         assert.ok(geometry.tools.width > 80);
+        assert.ok(
+          Math.abs(geometry.inset.left) <= 1 && Math.abs(geometry.inset.right) <= 1,
+          'The prompt shell aligns with both title input edges'
+        );
         const controls = await boot
           .panel()
           .locator('.routine-row')
           .evaluate((node) => {
-            const select = node.querySelector('.routine-select')!.getBoundingClientRect();
+            const title = node.querySelector('.routine-title')!.getBoundingClientRect();
+            const cadence = node.querySelector('.routine-meta')!.getBoundingClientRect();
+            const status = node.querySelector('.routine-state')!.getBoundingClientRect();
+
             const buttons = [
               ...node.querySelectorAll('button[role="switch"], .routine-row-actions button')
             ];
@@ -225,8 +277,11 @@ boot.section(
                 height: box.height,
                 top: box.top,
                 bottom: box.bottom,
-                selectTop: select.top,
-                selectBottom: select.bottom
+                titleTop: title.top,
+                titleBottom: title.bottom,
+                cadenceTop: cadence.top,
+                cadenceBottom: cadence.bottom,
+                statusTop: status.top
               };
             });
           });
@@ -234,8 +289,16 @@ boot.section(
         for (const control of controls) {
           assert.ok(control.width >= 24 && control.height >= 24, 'Row actions have usable targets');
           assert.ok(
-            control.top >= control.selectTop - 1 && control.bottom <= control.selectBottom + 1,
-            'Switch and icons stay beside the routine description'
+            control.top >= control.titleTop - 1 && control.bottom <= control.titleBottom + 1,
+            'Switch and icons share the routine title row'
+          );
+          assert.ok(
+            Math.abs(control.cadenceTop - control.statusTop) <= 1,
+            'Cadence and status share the second row'
+          );
+          assert.ok(
+            control.cadenceTop >= control.titleBottom,
+            'Schedule metadata sits below the name and controls'
           );
         }
         assert.deepEqual(await kit.pids(), prior);
@@ -366,6 +429,72 @@ boot.section(
         const record = await saved();
         assert.equal(record?.attempts[run.runId]?.phase, 'done');
         assert.equal(record?.routines[run.routineId]?.activeRunId, undefined);
+      }
+    );
+
+    boot.step(
+      'keeps a saved Run pending without a red notice across native opening and a host poll',
+      async () => {
+        await boot.panel().locator('#bottomdrawer-close').click();
+        await kit.signCodex('in');
+        const record = await saved();
+        assert.ok(record);
+        const definition = record.routines[run.routineId];
+        assert.ok(definition);
+        definition.task.targetChoice = {
+          kind: 'explicit',
+          target: { brand: 'codex', model: 'gpt-codex-test', effort: 'medium' }
+        };
+        definition.definitionRevision++;
+        record.revision++;
+        await writeJson(
+          path.join(boot.homeDir(), '.squadron', 'routines', record.repoKey, 'state.json'),
+          record
+        );
+        await boot.panel().locator('.routines-tab').click();
+        const button = boot.panel().locator('[data-routine-run]');
+        await button.waitFor();
+        const hold = path.join(boot.homeDir(), '.codex', 'fake-resume-start.hold');
+        await fs.writeFile(hold, '');
+        const beforeStart = await kit.pids();
+        try {
+          await button.click();
+          await boot
+            .panel()
+            .locator('.routine-status')
+            .filter({ hasText: /^Starting/ })
+            .waitFor({ timeout: 15000 });
+          assert.equal(await boot.panel().locator('.routine-error').innerText(), '');
+          await boot.ctx.page.waitForTimeout(3500);
+          assert.match(await boot.panel().locator('.routine-status').innerText(), /^Starting/);
+          assert.equal(await boot.panel().locator('.routine-error').innerText(), '');
+          assert.equal(await button.isDisabled(), true);
+          assert.deepEqual(
+            await kit.pids(),
+            beforeStart,
+            'The held child is not yet an openable session'
+          );
+          await boot
+            .panel()
+            .locator('#bottomdrawer')
+            .screenshot({
+              path: path.join(process.env['SQUADRON_RUN'] ?? boot.homeDir(), 'routine-starting.png')
+            });
+        } finally {
+          await fs.rm(hold, { force: true });
+        }
+        const pid = await kit.waitForNewPid(beforeStart);
+        await boot
+          .panel()
+          .locator(`#cards .card[data-pid="${pid}"].idle`)
+          .waitFor({ timeout: 30000 });
+        await boot
+          .panel()
+          .locator('.routine-status')
+          .filter({ hasText: /Awaiting completion/ })
+          .waitFor({ timeout: 15000 });
+        assert.equal(await boot.panel().locator('.routine-error').innerText(), '');
+        await boot.panel().getByRole('button', { name: 'Open session', exact: true }).waitFor();
       }
     );
   },

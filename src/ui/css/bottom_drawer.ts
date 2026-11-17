@@ -385,29 +385,32 @@ export const css = /* css */ `
     font-size: var(--av-fs-md); }
   #bottomdrawer.routines .bdlist { overflow-y: auto; }
   #bottomdrawer.routines :is(.bdlist, .bddetail) > .empty { color: var(--av-fg-2); line-height: 1.5; }
-  .routine-row { flex-wrap: wrap; gap: 6px; padding: 9px 8px; cursor: default; }
+  #bottomdrawer .routine-row { display: grid; grid-template-columns: minmax(0, 1fr) 54px 32px; align-items: start; gap: 6px; padding: 9px 8px; cursor: default; }
   .routine-row.paused .routine-select { color: var(--av-fg-3); }
-  .routine-select { flex: 1; display: grid; gap: 3px; text-align: left; min-width: 0;
+  .routine-select { grid-column: 1 / -1; grid-row: 1 / 3; display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; align-items: center; gap: 3px; text-align: left; min-width: 0;
     background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
-  .routine-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .routine-title { grid-column: 1; min-height: 28px; align-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .routine-summary { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: start; gap: 8px; }
   .routine-meta { display: block; font-size: var(--av-fs-md); line-height: 1.35; color: var(--av-fg-3); }
   .routine-state { font-size: var(--av-fs-md); line-height: 1.35; }
-  #bottomdrawer.routines .routine-enable { flex: none; display: inline-flex; align-items: center;
+  #bottomdrawer.routines .routine-enable { grid-column: 3; grid-row: 1; position: relative; display: inline-flex; align-items: center;
     justify-content: center; width: 32px; min-height: 28px; padding: 0; border-radius: 4px; }
   .routine-enable .txt { display: none; }
   .routine-enable:disabled { cursor: default; opacity: .4; }
-  .routine-row-actions { display: flex; gap: 2px; }
-  .routine-delete { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+  .routine-row-actions { grid-column: 2; grid-row: 1; position: relative; display: flex; gap: 2px; }
+  .routine-row.sel .act { opacity: 1; }
+  .routine-delete { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
   .routine-editor { display: flex; flex-direction: column; gap: 12px; padding: 4px 6px 12px; min-width: 0; overflow-wrap: anywhere; }
-  .routine-editor input, .routine-editor select { min-height: 28px; min-width: 0; box-sizing: border-box;
+  .routine-editor input { min-height: 28px; min-width: 0; box-sizing: border-box;
     font: inherit; color: var(--av-fg); background: var(--av-input-bg); border: 1px solid var(--av-input-border); border-radius: 5px; padding: 4px 6px;
-    color-scheme: dark; }
-  body:is([data-theme="paper"], [data-theme="polaroid"], .vscode-light[data-theme="follow"]) .routine-editor :is(input, select) { color-scheme: light; }
+    }
   .routine-name { width: 100%; }
-  .routine-input { padding: 0; }
+  #bottomdrawer .routine-input { padding: 0; }
   .routine-input .compose-editor { max-height: 190px; }
   .routine-cadence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .routine-cadence .num { width: 72px; }
+  .routine-cadence .fpill { min-height: 28px; border-radius: 5px; opacity: 1; color: var(--av-fg); background: var(--av-input-bg); }
+  .routine-cadence .fpill:disabled { opacity: .6; cursor: default; }
   .routine-timezone, .routine-status, .routine-save, .routine-last { color: var(--av-fg-3); font-size: var(--av-fs-md); white-space: normal; }
   .routine-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .routine-actions .routine-save { margin-left: auto; }
@@ -420,7 +423,7 @@ export const css = /* css */ `
   .routine-editor [hidden] { display: none; }
   @container board (max-width: 480px) {
     #bottomdrawer.routines { --bd-list: min(160px, 34%); }
-    .routine-row { padding-inline: 2px; }
+    #bottomdrawer .routine-row { padding-inline: 2px; }
     .routine-editor { padding-inline: 0; }
   }
 `;

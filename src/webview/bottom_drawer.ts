@@ -130,6 +130,7 @@ export function render(source: 'local' | 'push' = 'local'): void {
     }
     const title = $('bottomdrawer-head').querySelector('.ttl');
     if (title && title.textContent !== entry.title) title.textContent = entry.title;
+    $('bottomdrawer-beta').hidden = entry.id !== 'routines';
     const note = $('bottomdrawer-note');
     note.hidden = false;
     const text = ui.ready ? entry.note() : 'Loading…';

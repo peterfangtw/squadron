@@ -1424,7 +1424,7 @@ src/
     state.ts     the host handle, shared elements, panel state and chat-state exports
     kit.ts       the controls and the invariants they own: icon buttons,
                  dropdownTrigger UI (wrapper/button/label/caret), independent
-                 opensMenu popover, the guard that holds a bar still while its own
+                 opensMenu and keyboard-contained opensPopover, the guard that holds a bar still while its own
                  menu is open, and the keyed morph every repainting container
                  goes through instead of replacing its children
     boxes.ts     editors kept across the paints that place them: the dialog
@@ -1463,6 +1463,8 @@ src/
                  clamps on blur, Enter commits, Escape reverts. No wheel, no
                  stepper. A port of an in-house `NumberInput`, cut; its
                  header names what was left out
+    time_picker.ts reusable local-time control over the shared popover and number fields;
+                 exact HH:mm values, explicit apply/cancel, trigger focus restoration
     settings.ts  native settings dialog: seven category tabs, account/auth handoff,
                  version-filtered packaged changelog and named extension-page links.
                  A focused field keeps its value, caret and focus across a

@@ -9,6 +9,21 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.32
+
+- Running a saved routine shows Starting until its session is ready, without briefly flashing a startup warning.
+
+## 0.6.31
+
+- Routines are labeled Beta, with toggles aligned at the row edge and clearer Delete styling.
+- Account settings keep usage resets together, separate Sign out, and fit narrow panes; hover over a truncated address to read it in full.
+
+## 0.6.30
+
+- Routine names and actions stay together, with cadence and status below.
+- Routine schedules use themed cadence, weekday and exact-minute time controls.
+- Removed the Skip cycle action from routines.
+
 ## 0.6.29
 
 - Saved routines open for reading; use Edit and Save to change their task and schedule.

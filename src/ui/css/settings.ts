@@ -82,7 +82,10 @@ export const css = /* css */ `
   #settings .acct .em { font-size: var(--av-fs-lg); font-weight: 500; }
   #settings .acct .pl { font-size: var(--av-fs-md); margin-top: 2px; color: var(--av-muted); }
   #settings .account-usage { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+  #settings .acct .win { grid-template-columns: 16px 46px 30px max-content; }
+  #settings .acct .win .wl { text-align: left; margin-left: 5px; }
   #settings .acct :is(.act, .acts) { grid-column: 4; }
+  #settings .acct .out { margin-left: 48px; }
   #settings .acct .plan { font-size: var(--av-fs-md); height: auto; padding: 2px 5px; color: var(--av-fg); }
   #settings .acct .act { min-height: 32px; padding: 5px 10px; border: 1px solid var(--av-menu-border); color: var(--av-fg); }
   #settings .acct .act.in { background: var(--av-btn-bg); color: var(--av-btn-fg); border-color: transparent; }
@@ -112,6 +115,11 @@ export const css = /* css */ `
   #settings .release-notes ul { margin: 0; padding-left: 18px; }
   #settings .release-notes li + li { margin-top: 10px; }
   #settings .release-notes p { margin-top: 12px; }
+  @media (max-width: 760px) {
+    #settings .acct { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px 16px; }
+    #settings .acct .account-usage { grid-column: 2; grid-row: 2; width: min(100%, 220px); padding-top: 0; }
+    #settings .acct :is(.act, .acts) { grid-column: 3; grid-row: 1 / span 2; margin-left: 8px; }
+  }
   @media (max-width: 580px) {
     #settings { height: calc(100vh - var(--settings-top) - 16px); }
     #settings .settings-layout { flex-direction: column; }
@@ -121,8 +129,11 @@ export const css = /* css */ `
     #settings .settings-page { padding: 22px 20px; }
     #settings .mrow .t { font-size: var(--av-fs-md); }
     #settings .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #settings .acct { grid-template-columns: 26px minmax(0, 1fr); gap: 6px 10px; padding: 20px 0; }
-    #settings .acct .account-usage, #settings .acct .act, #settings .acct .acts { grid-column: 2; grid-row: auto; justify-self: start; }
-    #settings .acct .account-usage { width: min(100%, 220px); padding-top: 0; }
+    #settings .acct { padding: 20px 0; }
+    #settings .acct .account-usage { grid-column: 2 / -1; }
+  }
+  @media (max-width: 460px) {
+    #settings .acct { grid-template-columns: 26px minmax(0, 1fr); }
+    #settings .acct :is(.act, .acts) { grid-column: 2; grid-row: 3; margin-left: 0; margin-top: 4px; justify-self: start; }
   }
 `;
