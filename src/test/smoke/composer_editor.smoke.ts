@@ -4,7 +4,8 @@ import * as path from 'node:path';
 import { before } from 'node:test';
 import type { Locator } from 'playwright-core';
 import type { ProseHook } from '../../webview/prose';
-import { homeDir, openPanel, panel, section, step } from './boot';
+import { testPlatform } from '../helpers';
+import { homeDir, openPanel, panel, patchSettings, section, step } from './boot';
 import {
   clearComposer,
   commitComposition,
@@ -688,4 +689,70 @@ section('the composer is one editor, in the real IDE', () => {
     assert.equal(await composerPills('session').count(), 1);
     await clearComposer();
   });
+
+  if (testPlatform() === 'darwin')
+    step('inspects the host prediction and inserts an undoable reply by keyboard', async () => {
+      await patchSettings({ 'squadron.replySuggestions.enabled': true });
+      const request = 'Prepare a concise proposal. ' + 'x'.repeat(3300);
+      const draft = 'Proceed with the proposal.';
+      await composer().fill(request);
+      await composer().press('Enter');
+      await recordedTurn(owned, request);
+      const option = panel().getByRole('button', { name: draft });
+      await option.waitFor({ timeout: 30_000 });
+      const button = await option.boundingBox();
+      const editor = await composer().boundingBox();
+      assert.ok(button && editor && button.y + button.height <= editor.y && button.height >= 24);
+
+      const chatLabel = await panel().locator('#chat-head span.name').textContent();
+      const unfinished = 'Keep this draft.';
+      await composer().fill(unfinished);
+      const agents = panel().locator('#bottomhub .agents-tab');
+      if (!(await agents.isVisible())) await panel().locator('#bottomhub-more').click();
+      await agents.click();
+      const replySettings = panel().getByRole('button', { name: 'Reply suggestions', exact: true });
+      const viewLastPrediction = panel()
+        .locator('#bottomdrawer .bddetail')
+        .getByRole('button', { name: 'View last prediction' });
+      await replySettings.click();
+      await viewLastPrediction.click();
+      const prediction = panel().getByRole('region', { name: 'Last prediction' });
+      await prediction.waitFor({ state: 'visible' });
+      await composer().waitFor({ state: 'hidden' });
+      assert.equal(await prediction.locator('strong').textContent(), chatLabel);
+      assert.deepEqual(await prediction.locator('pre').allTextContents(), [
+        request.slice(-1024),
+        request.slice(-3072)
+      ]);
+      assert.equal(await prediction.getByRole('listitem').textContent(), draft);
+      assert.ok(
+        await prediction.locator('#reply-prediction-body').evaluate((body) => {
+          body.scrollTop = body.scrollHeight;
+          return body.scrollTop > 0 && body.scrollWidth === body.clientWidth;
+        })
+      );
+      await prediction.getByRole('button', { name: 'Back to chat' }).click();
+      await prediction.waitFor({ state: 'hidden' });
+      await composerReads(unfinished);
+      await clearComposer();
+      await option.waitFor();
+
+      await option.press('Enter');
+      await composerReads(draft);
+      await option.waitFor({ state: 'hidden' });
+      await composer().press('Meta+z');
+      await composerReads('');
+      await option.waitFor();
+      await option.press('Enter');
+      await composerReads(draft);
+      await composer().press('Enter');
+      await recordedTurn(owned, draft);
+      await patchSettings({ 'squadron.replySuggestions.enabled': false });
+      await option.waitFor({ state: 'hidden' });
+      if (!(await agents.isVisible())) await panel().locator('#bottomhub-more').click();
+      await agents.click();
+      await panel().locator('#bottomdrawer.agents').waitFor();
+      await replySettings.click();
+      await viewLastPrediction.waitFor({ state: 'hidden' });
+    });
 });

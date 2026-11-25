@@ -125,7 +125,32 @@ const writeFakeAuth = (state: FakeAuth): void => {
  * URL goes out and the process *waits*, exactly as the real one does — and the
  * host has to SIGTERM it, which is what the Cancel case drives.
  */
-if (process.argv.includes('mcp')) {
+if (process.argv.includes('--json-schema')) {
+  let generation = 0;
+  const send = (frame: Record<string, unknown>): void => {
+    process.stdout.write(JSON.stringify({ ...frame, session_id: `reply-fixture-${generation}` }) + '\n');
+  };
+  const init = (): void => send({
+    type: 'system', subtype: 'init', model: 'claude-sonnet-5-5',
+    tools: ['StructuredOutput'], mcp_servers: []
+  });
+  createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) => {
+    const value = JSON.parse(line) as { message: { content: string } };
+    if (value.message.content === '/clear') {
+      generation++;
+      send({ type: 'conversation_reset' });
+      init();
+      send({ type: 'result', subtype: 'success', is_error: false, num_turns: 0 });
+      return;
+    }
+    init();
+    send({
+      type: 'result', subtype: 'success', is_error: false, num_turns: 2,
+      terminal_reason: 'completed',
+      structured_output: { suggestions: ['Proceed with the proposal.'] }
+    });
+  });
+} else if (process.argv.includes('mcp')) {
   const sub = process.argv[process.argv.indexOf('mcp') + 1];
   const home = process.env.HOME || os.homedir();
   const hold = path.join(home, '.claude', 'fake-mcp-hold');
@@ -391,6 +416,7 @@ if (process.argv.includes('mcp')) {
       is_error: subtype !== 'success',
       stop_reason: subtype === 'success' ? 'end_turn' : null,
       terminal_reason: subtype === 'success' ? 'completed' : aborted,
+      num_turns: 1,
       session_id: SESSION_ID,
       total_cost_usd: 0.125,
       usage: { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 98 },

@@ -340,7 +340,7 @@ it('starts New in edit mode and never auto-saves typing after the old debounce',
     panel.posted.some((message) => message.type === 'saveRoutine'),
     false
   );
-  assert.equal(action(panel, 'Run now').disabled, true);
+  assert.equal(action(panel, 'Run now').hidden, true, 'An unsaved draft offers no run');
   saveButton(panel).click();
   assert.equal(panel.posted.filter((message) => message.type === 'saveRoutine').length, 1);
 });
@@ -598,4 +598,24 @@ it('duplicates from the row icon and requires a separate confirmation before del
   assert.equal(deletion.id, id);
   assert.equal(deletion.expectedDefinitionRevision, 1);
   assert.deepEqual(deletion.scope, scope);
+});
+
+it('deletes an unsaved draft after confirmation without posting to the host', (t) => {
+  const panel = viewing(t);
+  const doc = panel.window.document;
+  doc.querySelector<HTMLElement>('#bottomdrawer .wsnew')?.click();
+  const remove = () =>
+    doc.querySelector<HTMLButtonElement>('.routine-row button[aria-label="Delete New routine"]');
+  assert.ok(remove()?.querySelector('svg'), 'The draft row offers the shared delete icon');
+  remove()!.click();
+  const confirm = doc.querySelector<HTMLButtonElement>('.routine-delete button');
+  assert.ok(confirm);
+  confirm.click();
+  const titles = [...doc.querySelectorAll('.routine-title')].map((title) => title.textContent);
+  assert.equal(titles.includes('New routine'), false, 'The draft is gone from the list');
+  assert.equal(doc.querySelector<HTMLInputElement>('.routine-name')?.value, row.name);
+  assert.equal(
+    panel.posted.some((message) => message.type === 'deleteRoutine'),
+    false
+  );
 });

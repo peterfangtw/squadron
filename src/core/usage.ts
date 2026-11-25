@@ -29,7 +29,7 @@ import * as crypto from 'node:crypto';
  */
 
 import * as fs from 'node:fs/promises';
-import type { UsageSource } from './adapter';
+import type { UsageReading, UsageSource } from './adapter';
 import { fileStamp, readJson, writeAtomicJson } from './files';
 import { mergeReadings, stampWindows } from './limits';
 import { sessionBrand } from './brands';
@@ -48,7 +48,7 @@ export { mergeReadings };
  * just after a rollover) is still dated window by window so it can retire a
  * figure, but it observed no quota.
  */
-function observed(reading: RateLimits): RateLimits {
+function observed(reading: UsageReading): UsageReading {
   const dated = reading.at === undefined ? reading : stampWindows(reading, reading.at);
   const at = dated.windows.reduce<number | undefined>(
     (newest, window) =>
@@ -57,7 +57,22 @@ function observed(reading: RateLimits): RateLimits {
         : newest,
     undefined
   );
-  return at === undefined ? { windows: dated.windows } : { at, windows: dated.windows };
+  const plan = reading.plan;
+  return {
+    ...(at === undefined ? {} : { at }),
+    windows: dated.windows,
+    ...(plan && plan.at <= Date.now() ? { plan } : {})
+  };
+}
+
+function mergeUsage(
+  before: UsageReading | undefined,
+  seen: UsageReading
+): UsageReading | undefined {
+  const limits = mergeReadings([before, seen]);
+  const plan =
+    seen.plan && (!before?.plan || seen.plan.at >= before.plan.at) ? seen.plan : before?.plan;
+  return plan ? { ...(limits ?? { windows: [] }), plan } : limits;
 }
 
 /**
@@ -87,18 +102,17 @@ function currentUsage(
 export async function readStoredUsage(
   brand: BrandId,
   home?: string
-): Promise<RateLimits | undefined> {
+): Promise<UsageReading | undefined> {
   return narrow(await readJson<unknown>(usageFile(brand, home)));
 }
 
 export async function writeStoredUsage(
   brand: BrandId,
-  view: RateLimits,
+  view: UsageReading,
   home?: string
 ): Promise<boolean> {
-  const record =
-    view.at === undefined ? { windows: view.windows } : { at: view.at, windows: view.windows };
-  return writeAtomicJson(usageFile(brand, home), record);
+  const { at, windows, plan } = view;
+  return writeAtomicJson(usageFile(brand, home), { at, windows, plan });
 }
 
 /** File only. `forgetUsageFor` also clears memory. Tests use the store alone. */
@@ -120,7 +134,7 @@ export async function forgetStoredUsage(brand: BrandId, home?: string): Promise<
  */
 const held = new Map<
   BrandId,
-  { stamp: string; generation?: string; view: RateLimits | undefined }
+  { stamp: string; generation?: string; view: UsageReading | undefined }
 >();
 /**
  * Somewhere to say that a figure went backwards, since nothing else here would.
@@ -169,7 +183,7 @@ function noteLoss(
   }
 }
 
-async function hydrate(brand: BrandId, home?: string): Promise<RateLimits | undefined> {
+async function hydrate(brand: BrandId, home?: string): Promise<UsageReading | undefined> {
   let generation = held.get(brand)?.generation;
   try {
     generation = (await coordination.readState(brand, home))?.generation;
@@ -185,17 +199,24 @@ async function hydrate(brand: BrandId, home?: string): Promise<RateLimits | unde
   return held.get(brand)?.view;
 }
 
-/** `invalidate` admits another window's write. See `currentUsage` for read-out retirement. */
+export type AccountUsageView = RateLimits & { plan?: string };
+
 export async function usageFor(
   brand: BrandId,
   source: UsageSource,
   opts: { home?: string; now?: number } = {}
-): Promise<RateLimits | undefined> {
+): Promise<AccountUsageView | undefined> {
   // A real clock expires recorded fixtures: grok_usage.test.ts failed when
   // its weekly fixture period ended on 2026-08-30. Use the caller's clock.
   const now = opts.now ?? Date.now();
-  const current = currentUsage(await hydrate(brand, opts.home), source.noResetMs, now);
-  return current ? inPaintOrder(current, source.windows) : undefined;
+  const stored = await hydrate(brand, opts.home);
+  const current = currentUsage(stored, source.noResetMs, now);
+  const limits = current ? inPaintOrder(current, source.windows) : undefined;
+  if (!stored?.plan) return limits;
+  return {
+    ...(limits ?? { windows: source.windows.map((window) => ({ ...window })) }),
+    plan: stored.plan.label
+  };
 }
 
 /**
@@ -243,7 +264,7 @@ function inPaintOrder(view: RateLimits, declarations: readonly RateWindow[]): Ra
 /** Cached snapshots keep their timestamps; fresh observations suppress other hosts' fetches. */
 export async function noteReading(
   brand: BrandId,
-  reading: RateLimits | undefined,
+  reading: UsageReading | undefined,
   opts: { home?: string; refreshMs?: number; from?: string; generation?: string } = {}
 ): Promise<number | undefined> {
   if (
@@ -254,11 +275,11 @@ export async function noteReading(
     return;
   const seen = observed(reading);
   const prior = await hydrate(brand, opts.home);
-  if (JSON.stringify(mergeReadings([prior, seen])) === JSON.stringify(prior)) return;
+  if (JSON.stringify(mergeUsage(prior, seen)) === JSON.stringify(prior)) return;
   const committed = await coordination.mutate(brand, opts.home, async (state) => {
     if (opts.generation !== undefined && opts.generation !== state.generation) return false;
     const before = await hydrate(brand, opts.home);
-    const next = mergeReadings([before, seen]);
+    const next = mergeUsage(before, seen);
     if (!next) return false;
     noteLoss(brand, opts.from ?? 'store', next, before);
     if (JSON.stringify(next) !== JSON.stringify(before)) {
@@ -371,11 +392,15 @@ export async function walkUsage(
         remember: (members) => coordination.remember(brand, opts.home, attempt, members)
       });
       if (read && !opts.signal?.aborted) {
-        await noteReading(brand, stampWindows(read, read.at ?? opts.clock?.() ?? opts.now), {
-          ...store,
-          generation: attempt.generation,
-          from: 'read'
-        });
+        await noteReading(
+          brand,
+          { ...read, at: read.at ?? opts.clock?.() ?? opts.now },
+          {
+            ...store,
+            generation: attempt.generation,
+            from: 'read'
+          }
+        );
       }
     } catch {
       /* Preserve the last reading; the durable attempt bounds the next try. */
@@ -399,7 +424,7 @@ export async function observedAt(brand: BrandId, home?: string): Promise<number 
 }
 
 /** A supported reader that answers over a pipe or a request already open. */
-export type LiveRead = (signal?: AbortSignal) => Promise<RateLimits | undefined>;
+export type LiveRead = (signal?: AbortSignal) => Promise<UsageReading | undefined>;
 
 /**
  * One activity-driven read, if one is due machine-wide; answers when the next
@@ -446,14 +471,17 @@ export async function readLive(
     const reading = await read(signal).catch(() => undefined);
     if (reading && !opts.signal?.aborted) {
       // A figureless answer still carries its rollover; it backs off as a failure.
-      const stamped = stampWindows(reading, reading.at ?? clock());
-      const committed = await noteReading(brand, stamped, {
-        home: opts.home,
-        refreshMs: source.everyMs,
-        generation: admitted.attempt.generation,
-        from: 'live'
-      });
-      observed = stamped.windows.some((window) => typeof window.pct === 'number');
+      const committed = await noteReading(
+        brand,
+        { ...reading, at: reading.at ?? clock() },
+        {
+          home: opts.home,
+          refreshMs: source.everyMs,
+          generation: admitted.attempt.generation,
+          from: 'live'
+        }
+      );
+      observed = reading.windows.some((window) => typeof window.pct === 'number');
       if (observed && committed !== undefined) stamp = committed;
     }
   } finally {
@@ -498,8 +526,8 @@ export async function forgetUsageFor(brand: BrandId, home?: string): Promise<voi
  * `Number.isFinite` rather than `typeof === 'number'` because
  * `JSON.parse('{"pct":1e999}')` is `Infinity`, and a bar cannot be drawn to it.
  */
-function narrow(record: unknown): RateLimits | undefined {
-  const value = record as { windows?: unknown; at?: unknown } | undefined;
+function narrow(record: unknown): UsageReading | undefined {
+  const value = record as { windows?: unknown; at?: unknown; plan?: unknown } | undefined;
   if (!Array.isArray(value?.windows)) return undefined;
   const windows: RateWindow[] = [];
   for (const raw of value.windows) {
@@ -522,13 +550,24 @@ function narrow(record: unknown): RateLimits | undefined {
     }
     windows.push(window);
   }
-  if (!windows.length) return undefined;
+  const rawPlan = value.plan as { label?: unknown; at?: unknown } | undefined;
+  const plan =
+    typeof rawPlan?.label === 'string' &&
+    rawPlan.label.trim() &&
+    typeof rawPlan.at === 'number' &&
+    Number.isFinite(rawPlan.at) &&
+    rawPlan.at <= Date.now()
+      ? { label: rawPlan.label, at: rawPlan.at }
+      : undefined;
+  if (!windows.length && !plan) return undefined;
   // Not in the future. Age is the only thing that retires a window with no reset
   // time of its own, and a clock stepped forward once would write an age that
   // never arrives — and a stamp ahead of every reading to come would hold the
   // store against all of them.
   const at = value?.at;
-  return Number.isFinite(at) && (at as number) <= Date.now()
-    ? { at: at as number, windows }
-    : { windows };
+  return {
+    ...(typeof at === 'number' && Number.isFinite(at) && at <= Date.now() ? { at } : {}),
+    windows,
+    ...(plan ? { plan } : {})
+  };
 }

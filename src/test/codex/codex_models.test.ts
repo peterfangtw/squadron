@@ -61,6 +61,8 @@ describe('Codex model catalog', () => {
   it('prefers catalog names and falls back to live names, then ids, for unknown models', () => {
     const rows = modelPage({
       data: [
+        model('gpt-6.2-sol'),
+        model('gpt-6.2-astra'),
         model('gpt-6.1-sol'),
         model('gpt-6-astra'),
         model('gpt-6-luna'),
@@ -71,6 +73,8 @@ describe('Codex model catalog', () => {
     assert.deepEqual(
       rows?.map((row) => [row.value, row.name]),
       [
+        ['gpt-6.2-sol', 'Sol 6.2'],
+        ['gpt-6.2-astra', 'Astra 6.2'],
         ['gpt-6.1-sol', 'Sol 6.1'],
         ['gpt-6-astra', 'Astra 6'],
         ['gpt-6-luna', 'Luna 6'],

@@ -1,4 +1,5 @@
 docs/
+.eval/
 .github/workflows/
 
 # Local release handoff inputs stay in the private checkout.

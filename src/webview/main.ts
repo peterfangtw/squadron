@@ -23,13 +23,21 @@ import { setOnScreen, visible, watchVisibility } from './visibility';
 import { measureColumns, refuseTheme, renderBoard, settleTheme, tickStamps } from './board';
 import * as bottomHub from './bottom_hub';
 import * as bottomDrawer from './bottom_drawer';
+import * as replyPrediction from './reply_prediction';
 import * as layers from './layers';
 import { syncMascot } from './mascot';
 import { closeEnded, promoteDraft, select, showDraft } from './dock';
 import { repaintBoard, setDraftRepaint } from './board_repaint';
 import { dockDrag, renderActive, takeImage, tickHead } from './chat';
 
-import { relabelBox, renderMention, setBox, syncComposer, takePickedFiles } from './composer';
+import {
+  relabelBox,
+  renderMention,
+  renderReplySuggestions,
+  setBox,
+  syncComposer,
+  takePickedFiles
+} from './composer';
 import { editing, takeDeleteResult, takeSaveResult } from './editor';
 import { settleSent } from './question';
 import { takeConversations, takeResumeResult, takeResumeStartup } from './resume';
@@ -172,6 +180,11 @@ setDraftRepaint(renderActive);
 
 window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
   const msg = e.data;
+  if (msg.type === 'replyPrediction') {
+    replyPrediction.take(msg.prediction);
+    bottomDrawer.repaintMode('agents');
+    return;
+  }
   if (msg.type === 'ticketDetail') {
     ticketDetails.takeTicketDetail(msg);
     return;
@@ -363,6 +376,7 @@ window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
     if (!chats.takeThread(msg)) {
       const recovery = chats.threadRecovery();
       if (recovery) vscode.postMessage(recovery);
+      renderReplySuggestions();
       return;
     }
     record('threadPush');

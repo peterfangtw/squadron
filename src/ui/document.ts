@@ -262,6 +262,7 @@ ${panelStylesheet()}
     <div id="composer" class="compose-root">
       <button id="qlaunch" hidden></button>
       <div id="blocked"></div>
+      <div id="reply-suggestions" role="group" aria-label="Suggested replies" hidden></div>
       <!-- One box, not three stacked ones: the attachments, the text and the row
            that sends it share a border, the way the host's own chat composer
            does — .chat-input-container in the workbench stylesheet. The launcher
@@ -278,6 +279,13 @@ ${panelStylesheet()}
       ${composeMarkup.composeInputMarkup()}
     </div>
   </div>
+  <section id="reply-prediction" aria-labelledby="reply-prediction-title" hidden>
+    <header>
+      <h2 id="reply-prediction-title">Last prediction</h2>
+      <button type="button" id="reply-prediction-back">Back to chat</button>
+    </header>
+    <div id="reply-prediction-body"></div>
+  </section>
 </div>
 <!-- The icons the script draws, handed over as data: the markup lives in
      icons.ts and the script is a separate compilation unit. -->

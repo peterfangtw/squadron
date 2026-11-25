@@ -32,7 +32,7 @@ describe('the card list', () => {
     const cwd = 'C:\\work\\App';
     const p = openPanel(t);
     p.push(stateMessage(buildGroups([], cwd)));
-    const head = p.window.document.querySelector('h2');
+    const head = p.window.document.querySelector('#cards h2');
     assert.equal(head?.querySelector('.app')?.textContent, 'C:\\work');
     assert.ok(head?.textContent?.includes('App'));
     sendDraft(p, 'Check paths');
@@ -112,7 +112,7 @@ describe('the card list', () => {
         groupView({ label: '~/other', app: '', cwd: '/Users/someone/other' })
       ])
     );
-    const heads = p.window.document.querySelectorAll('h2');
+    const heads = p.window.document.querySelectorAll('#cards h2');
     assert.equal(heads.length, 2);
     assert.equal(heads[0]?.querySelector('.app')?.textContent, 'VS Code');
     // Row 71: a section is a directory, and the board has no other window's.

@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "scenarios": {
+    "stream": {
+      "inputSha256": "0e6c0dadfc58c7bafac67b1d3c8642fe70d7673afd7531f5fd93dccdea5a0a82",
+      "baseline": {
+        "initialBytes": 83539,
+        "updateBytes": 565831,
+        "largestBytes": 83539,
+        "messages": 33,
+        "recoveryBytes": 0
+      },
+      "ceiling": {
+        "initialBytes": 92149,
+        "updateBytes": 622671,
+        "largestBytes": 92149,
+        "messages": 33,
+        "recoveryBytes": 0
+      }
+    },
+    "tool": {
+      "inputSha256": "10ab6a2a01a3faaa55443fa6e9b998d9cdd56e1d1641645db89e6aa3a0cda8bf",
+      "baseline": {
+        "initialBytes": 83539,
+        "updateBytes": 66035,
+        "largestBytes": 83539,
+        "messages": 3,
+        "recoveryBytes": 0
+      },
+      "ceiling": {
+        "initialBytes": 92149,
+        "updateBytes": 72895,
+        "largestBytes": 92149,
+        "messages": 3,
+        "recoveryBytes": 0
+      }
+    },
+    "recovery": {
+      "inputSha256": "56dc8ff368091acb18739b9b9b1a697295fd29c99b2e8ce66bbc3f0798dec8a2",
+      "baseline": {
+        "initialBytes": 83539,
+        "updateBytes": 0,
+        "largestBytes": 83539,
+        "messages": 3,
+        "recoveryBytes": 167078
+      },
+      "ceiling": {
+        "initialBytes": 92149,
+        "updateBytes": 0,
+        "largestBytes": 92149,
+        "messages": 3,
+        "recoveryBytes": 184042
+      }
+    },
+    "adapter-claude": {
+      "inputSha256": "9fdd0836b66776e3f601ffdc914ca4411da2e51696e3a13b50c2ce151914dcb2",
+      "baseline": {
+        "initialBytes": 829,
+        "updateBytes": 9334,
+        "largestBytes": 829,
+        "messages": 27,
+        "recoveryBytes": 0
+      },
+      "ceiling": {
+        "initialBytes": 1168,
+        "updateBytes": 10524,
+        "largestBytes": 1168,
+        "messages": 27,
+        "recoveryBytes": 0
+      }
+    },
+    "adapter-codex": {
+      "inputSha256": "4722acaa29e6427f4fc4f2b81812228b594dbdc46dc665f37ed73cb5c000d8c2",
+      "baseline": {
+        "initialBytes": 937,
+        "updateBytes": 14872,
+        "largestBytes": 937,
+        "messages": 44,
+        "recoveryBytes": 0
+      },
+      "ceiling": {
+        "initialBytes": 1287,
+        "updateBytes": 16616,
+        "largestBytes": 1287,
+        "messages": 44,
+        "recoveryBytes": 0
+      }
+    },
+    "adapter-grok": {
+      "inputSha256": "92a61e9fd18adf2e44da24016fd4cecb8bfb596253f8c7c69b7779e8eb9a0521",
+      "baseline": {
+        "initialBytes": 913,
+        "updateBytes": 22017,
+        "largestBytes": 1052,
+        "messages": 58,
+        "recoveryBytes": 0
+      },
+      "ceiling": {
+        "initialBytes": 1261,
+        "updateBytes": 24475,
+        "largestBytes": 1414,
+        "messages": 58,
+        "recoveryBytes": 0
+      }
+    }
+  }
+}

@@ -51,6 +51,7 @@ module.exports = tseslint.config(
       '.claude/**',
       // Linked worktrees, `.gitignore` says why they are here and dot-prefixed.
       '.worktrees/**',
+      '.eval/local/**',
       '**/*.tmp.mjs',
       '**/*.tmp/**',
       '**/.*.mjs'
@@ -151,6 +152,7 @@ module.exports = tseslint.config(
     // one directory down.
     files: [
       'scripts/**/*.mjs',
+      '.eval/*.mjs',
       'docs/diagrams/embed.mjs',
       'docs/QA/**/build-*.mjs',
       'docs/reference/cli_state/claude/probe*.mjs',

@@ -43,6 +43,17 @@ reaches it is missed. A build input (`package.json`, lockfile, `tsconfig*`,
 
 ## Layout
 
+`chat/thread_transfer.test.ts` budgets fixed publication workloads through the
+same `ui/thread_sync.Publisher` the host uses. `session/thread_trace.test.ts`
+adds composition-only budgets for recorded Claude/Codex/Grok traces; its blocks
+are intentionally empty. Both use `chat/thread_transfer_helpers.ts` and reviewed
+`fixtures/thread-transfer.json`. Normal tests never rewrite that baseline.
+Reports show baseline, candidate, delta and ceiling and write
+`thread-transfer-<scenario>.json` into `SQUADRON_RUN`. The helper reads the
+fixture at runtime, so the existing affected-test file-read rule always selects
+these suites. Actual IDE markdown and scheduling remain `thread_refresh` smoke.
+
+
 The root holds shared machinery only: `helpers.ts`, `home.ts`, `harness.ts`,
 `mascot_busy.ts`, helpers imported by three or more folders, `fixtures/`,
 `smoke/` and `live_session/`. Recordings consumed by tests belong in

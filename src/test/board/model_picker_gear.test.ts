@@ -70,6 +70,10 @@ describe('the default model row', () => {
     assert.equal(gearValue(openPanel(t), { models: [...catalogFor('grok')] }), 'Grok 4.7 (500k)');
   });
 
+  it('resolves an unset value on a Codex-only board', (t) => {
+    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('codex')] }), 'Sol 6.2 (475k)');
+  });
+
   /** With no list there is nothing to resolve against, and the row will not
    *  invent a name — `default` is what it falls back to saying. */
   it('reads default when nothing is set and no list arrived', (t) => {

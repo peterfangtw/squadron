@@ -57,6 +57,97 @@ before(async () => {
 after(dispose);
 
 describe('OwnedSession', () => {
+  it('exports the completed reply to an admitted local prompt', async (t) => {
+    const handle = open();
+    t.after(() => handle.close());
+    assert.ok(handle.messages);
+    handle.messages.send('Reply with exactly: ready.', [], undefined, false, undefined, undefined, {
+      generation: 1,
+      text: 'Reply with exactly: ready.',
+      truncated: false
+    });
+    await until(
+      handle,
+      'completed reply',
+      (state) => state.status === 'idle' && state.words.includes('ready')
+    );
+    assert.equal(handle.replySource?.admission.text, 'Reply with exactly: ready.');
+    assert.match(handle.replySource?.reply ?? '', /ready/);
+  });
+
+  it('requires model-work evidence before offering a completed reply', async (t) => {
+    const sessionId = 'reply-model-evidence-1111-2222-3333-444444444444';
+    const rig = stub();
+    const handle = new claude.OwnedSession(rig.transport, {
+      cwd: nowhere,
+      startedAt: 1000,
+      sessionId
+    });
+    t.after(() => handle.close());
+    assert.ok(handle.messages);
+    handle.messages.send('Plan it.', [], undefined, false, undefined, undefined, {
+      generation: 1,
+      text: 'Plan it.',
+      truncated: false
+    });
+    await until(handle, 'the outgoing prompt', () =>
+      rig.written.some((frame) => frame.type === 'user')
+    );
+    rig.answer(turnStarted('claude-sonnet-5-5'));
+    rig.answer({
+      type: 'assistant',
+      session_id: sessionId,
+      message: { role: 'assistant', content: [{ type: 'text', text: 'The plan is ready.' }] }
+    });
+    rig.answer({
+      type: 'result',
+      subtype: 'success',
+      session_id: sessionId,
+      terminal_reason: 'completed'
+    });
+    assert.equal(handle.state.running, false);
+    assert.equal(handle.replySource, undefined);
+  });
+
+  it('withholds suggestions after Send now reopens an unacknowledged Claude write', async (t) => {
+    const sessionId = 'reply-ownership-1111-2222-3333-444444444444';
+    const rig = stub();
+    const handle = new claude.OwnedSession(rig.transport, {
+      cwd: nowhere,
+      startedAt: 1000,
+      sessionId
+    });
+    t.after(() => handle.close());
+    const submit = (text: string): void => {
+      assert.ok(handle.messages);
+      handle.messages.send(text, [], undefined, false, undefined, undefined, {
+        generation: 1,
+        text,
+        truncated: false
+      });
+    };
+    submit('First plan.');
+    await outbox(handle, 0);
+    submit('Replacement plan.');
+    await handle.sendNow();
+    await outbox(handle, 0);
+    assert.equal(rig.written.filter((frame) => frame.type === 'user').length, 2);
+    rig.answer(turnStarted('claude-sonnet-5-5'));
+    rig.answer({
+      type: 'assistant',
+      session_id: sessionId,
+      message: { role: 'assistant', content: [{ type: 'text', text: 'The first plan is ready.' }] }
+    });
+    rig.answer({
+      type: 'result',
+      subtype: 'success',
+      terminal_reason: 'completed',
+      session_id: sessionId,
+      num_turns: 1
+    });
+    assert.equal(handle.replySource, undefined);
+  });
+
   it('names the transcript from the session id before any frame', async () => {
     const { transcriptPath } = await import('../../core/claude/transcript');
     const { transport } = stub();

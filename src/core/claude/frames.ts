@@ -156,6 +156,7 @@ export type ResultFrame = {
    * not run reaches no model either, and says `api_error`: still a turn.
    */
   local?: true;
+  modelTurn?: true;
   /** `modelUsage`, keyed by model id — the only statement of a model's context
    *  window that reaches an owned session, since it writes no statusline dump. */
   contextWindows?: Record<string, number>;
@@ -380,7 +381,9 @@ function readResult(frame: Record<string, unknown>): ResultFrame {
   if (outcome) {
     out.outcome = outcome;
   }
-  if (num(frame.num_turns) === 0 && outcome !== 'error' && outcome !== 'interrupted') {
+  const turns = num(frame.num_turns);
+  if (turns !== undefined && Number.isSafeInteger(turns) && turns > 0) out.modelTurn = true;
+  if (turns === 0 && outcome !== 'error' && outcome !== 'interrupted') {
     out.local = true;
   }
   const windows: Record<string, number> = {};

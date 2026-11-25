@@ -2,7 +2,7 @@
   "name": "squadron",
   "displayName": "Squadron",
   "description": "Run Claude Code, Codex and Grok in the same UI on your editor, and let them work with each other autonomously.",
-  "version": "0.6.32",
+  "version": "0.6.38",
   "squadronBuild": "posix-staging",
   "publisher": "peterfangtw",
   "license": "MIT",
@@ -302,6 +302,42 @@
           "default": false,
           "scope": "application",
           "markdownDescription": "**Experimental.** A small pixel chick on the board. It sits on the workflow bar, flies to the card where something happens — a dialog, a finished turn, a new session — and stays still between events. Off by default while its cost is measured; turning it off removes it from the panel entirely."
+        },
+        "squadron.replySuggestions.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Suggest editable replies in the selected chat on macOS. Squadron sends bounded text from its latest exchange to the worker selected in Agents, using your Claude login and account usage."
+        },
+        "squadron.replySuggestions.worker": {
+          "type": "object",
+          "default": {
+            "model": "claude-sonnet-5-5",
+            "effort": "low"
+          },
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "effort": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "model",
+            "effort"
+          ],
+          "additionalProperties": false,
+          "scope": "application",
+          "markdownDescription": "The model and effort used for reply suggestions. Choose a supported pair in Agents. An unsupported pair falls back to Sonnet 5.5 at low effort."
+        },
+        "squadron.replySuggestions.idleSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10800,
+          "default": 30,
+          "scope": "application",
+          "markdownDescription": "Seconds before closing an idle reply suggestion worker. The worker provider's configured cache TTL caps the delay."
         },
         "squadron.claudePath": {
           "type": "string",

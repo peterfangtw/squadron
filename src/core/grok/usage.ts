@@ -1,4 +1,5 @@
 import { USAGE_REFRESH_MS } from '../usage_policy';
+import type { UsageReading } from '../adapter';
 /**
  * Grok account weekly credit window.
  *
@@ -14,6 +15,7 @@ import { grokAccessToken, refreshGrokBearer, unexpired, type GrokBearer } from '
 export const GROK_USAGE_MS = USAGE_REFRESH_MS;
 
 const BILLING_URL = 'https://cli-chat-proxy.grok.com/v1/billing?format=credits';
+const SETTINGS_URL = 'https://cli-chat-proxy.grok.com/v1/settings';
 
 /**
  * What Grok says about each window the panel can draw.
@@ -55,7 +57,7 @@ export function grokUsageFrom(body: unknown): RateLimits | undefined {
  *  which that type can express. */
 export type GrokRefresh = (opts: { home?: string }) => Promise<GrokBearer | undefined>;
 
-/** The GET this needs, narrowed to what it uses — so a test hands over a
+/** The GETs this needs, narrowed to what they use — so a test hands over a
  *  function rather than standing up a server. */
 export type GrokFetch = (
   url: string,
@@ -81,30 +83,40 @@ export async function readGrokUsage(opts?: {
   fetch?: GrokFetch;
   refresh?: GrokRefresh;
   signal?: AbortSignal;
-}): Promise<RateLimits | undefined> {
+}): Promise<UsageReading | undefined> {
   if (opts?.signal?.aborted) return undefined;
-  const bearer = await grokAccessToken(opts?.home);
+  let bearer = await grokAccessToken(opts?.home);
   if (!bearer) return undefined;
-  if (unexpired(bearer)) return billing(bearer.key, opts?.fetch, opts?.signal);
-  // Expired: only a renewed key is worth a request. Sending the old one buys a
-  // 401 and drops the reading we already have.
-  const renewed = await (opts?.refresh ?? refreshGrokBearer)({ home: opts?.home });
-  return renewed ? billing(renewed.key, opts?.fetch, opts?.signal) : undefined;
+  if (!unexpired(bearer)) {
+    bearer = await (opts?.refresh ?? refreshGrokBearer)({ home: opts?.home });
+  }
+  if (!bearer || opts?.signal?.aborted) return undefined;
+
+  const timeout = AbortSignal.timeout(10_000);
+  const signal = opts?.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+  const [limits, plan] = await Promise.all([
+    requestJson(BILLING_URL, bearer.key, signal, opts?.fetch).then(grokUsageFrom),
+    requestJson(SETTINGS_URL, bearer.key, signal, opts?.fetch).then(planFromSettings)
+  ]);
+  return plan ? { ...(limits ?? { windows: [] }), plan } : limits;
 }
 
-async function billing(
+function planFromSettings(body: unknown): UsageReading['plan'] {
+  const tier = (body as { subscription_tier_display?: unknown } | undefined)
+    ?.subscription_tier_display;
+  const label = typeof tier === 'string' ? tier.trim() : '';
+  return label ? { label, at: Date.now() } : undefined;
+}
+
+async function requestJson(
+  url: string,
   token: string,
-  get: GrokFetch = fetch,
-  signal?: AbortSignal
-): Promise<RateLimits | undefined> {
+  signal: AbortSignal,
+  get: GrokFetch = fetch
+): Promise<unknown> {
   try {
-    const res = await get(BILLING_URL, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-        : AbortSignal.timeout(10_000)
-    });
-    return res.ok ? grokUsageFrom(await res.json()) : undefined;
+    const res = await get(url, { headers: { Authorization: `Bearer ${token}` }, signal });
+    return res.ok ? await res.json() : undefined;
   } catch {
     return undefined;
   }

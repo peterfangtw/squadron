@@ -31,6 +31,7 @@ import type { LiveState } from '../../core/live';
 import type { SessionTransport } from '../../core/session';
 import { gitRepo } from '../execution_helpers';
 import { repoRoot, tempHome } from '../helpers';
+import * as transfer from '../chat/thread_transfer_helpers';
 
 let live: typeof import('../../core/live');
 let adapter: typeof import('../../core/adapter');
@@ -453,6 +454,51 @@ function describeFrame(line: unknown): string {
   const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : '';
   return `${method} ${kind}`;
 }
+
+for (const brand of ['claude', 'codex', 'grok'] as const)
+  it(`bounds ${brand} recorded composition transfer with deterministic metadata`, async () => {
+    // The result teaches Claude's model-window cache; seed it before both measurements.
+    if (brand === 'claude') {
+      const seed = await openClaude(brand);
+      assert.equal(await everyFrame(seed), undefined);
+      seed.handle.close();
+    }
+    const runs: transfer.Measurement[] = [];
+    const source = (await fs.readFile(path.join(FIXTURES, `${brand}.jsonl`), 'utf8'))
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as unknown);
+    let firstSteps: transfer.Step[] | undefined;
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const replay =
+        brand === 'claude'
+          ? await openClaude(brand)
+          : brand === 'codex'
+            ? await openCodex(brand)
+            : await openGrok(brand);
+      const said = new Delivered(brand);
+      const steps: transfer.Step[] = [];
+      const ids = new Map<string, string>();
+      for (const [index, frame] of replay.frames.entries()) {
+        await deliver(replay, frame, said);
+        const view = await hostReads(replay);
+        assert.equal(broken(view, said.words()), undefined);
+        steps.push({ at: index * 1000, view: transfer.normalize(view, cwd, ids) });
+      }
+      if (process.env['SQUADRON_RUN'])
+        await fs.writeFile(
+          path.join(process.env['SQUADRON_RUN'], `transfer-input-${brand}-${repeat}.json`),
+          JSON.stringify(steps, null, 2)
+        );
+      if (firstSteps)
+        assert.deepEqual(steps, firstSteps, 'normalized adapter inputs are repeatable');
+      firstSteps = steps;
+      runs.push(transfer.measure(steps, source));
+      replay.handle.close();
+    }
+    assert.deepEqual(runs[1], runs[0], 'paths and wall clocks cannot change payload budgets');
+    transfer.verify(`adapter-${brand}`, runs[0]!);
+  });
 
 /** Where two word lists part, as a sentence a failing run can be read by. */
 function parting(drawn: readonly string[], said: readonly string[]): string {

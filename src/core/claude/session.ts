@@ -1,3 +1,6 @@
+import { ReplySource } from '../reply_source';
+import type { ReplyAdmission } from '../live';
+import type { ReplySourceTurn } from '../adapter';
 import { CONTROL_REPLY_MS } from '../startup';
 /**
  * Claude's owned handle: stream-json frames on a shared byte pipe.
@@ -145,6 +148,16 @@ export const PROTOCOL_ENV: Readonly<Record<string, string | undefined>> = {
  * `SessionStart` hook frames on the pipe.
  */
 export class OwnedSession implements SessionHandle {
+  private readonly reply = new ReplySource();
+  private replyConversation?: string;
+  private ambiguousReply = false;
+
+  get replySource(): ReplySourceTurn | undefined {
+    if (this.closed || this.live.exit || this.live.running || this.live.queued.length)
+      return undefined;
+    return this.reply.current(this.memory.current.generation);
+  }
+
   readonly opening: SessionHandle['opening'] = Promise.resolve({ ok: true });
   private live: LiveState;
   private readonly listeners = new Set<
@@ -219,8 +232,8 @@ export class OwnedSession implements SessionHandle {
   readonly messages: SessionHandle['messages'] = {
     images: true,
     pending: () => !this.drainable() || this.live.queued.length > 0,
-    send: (text, images, describe, ahead, target, correlation) =>
-      this.send(text, images, describe, ahead, target, correlation),
+    send: (text, images, describe, ahead, target, correlation, admission) =>
+      this.send(text, images, describe, ahead, target, correlation, admission),
     dismiss: (id) => this.dismiss(id),
     sendNow: () => this.sendNow()
   };
@@ -380,7 +393,8 @@ export class OwnedSession implements SessionHandle {
     describe?: string,
     ahead = false,
     target?: SendTarget,
-    correlation?: string
+    correlation?: string,
+    replyAdmission?: ReplyAdmission
   ): void {
     if (!text && !images.length) {
       return;
@@ -389,12 +403,14 @@ export class OwnedSession implements SessionHandle {
     const entry: QueuedMessage = {
       id,
       ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
+      ...(replyAdmission ? { replyAdmission } : {}),
       text,
       images: images.length ? [...images] : undefined,
       queuedAt: Date.now(),
       ...(describe !== undefined ? { describe } : {}),
       ...(target !== undefined ? { target } : {})
     };
+    this.reply.clear();
     const effort = target?.effort?.trim();
     const command: QueuedMessage | undefined = effort
       ? {
@@ -469,6 +485,7 @@ export class OwnedSession implements SessionHandle {
    * Dismiss — as they were.
    */
   async sendNow(): Promise<void> {
+    if (this.writePending) this.loseReplyOwnership();
     this.sending = true;
     try {
       if (this.live.running || this.live.pending.length) {
@@ -925,6 +942,13 @@ export class OwnedSession implements SessionHandle {
       this.titleAsked = false;
     }
     const completedWarm = warming(this.live) && frame.type === 'result' && frame.outcome === 'done';
+    if (frame.type === 'result')
+      this.reply.finish(
+        frame.outcome === 'done' &&
+          frame.modelTurn === true &&
+          !warming(this.live) &&
+          !this.live.queued.length
+      );
     const reduced = reduce(this.live, frame);
     this.apply(
       frame.type === 'rate_limit_event' ? withUsage(reduced, frame.usage, Date.now()) : reduced,
@@ -955,14 +979,51 @@ export class OwnedSession implements SessionHandle {
    * Never await into the pipe reader: the thread writes behind, and a stalled
    * store must not stop the session reading its pipe.
    */
+  private loseReplyOwnership(): void {
+    this.ambiguousReply = true;
+    this.reply.clear();
+  }
+
   private record(value: unknown, frame: Frame | undefined): void {
     try {
       if (frame?.type === 'system' && frame.subtype === 'init' && frame.sessionId) {
+        if (this.replyConversation && this.replyConversation !== frame.sessionId)
+          this.loseReplyOwnership();
         this.memory.begin(frame.sessionId);
+        this.replyConversation = frame.sessionId;
       } else if (frame?.type === 'conversation_reset') {
+        this.reply.clear();
+        this.replyConversation = undefined;
+        this.ambiguousReply = false;
         this.memory.reset();
+      } else if (
+        (frame?.type === 'assistant' && !frame.parentToolUseId && !frame.isReplay) ||
+        frame?.type === 'result'
+      ) {
+        if (
+          !this.replyConversation ||
+          !value ||
+          typeof value !== 'object' ||
+          !('session_id' in value) ||
+          value.session_id !== this.replyConversation
+        )
+          this.reply.clear();
+      } else if (
+        frame?.type === 'system' &&
+        frame.subtype === 'session_state_changed' &&
+        frame.state === 'idle' &&
+        this.live.running
+      ) {
+        this.loseReplyOwnership();
       }
-      this.projection.take(this.memory.current, value, frame, this.live.cwd, this.live.running);
+      this.projection.take(
+        this.memory.current,
+        value,
+        frame,
+        this.live.cwd,
+        this.live.running,
+        this.reply
+      );
     } catch {
       // Recording is best-effort; a failed projection must not stop frame reduction.
     }
@@ -1017,6 +1078,7 @@ export class OwnedSession implements SessionHandle {
       next = { ...next, warmTurn: { ...next.warmTurn, trafficAt: Date.now() } };
     }
     this.memory.current.observeWarm(next.warmTurn);
+    if (!this.live.running && next.running) this.reply.started();
     this.live = next;
     for (const listener of this.listeners) {
       listener(next, origin, cacheTraffic);
@@ -1178,6 +1240,18 @@ export class OwnedSession implements SessionHandle {
       }
     }
     this.writePending = true;
+    this.replyConversation = conversation.conversation || undefined;
+    this.reply.start(
+      head.id,
+      conversation.generation,
+      this.ambiguousReply ||
+        head.command ||
+        head.warm ||
+        head.parts ||
+        conversation !== this.memory.current
+        ? undefined
+        : head.replyAdmission
+    );
     this.transport.write(userMessage(segments(head)));
     // The CLI never echoes a prompt, so this is the only place a user turn can
     // reach the thread.

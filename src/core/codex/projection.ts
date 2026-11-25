@@ -1,3 +1,4 @@
+import type { ReplySource } from '../reply_source';
 import type { SessionEvent } from '../events';
 import type { Conversation } from '../thread';
 import type { Authored } from '../transcript';
@@ -26,7 +27,8 @@ export class CodexProjection {
     method: string,
     params: Record<string, unknown>,
     events: readonly SessionEvent[],
-    receipt: Receipt
+    receipt: Receipt,
+    reply?: ReplySource
   ): void {
     const { at, turnId, historical, isolated, completed, owner } = receipt;
     if (method === 'item/agentMessage/delta') {
@@ -55,6 +57,7 @@ export class CodexProjection {
     ) {
       this.openItems.delete(params.item.id);
       if (lines.length) conversation.complete(params.item.id, lines);
+      reply?.take(lines);
       return;
     }
     if (method === 'turn/completed' && turnId) {
@@ -64,10 +67,12 @@ export class CodexProjection {
         if (historical && owner === undefined) continue;
         if (owner !== undefined && owner !== turnId) continue;
         conversation.cut(row);
+        reply?.clear();
         this.openItems.delete(row);
       }
     } else if (events.some((event) => event.kind === 'status' && event.native === 'systemError')) {
       conversation.cutOpen();
+      reply?.clear();
       this.openItems.clear();
     }
     if (lines.length) conversation.note(lines);

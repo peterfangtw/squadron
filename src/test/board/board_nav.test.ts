@@ -1350,11 +1350,11 @@ describe('the list nav bar', () => {
         })
       ])
     );
-    assert.equal(p.window.document.querySelectorAll('h2').length, 2);
+    assert.equal(p.window.document.querySelectorAll('#cards h2').length, 2);
     assert.equal(p.window.document.querySelectorAll('.card.add').length, 2);
 
     count(p, 'busy')?.click();
-    const heads = p.window.document.querySelectorAll('h2');
+    const heads = p.window.document.querySelectorAll('#cards h2');
     assert.equal(heads.length, 1);
     assert.equal(heads[0]?.textContent?.startsWith('~/proj'), true);
     assert.equal(p.window.document.querySelector('.card.add'), null, 'add slot survived a filter');

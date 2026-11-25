@@ -37,6 +37,39 @@ import {
 import { panelStylesheet } from '../../ui/document';
 
 describe('the composer', () => {
+  it('inserts a suggestion as a draft and sends only on explicit submit', (t) => {
+    const p = openThread(
+      t,
+      threadView({
+        replySuggestions: { completion: 'latest-turn', options: ['Implement the plan.'] }
+      })
+    );
+    const button = p.window.document.querySelector<HTMLButtonElement>('#reply-suggestions button');
+    assert.ok(button, 'expected an available reply suggestion');
+    button.click();
+    assert.equal(composerValue(p), 'Implement the plan.');
+    assert.equal(p.posted.filter((message) => message.type === 'send').length, 0);
+    enter(p);
+    assert.equal(p.posted.filter((message) => message.type === 'send').length, 1);
+  });
+
+  it('preserves a newer edit and drops the replaced turn’s option', (t) => {
+    const p = openThread(
+      t,
+      threadView({
+        replySuggestions: { completion: 'first', options: ['Old choice.'] }
+      })
+    );
+    const option = p.window.document.querySelector<HTMLButtonElement>('#reply-suggestions button');
+    assert.ok(option);
+    typeIn(p, 'Keep this.');
+    option.click();
+    assert.equal(composerValue(p), 'Keep this.');
+    p.push(stateMessage([groupView({ sessions: [cardView()] })], { thread: threadView() }));
+    importComposer(p, '');
+    assert.equal(p.window.document.querySelector('#reply-suggestions button'), null);
+  });
+
   it('keeps the hint outside the formatted document', (t) => {
     const p = openThread(t, threadView());
     const doc = p.window.document;

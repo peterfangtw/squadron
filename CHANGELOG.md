@@ -9,6 +9,32 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.38
+
+- Accounts shows your Grok subscription tier even when no Grok session is open.
+
+## 0.6.37
+
+- The Orchestration toggle in Agents now shows its state directly on the switch.
+
+## 0.6.36
+
+- Reply suggestions settings now use the same model and effort controls as the chat composer.
+
+## 0.6.35
+
+- Open **Agents → Reply suggestions** to turn suggestions on or off and choose the Claude worker model, effort, and idle timeout.
+- Use **View last prediction** to see the most recent reply suggestion for the selected chat.
+
+## 0.6.34
+
+- On macOS, opt in to editable reply suggestions for the selected chat. Suggestions use Claude Sonnet through your Claude account and enter the composer as drafts.
+
+## 0.6.33
+
+- Sol 6.2 and Astra 6.2 are available in the Codex model picker with their verified context sizes.
+- Unsaved routine drafts can be deleted.
+
 ## 0.6.32
 
 - Running a saved routine shows Starting until its session is ready, without briefly flashing a startup warning.

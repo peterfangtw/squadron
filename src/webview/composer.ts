@@ -1,3 +1,4 @@
+import { visible, watchVisibility } from './visibility';
 /**
  * The message box: the prose editor (`prose.ts`) on `#input`. Its document is
  * the record (`ComposeState.doc`). A mention or an attachment is a chip in it,
@@ -187,6 +188,7 @@ export { ownerKey };
  */
 export function releaseBox(): void {
   shownKey = '-';
+  renderReplySuggestions();
 }
 
 /** Whether the box takes typing. Read-only is the editor's; the attribute is
@@ -207,6 +209,7 @@ export function lockBox(locked: boolean, placeholder?: string): void {
     readOnly: locked,
     ...(placeholder === undefined ? {} : { label: placeholder })
   });
+  renderReplySuggestions();
 }
 
 export function focusBox(): void {
@@ -224,6 +227,7 @@ $('fattach').onclick = () => {
   if (!owner || cwd === undefined || boxLocked()) return;
   const pick = chats.beginFilePick(owner);
   if (!pick) return;
+  renderReplySuggestions();
   composeInput.registerFilePick(pick.operationId, ownerKey(owner), (paths) =>
     takePickedFiles({ type: 'pickedFiles', operationId: pick.operationId, paths })
   );
@@ -357,6 +361,7 @@ function renderModel(): void {
  */
 export function takePickedFiles(msg: PickedFilesMessage): void {
   const owner = chats.settleFilePick(msg.operationId);
+  renderReplySuggestions();
   if (!owner || !msg.paths.length) return;
   const compose = chats.composeFor(owner);
   if (!compose) return;
@@ -919,7 +924,56 @@ function liveCompose(compose: Readonly<ComposeState>): ComposeState {
  * answer, the same check `submit` makes. One enabled press posts nothing on
  * purpose: the cold-cache confirmation.
  */
+export function renderReplySuggestions(): void {
+  const row = $('reply-suggestions');
+  const options = availableReplyOptions();
+  const owner = shownKey;
+  row.hidden = !options;
+  paintIfChanged(row, options ? JSON.stringify([owner, options]) : '', () => {
+    row.replaceChildren();
+    if (!options) return;
+    for (const text of options.options) {
+      const button = el('button', null, text) as HTMLButtonElement;
+      button.type = 'button';
+      button.onclick = () => {
+        const current = availableReplyOptions();
+        if (
+          shownKey !== owner ||
+          current?.completion !== options.completion ||
+          !current.options.includes(text) ||
+          !prose.insertLiteral(text)
+        )
+          return;
+        syncComposer();
+        focusBox();
+      };
+      row.append(button);
+    }
+  });
+}
+
+function availableReplyOptions(): ThreadView['replySuggestions'] {
+  const owner = chats.active();
+  if (
+    owner?.kind !== 'session' ||
+    shownKey !== ownerKey(owner) ||
+    !visible() ||
+    boxLocked() ||
+    startupHolding() ||
+    prose.composing() ||
+    !blank(liveDoc()) ||
+    prose.value().length > 0
+  )
+    return undefined;
+  return chats.replyOptions();
+}
+
+watchVisibility(renderReplySuggestions);
+input.addEventListener('compositionstart', () => queueMicrotask(renderReplySuggestions));
+input.addEventListener('compositionend', () => queueMicrotask(renderReplySuggestions));
+
 export function renderSend(): void {
+  renderReplySuggestions();
   if (startupHolding()) return;
   const send = $('send') as HTMLButtonElement;
   const ctx = chats.context(ui.state);

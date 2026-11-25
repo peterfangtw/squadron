@@ -57,6 +57,13 @@ describe('thread_sync', () => {
       splice: { at: 2, remove: 0, exchanges: [] }
     },
     {
+      name: 'evicts options when the completed turn is superseded',
+      before: thread([x, y], { replySuggestions: { completion: 'old', options: ['Proceed.'] } }),
+      after: thread([x, y]),
+      unset: ['replySuggestions'],
+      splice: { at: 2, remove: 0, exchanges: [] }
+    },
+    {
       name: 'sends only the appended turn of a growing stream',
       before: thread([x, y]),
       after: thread([x, y, z]),
@@ -123,5 +130,79 @@ describe('thread_sync', () => {
   it('refuses a splice past the end of the thread it is applied to', () => {
     const message = threadSync.patch(thread([x, y]), thread([x, z]), publication, 10, 11);
     assert.equal(threadSync.apply(thread([x]), message), undefined);
+  });
+});
+
+describe('thread publication', () => {
+  it('keeps the snapshot on a character-length tie even when its Unicode bytes weigh more', () => {
+    const before = thread([], { name: '' });
+    const after = thread([], {
+      name: '',
+      fullCwd: '/new',
+      status: 'idle',
+      reading: { word: 'done', tally: 'done' },
+      canControl: false,
+      canInterrupt: false,
+      updatedAt: 1001,
+      cacheTtlMs: 1,
+      owned: false,
+      canSend: false,
+      canAttach: false,
+      canModel: false
+    });
+    const publication = { selection: 'a', generation: 0, sequence: 2, revision: 2 };
+    const delta = threadSync.patch(before, after, publication, 1, 2);
+    const snapshot: ThreadMessage = { type: 'thread', ...publication, thread: after };
+    const padding = JSON.stringify(delta).length - JSON.stringify(snapshot).length;
+    assert.ok(padding > 0);
+    before.name = after.name = '繁'.repeat(padding);
+    assert.equal(JSON.stringify(delta).length, JSON.stringify(snapshot).length);
+    assert.ok(
+      Buffer.byteLength(JSON.stringify(delta)) < Buffer.byteLength(JSON.stringify(snapshot))
+    );
+    const publisher = new threadSync.Publisher();
+    publisher.publish(before, 'a', 0, 0);
+    assert.equal(publisher.publish(after, 'a', 0, 1)?.type, 'thread');
+  });
+
+  it('suppresses unchanged content until exactly 15 seconds after the last emission', () => {
+    const publisher = new threadSync.Publisher();
+    const view = thread([x]);
+    assert.equal(publisher.publish(view, 'a', 0, 0)?.type, 'thread');
+    assert.equal(publisher.publish(view, 'a', 0, 14_999), undefined);
+    assert.equal(publisher.publish(view, 'a', 0, 15_000)?.type, 'thread');
+  });
+
+  it('slides recovery with changed publications and reconstructs each update', () => {
+    const publisher = new threadSync.Publisher();
+    const history = turn('History. '.repeat(100));
+    let received = thread([history]);
+    publisher.publish(received, 'a', 0, 0);
+    for (const now of [10_000, 20_000]) {
+      const expected = thread([history, turn(`繁體中文🙂 ${now}`)]);
+      const message = publisher.publish(expected, 'a', 0, now);
+      assert.equal(message?.type, 'threadPatch');
+      assert.ok(message?.type === 'threadPatch');
+      received = threadSync.apply(received, message)!;
+      assert.deepEqual(received, expected);
+    }
+    assert.equal(publisher.publish(received, 'a', 0, 34_999), undefined);
+    assert.equal(publisher.publish(received, 'a', 0, 35_000)?.type, 'thread');
+  });
+
+  it('recovers on reset, selection and generation changes without reusing counters', () => {
+    const publisher = new threadSync.Publisher();
+    const view = thread([x]);
+    const first = publisher.publish(view, 'a', 0, 0);
+    publisher.reset();
+    const reset = publisher.publish(view, 'a', 0, 1);
+    const selected = publisher.publish(view, 'b', 0, 2);
+    const cleared = publisher.publish(view, 'b', 1, 3);
+    for (const [index, message] of [first, reset, selected, cleared].entries()) {
+      assert.equal(message?.type, 'thread');
+      assert.equal(message?.sequence, index + 1);
+      assert.equal(message?.revision, index + 1);
+    }
+    assert.equal(publisher.publish(view, 'b', 1, 4), undefined);
   });
 });

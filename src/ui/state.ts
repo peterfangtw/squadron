@@ -98,6 +98,8 @@ export type StateInputs = {
    *  a host without `RemoteHost`, or when its view could not be read. */
   remote?: RemoteStateView;
   orchestrators: boolean;
+  replySuggestionsEnabled?: boolean;
+  replySuggestionWorker?: StateMessage['replySuggestionWorker'];
   skipPermissions: boolean;
   executionCapture: boolean;
   soundLevel: SoundLevel;
@@ -316,6 +318,8 @@ export function buildState(inputs: StateInputs): StateMessage {
     cafeAt: inputs.cafeAt,
     remote: inputs.remote,
     orchestrators: inputs.orchestrators,
+    replySuggestionsEnabled: inputs.replySuggestionsEnabled,
+    replySuggestionWorker: inputs.replySuggestionWorker,
     skipPermissions: inputs.skipPermissions,
     executionCapture: inputs.executionCapture,
     soundLevel: inputs.soundLevel,

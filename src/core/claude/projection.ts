@@ -1,3 +1,4 @@
+import type { ReplySource } from '../reply_source';
 import type { Conversation } from '../thread';
 import type { RecordLine } from '../record';
 import type { Frame, MessageFrame, StreamFrame } from './frames';
@@ -19,7 +20,8 @@ export class ClaudeProjection {
     value: unknown,
     frame: Frame | undefined,
     cwd: string,
-    running: boolean
+    running: boolean,
+    reply?: ReplySource
   ): void {
     if (frame?.type === 'stream_event') {
       if (!frame.parentToolUseId) this.stream(conversation, frame);
@@ -28,6 +30,8 @@ export class ClaudeProjection {
     const lines = lineForFrame(value, Date.now(), cwd, this.tasks);
     this.tasks.take(value);
     if (frame?.type === 'assistant' && !frame.parentToolUseId && !frame.isReplay) {
+      if (frame.aborted) reply?.clear();
+      else reply?.take(lines);
       this.closeBlock(conversation, frame, lines);
       return;
     }
@@ -38,7 +42,10 @@ export class ClaudeProjection {
       frame.subtype === 'session_state_changed' &&
       frame.state === 'idle' &&
       running;
-    if (frame?.type === 'result' || idled) conversation.cutOpen();
+    if (frame?.type === 'result' || idled) {
+      const cut = conversation.cutOpen();
+      if (cut || idled) reply?.clear();
+    }
     if (lines.length) conversation.note(lines);
   }
 

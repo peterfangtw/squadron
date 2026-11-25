@@ -1,3 +1,6 @@
+import { ReplySource } from '../reply_source';
+import type { ReplyAdmission } from '../live';
+import type { ReplySourceTurn } from '../adapter';
 import { OPEN_REQUEST_MS } from '../startup';
 /**
  * An owned Grok session on ACP stdio.
@@ -63,7 +66,14 @@ import {
   permissionPayload,
   type PermissionChoices
 } from './permissions';
-import { effortOption, eventsFrom, outcomeOf, updatePayload, metaOf } from './reduce';
+import {
+  effortOption,
+  eventsFrom,
+  outcomeOf,
+  updatePayload,
+  metaOf,
+  isUpdateMethod
+} from './reduce';
 import { type Close, GrokTee, type Teed } from './tee';
 import * as projection from './projection';
 import { type Conversation, Thread, readBaseline, recoverBaseline } from '../thread';
@@ -221,6 +231,14 @@ export function initSettled(params: unknown): boolean {
 class ModelRejected extends Error {}
 
 export class GrokSession implements SessionHandle {
+  private readonly reply = new ReplySource();
+
+  get replySource(): ReplySourceTurn | undefined {
+    if (this.closed || this.live.exit || this.live.running || this.live.queued.length)
+      return undefined;
+    return this.reply.current(this.memory.current.generation);
+  }
+
   private live: LiveState;
   private readonly listeners = new Set<
     (state: LiveState, origin: ChangeOrigin, cacheTraffic?: boolean) => void
@@ -308,8 +326,8 @@ export class GrokSession implements SessionHandle {
     // Handshake says false; the wire takes them. See `promptBlocks`.
     images: true,
     pending: () => !this.drainable() || this.live.queued.length > 0,
-    send: (text, images, describe, ahead, target, correlation) =>
-      this.send(text, images, describe, ahead, target, correlation),
+    send: (text, images, describe, ahead, target, correlation, admission) =>
+      this.send(text, images, describe, ahead, target, correlation, admission),
     dismiss: (id) => this.dismiss(id),
     sendNow: () => this.sendNow()
   };
@@ -356,7 +374,11 @@ export class GrokSession implements SessionHandle {
       }),
       permissionMode: start.skipPermissions === false ? 'ask' : 'always-approve'
     };
-    this.tee = new GrokTee(start.cwd, start.sessionId ?? '');
+    this.tee = new GrokTee(start.cwd, start.sessionId ?? '', (prompt, line, cut) => {
+      if (!this.reply.matches(prompt)) return;
+      if (cut) this.reply.clear();
+      else this.reply.take([line]);
+    });
     this.log = start.log;
     this.memory = new Thread({ cwd: start.cwd, brand: 'grok' });
     this.projection = new projection.GrokProjection(
@@ -539,6 +561,18 @@ export class GrokSession implements SessionHandle {
     const promptId = nativePromptId(params);
     if (this.observeExecution(method, params, promptId)) {
       return;
+    }
+    if (this.reply.matches(this.ownedTurn) && isUpdateMethod(method) && isRecord(params)) {
+      const update = updatePayload(params);
+      if (
+        update?.sessionUpdate === 'agent_message_chunk' &&
+        (metaOf(params)?.promptId !== this.ownedTurn ||
+          [update.prompt_id, params.promptId, params.runningPromptId].some(
+            (id) => id !== undefined && id !== this.ownedTurn
+          ))
+      ) {
+        this.reply.clear();
+      }
     }
     const events = this.recordNotification(method, params);
     const historical = promptId ? this.warmPrompts.get(promptId) : undefined;
@@ -735,13 +769,16 @@ export class GrokSession implements SessionHandle {
     describe?: string,
     ahead = false,
     target?: SendTarget,
-    correlation?: string
+    correlation?: string,
+    replyAdmission?: ReplyAdmission
   ): void | Promise<void> {
     const effort = target?.effort?.trim();
     const hold = () => {
+      this.reply.clear();
       const entry = {
         id: randomUUID(),
         ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
+        ...(replyAdmission ? { replyAdmission } : {}),
         text,
         images: images.length ? [...images] : undefined,
         queuedAt: Date.now(),
@@ -1540,6 +1577,11 @@ export class GrokSession implements SessionHandle {
     let closer: Close = { turn: promptId, last: true };
     this.messageTurns.remember(promptId, head);
     this.ownedTurn = promptId;
+    this.reply.start(
+      promptId,
+      conversation.generation,
+      head.warm || head.parts ? undefined : head.replyAdmission
+    );
     const tag = `${head.warm ? 'ping' : 'prompt'}: pid ${this.transport.pid ?? '?'} ${promptId.slice(0, 8)}`;
     this.log?.(`${tag} sent`);
     try {
@@ -1604,7 +1646,8 @@ export class GrokSession implements SessionHandle {
         this.drainingId = undefined;
         // Grok 1.0.5 can omit `turn_completed` for our prompt; a wake has no
         // prompt reply. Both paths must close the line, idempotently.
-        this.projection.feed(conversation, this.tee.closeTurn(closer, Date.now()));
+        const closed = this.tee.closeTurn(closer, Date.now());
+        this.projection.feed(conversation, closed);
         // A turn whose echo never came (interrupted, or refused) does not hand
         // its pictures, or its echo, to the prompt after it.
         this.release(unechoed);
@@ -1632,6 +1675,10 @@ export class GrokSession implements SessionHandle {
                 : undefined
           );
         }
+        const suggested = this.reply.finish(
+          closer.stop === 'end_turn' && !closer.cut && !this.live.queued.length
+        );
+        if (suggested) for (const listener of this.listeners) listener(this.live, 'local');
       } else {
         // A reply Send now moved past. Its line was cut then; this is its last
         // closer.
@@ -1834,6 +1881,7 @@ export class GrokSession implements SessionHandle {
       next.warmTurn.id === this.warmPrompts.get(this.warmPrompt)?.id
     )
       this.warmPrompts.set(this.warmPrompt, next.warmTurn);
+    if (!this.live.running && next.running) this.reply.started();
     this.live = next;
     // **Before the listeners and before `drive`**, and unconditional: `drive`
     // returns on `closed`, and this has to be seen whatever else is true.

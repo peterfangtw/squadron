@@ -1,3 +1,6 @@
+import { ReplySource } from '../reply_source';
+import type { ReplyAdmission } from '../live';
+import type { ReplySourceTurn } from '../adapter';
 import { OPEN_REQUEST_MS } from '../startup';
 import * as usage from './usage';
 /** One owned Codex thread on a private app-server child. */
@@ -165,6 +168,14 @@ type NotificationAdmission =
   | LiveNotification;
 
 export class CodexSession implements SessionHandle {
+  private readonly reply = new ReplySource();
+
+  get replySource(): ReplySourceTurn | undefined {
+    if (this.closed || this.live.exit || this.live.running || this.live.queued.length)
+      return undefined;
+    return this.reply.current(this.memory.current.generation);
+  }
+
   private live: LiveState;
   private readonly listeners = new Set<
     (state: LiveState, origin: ChangeOrigin, cacheTraffic?: boolean, observedAt?: number) => void
@@ -230,8 +241,8 @@ export class CodexSession implements SessionHandle {
       // leftover hid a targeted vision switch as still text-only.
       images: codexAcceptsImages(this.live.model ?? this.nextModel),
       pending: () => !this.drainable() || this.live.queued.length > 0,
-      send: (text, images, describe, ahead, target, correlation) =>
-        this.send(text, images, describe, ahead, target, correlation),
+      send: (text, images, describe, ahead, target, correlation, admission) =>
+        this.send(text, images, describe, ahead, target, correlation, admission),
       dismiss: (id) => this.dismiss(id),
       sendNow: () => this.sendNow()
     };
@@ -406,11 +417,14 @@ export class CodexSession implements SessionHandle {
     describe?: string,
     ahead = false,
     target?: SendTarget,
-    correlation?: string
+    correlation?: string,
+    replyAdmission?: ReplyAdmission
   ): void {
+    this.reply.clear();
     const entry = {
       id: randomUUID(),
       ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
+      ...(replyAdmission ? { replyAdmission } : {}),
       text,
       images: images.length ? [...images] : undefined,
       queuedAt: Date.now(),
@@ -547,6 +561,18 @@ export class CodexSession implements SessionHandle {
         baselining: this.capturing
       });
     this.applyNotification(method, turnId, admission, maintenance, at);
+    if (
+      method === 'turn/completed' &&
+      this.reply.matches(turnId) &&
+      this.reply.finish(
+        admission.completion === 'take' &&
+          !maintenance &&
+          !this.live.queued.length &&
+          admission.events.some((event) => event.kind === 'turn-end' && event.outcome === 'done')
+      )
+    ) {
+      for (const listener of this.listeners) listener(this.live, 'local');
+    }
     if (cut) this.cutWarm(at);
     if (admission.events.some((event) => event.kind === 'text')) {
       for (const listener of this.activity) listener(at);
@@ -1090,6 +1116,11 @@ export class CodexSession implements SessionHandle {
       this.currentTurnId = turnId;
       if (head.warm) this.rememberWarm(turnId);
       this.messageTurns.remember(turnId, head);
+      this.reply.start(
+        turnId,
+        this.memory.current.generation,
+        head.warm || head.parts ? undefined : head.replyAdmission
+      );
       this.startingTurn = false;
       this.resolveFrames(turnId);
       if (this.completedTurns.has(turnId)) {
@@ -1275,17 +1306,26 @@ export class CodexSession implements SessionHandle {
           (this.historicalTurn(turnId) ||
             (this.currentTurnId !== undefined && turnId !== this.currentTurnId) ||
             (warming(this.live) && !warm)));
-      this.projection.take(this.memory.current, method, params, events, {
-        at,
-        turnId,
-        historical,
-        isolated,
-        completed: turnId !== undefined && this.completedTurns.has(turnId),
-        owner:
-          turnId === undefined
-            ? undefined
-            : { maintenance: warm !== undefined, ...(warm ? { warmId: warm.id } : {}) }
-      });
+      this.projection.take(
+        this.memory.current,
+        method,
+        params,
+        events,
+        {
+          at,
+          turnId,
+          historical,
+          isolated,
+          completed: turnId !== undefined && this.completedTurns.has(turnId),
+          owner:
+            turnId === undefined
+              ? undefined
+              : { maintenance: warm !== undefined, ...(warm ? { warmId: warm.id } : {}) }
+        },
+        !historical && !this.completedTurns.has(turnId ?? '') && this.reply.matches(turnId)
+          ? this.reply
+          : undefined
+      );
     } catch {
       // The transcript is best-effort and must never stop the protocol reader.
     }
@@ -1367,6 +1407,7 @@ export class CodexSession implements SessionHandle {
       next.warmTurn.id === this.warmTurns.get(this.warmTurnId)?.id
     )
       this.warmTurns.set(this.warmTurnId, next.warmTurn);
+    if (!this.live.running && next.running) this.reply.started();
     this.live = next;
     for (const listener of this.listeners) listener(next, origin, cacheTraffic, observedAt);
   }

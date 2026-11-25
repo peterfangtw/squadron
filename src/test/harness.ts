@@ -244,6 +244,15 @@ export function openAgents(p: Panel): HTMLElement {
 export const switchLabel = (row: Element): string | null | undefined =>
   row.querySelector('.t')?.firstChild?.textContent;
 
+export function openReplySettings(drawer: HTMLElement): HTMLElement {
+  const row = drawer.querySelector<HTMLButtonElement>('.bdlist [data-key="agents:reply-settings"]');
+  assert.ok(row, 'missing Reply suggestions row in Settings');
+  row.click();
+  const detail = drawer.querySelector<HTMLElement>('.bddetail');
+  assert.ok(detail);
+  return detail;
+}
+
 export function switchRow(menu: HTMLElement, label: string): HTMLElement {
   const row = [...menu.querySelectorAll<HTMLElement>('.mrow')].find(
     (r) => switchLabel(r) === label
@@ -574,6 +583,30 @@ const orderedThread = (
   return { type: 'thread', selection, generation: 0, sequence, thread };
 };
 
+export const replySuggestionWorker: NonNullable<StateMessage['replySuggestionWorker']> = {
+  model: 'claude-sonnet-5-5',
+  effort: 'low',
+  idle: { seconds: 30, min: 1, max: 10_800 },
+  models: [
+    {
+      value: 'claude-sonnet-5-5',
+      id: 'claude-sonnet-5-5',
+      brand: 'claude',
+      name: 'Sonnet 5.5',
+      efforts: [{ value: 'medium' }, { value: 'low' }],
+      defaultEffort: 'low'
+    },
+    {
+      value: 'claude-haiku-5-5',
+      id: 'claude-haiku-5-5',
+      brand: 'claude',
+      name: 'Haiku 5.5',
+      efforts: [{ value: 'low' }],
+      defaultEffort: 'low'
+    }
+  ]
+};
+
 export const stateMessage = (
   groups: GroupView[],
   over: Partial<Omit<StateMessage, 'type' | 'groups'>> & {
@@ -591,6 +624,7 @@ export const stateMessage = (
     cafeWarm: false,
     warmOn: false,
     orchestrators: false,
+    replySuggestionsEnabled: false,
     skipPermissions: false,
     executionCapture: false,
     soundLevel: 'off',

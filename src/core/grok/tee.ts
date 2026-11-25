@@ -344,7 +344,8 @@ export class GrokTee {
    */
   constructor(
     private readonly cwd: string = '',
-    private sessionId = ''
+    private sessionId = '',
+    private readonly onClosedReply?: (prompt: string, line: Authored, cut: boolean) => void
   ) {}
 
   /**
@@ -1013,6 +1014,7 @@ export class GrokTee {
       ...(Object.keys(open.sizes).length ? { sizes: open.sizes } : {}),
       ...(refs.length ? { images: refs } : {})
     };
+    if (open.prompt) this.onClosedReply?.(open.prompt, line, cut);
     return [{ kind: 'close', row: open.row, line, cut }];
   }
 }

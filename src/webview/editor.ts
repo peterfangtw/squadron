@@ -747,6 +747,7 @@ function fillModel(id: string, menu: HTMLElement): void {
     })
   );
   catalogMenu(menu, ui.state.models, step.model || undefined, (model) => {
+    closeMenu();
     step.brand = model.brand;
     step.model = model.value;
     const offered = model.efforts?.map((row) => row.value) ?? [];

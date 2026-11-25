@@ -627,6 +627,22 @@ export const GROK_MODELS: readonly CatalogRow[] = [
  */
 export const CODEX_MODELS: readonly CatalogRow[] = [
   {
+    value: 'gpt-6.2-sol',
+    name: 'Sol 6.2',
+    id: 'gpt-6.2-sol',
+    brand: 'codex',
+    readings: ['gpt-6.2-sol'],
+    windows: [{ tokens: 475_000, reach: 'plain' }]
+  },
+  {
+    value: 'gpt-6.2-astra',
+    name: 'Astra 6.2',
+    id: 'gpt-6.2-astra',
+    brand: 'codex',
+    readings: ['gpt-6.2-astra'],
+    windows: [{ tokens: 258_400, reach: 'plain' }]
+  },
+  {
     value: 'gpt-6.1-sol',
     name: 'Sol 6.1',
     id: 'gpt-6.1-sol',

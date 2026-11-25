@@ -240,6 +240,7 @@ export function paint(): void {
     missingWorkflow ||
     !draft.name.trim() ||
     (compose.blank(draft.task.doc) && !draft.task.workflowId);
+  held.run.hidden = !savedRow;
   held.run.textContent = buffer.running
     ? 'Starting…'
     : savedRow?.status === 'Needs attention'
@@ -317,37 +318,47 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
   }) as HTMLButtonElement;
   duplicate.className = 'act dup';
   duplicate.dataset.key = `${row.id}:duplicate`;
-  const remove = kit.iconButton(icons.icon('trash', 13), `Delete ${row.name}`, () => {
-    confirming = row.id;
-    paint();
-  }) as HTMLButtonElement;
-  remove.className = 'act del';
-  remove.dataset.key = `${row.id}:delete`;
+  const remove = deleteButton(row.id, row.name);
   duplicate.disabled = remove.disabled = !!buffered?.saving;
   const actions = dom.el('div', 'routine-row-actions');
   actions.append(duplicate, remove);
   root.append(choose, enabled, actions);
-  if (confirming === row.id) {
-    root.classList.add('confirming');
-    const prompt = dom.el('div', 'routine-delete');
-    prompt.dataset.key = `${row.id}:confirm`;
-    const confirm = button('Delete', () => {
+  if (confirming === row.id)
+    deletePrompt(root, row.id, !!buffered?.saving, () => {
       const current = rowBy(row.id);
       if (current) editor.simple(editor.load(token, current), 'deleteRoutine', current);
-      confirming = undefined;
-      paint();
     });
-    confirm.classList.add('act', 'danger');
-    confirm.disabled = !!buffered?.saving;
-    const cancel = button('Cancel', () => {
-      confirming = undefined;
-      paint();
-    });
-    cancel.classList.add('act');
-    prompt.append(dom.el('span', 'ask', 'Delete this routine?'), confirm, cancel);
-    root.append(prompt);
-  }
   return root;
+}
+
+function deleteButton(id: string, name: string): HTMLButtonElement {
+  const remove = kit.iconButton(icons.icon('trash', 13), `Delete ${name}`, () => {
+    confirming = id;
+    paint();
+  }) as HTMLButtonElement;
+  remove.className = 'act del';
+  remove.dataset.key = `${id}:delete`;
+  return remove;
+}
+
+function deletePrompt(root: HTMLElement, id: string, busy: boolean, remove: () => void): void {
+  root.classList.add('confirming');
+  const prompt = dom.el('div', 'routine-delete');
+  prompt.dataset.key = `${id}:confirm`;
+  const confirm = button('Delete', () => {
+    remove();
+    confirming = undefined;
+    paint();
+  });
+  confirm.classList.add('act', 'danger');
+  confirm.disabled = busy;
+  const cancel = button('Cancel', () => {
+    confirming = undefined;
+    paint();
+  });
+  cancel.classList.add('act');
+  prompt.append(dom.el('span', 'ask', 'Delete this routine?'), confirm, cancel);
+  root.append(prompt);
 }
 
 function draftRow(buffer: editor.Buffer): HTMLElement {
@@ -362,11 +373,21 @@ function draftRow(buffer: editor.Buffer): HTMLElement {
   choose.className = 'routine-select';
   const summary = dom.el('span', 'routine-summary');
   summary.append(dom.el('span', 'routine-meta', 'Unsaved draft'));
-  choose.append(
-    dom.el('span', 'routine-title', buffer.draft.name.trim() || 'New routine'),
-    summary
-  );
-  root.append(choose);
+  const title = buffer.draft.name.trim() || 'New routine';
+  choose.append(dom.el('span', 'routine-title', title), summary);
+  const remove = deleteButton(buffer.id, title);
+  remove.disabled = !!buffer.saving;
+  const actions = dom.el('div', 'routine-row-actions');
+  actions.append(remove);
+  root.append(choose, actions);
+  if (confirming === buffer.id)
+    deletePrompt(root, buffer.id, !!buffer.saving, () => {
+      if (selected === buffer.id) {
+        closeEditor();
+        selected = undefined;
+      }
+      editor.clear(buffer);
+    });
   return root;
 }
 

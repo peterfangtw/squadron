@@ -951,6 +951,22 @@ section('accounts auth surfaces, in the real IDE', () => {
     await closeMenuIfOpen();
   });
 
+  step('shows a changed Grok plan without a quota figure or a session', async () => {
+    const file = path.join(homeDir(), '.squadron', 'usage.grok.json');
+    for (const label of ['SuperGrok', 'Free']) {
+      await fs.writeFile(
+        file + '.tmp',
+        JSON.stringify({ windows: [], plan: { label, at: Date.now() } })
+      );
+      await fs.rename(file + '.tmp', file);
+      await waitMenuText(new RegExp(label), 'the latest Grok plan');
+      assert.equal(await grokRow().locator('.plan').textContent(), label);
+      assert.doesNotMatch((await grokRow().textContent()) ?? '', /updated/);
+    }
+    assert.equal(await panel().locator('#cards .card .bm.gr').count(), 0);
+    await closeMenuIfOpen();
+  });
+
   step('signs Grok out through the confirm sheet', async () => {
     await openAccountsMenu();
     await grokRow().locator('button.act.out').click();

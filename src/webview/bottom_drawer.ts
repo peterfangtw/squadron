@@ -4,6 +4,7 @@
  */
 
 import { $, el } from './dom';
+import { closeMenu, heldOpen } from './kit';
 import * as layers from './layers';
 import { ui } from './state';
 import { setOpen } from './workflow_overview_drawer';
@@ -78,6 +79,7 @@ export function tickModes(): void {
  *  workflow chip, which sits outside this drawer. */
 export function close(why?: 'taken'): void {
   if (!raised) return;
+  if (heldOpen($('bottomdrawer'))) closeMenu();
   const closing = mode;
   raised = false;
   mode = resting();

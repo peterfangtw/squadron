@@ -1,6 +1,17 @@
 /** Composer, ask layer, resume picker, permission dialogs, inline attach pills. */
 
 export const css = /* css */ `
+#reply-suggestions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+#reply-suggestions button {
+  max-width: 100%; min-height: 24px; padding: 2px 7px; border-radius: 4px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  border: 1px solid var(--vscode-button-border, transparent);
+  font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+#reply-suggestions button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+#reply-suggestions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+
   /* The composer is one object — a box you type into, with what rides on the
      next send stacked above it — so the rhythm belongs to the container rather
      than to each child. One gap, and one rule for the empty child: a child
@@ -1042,9 +1053,9 @@ export const css = /* css */ `
   :is(#composer, .compose-root) .fpill { color: var(--av-fg-3); opacity: 1; }
   :is(#composer, .compose-root) .fpill:hover, :is(#composer, .compose-root) .fpill:focus-visible,
   :is(#composer, .compose-root) .fpill[aria-expanded='true'] { color: var(--av-fg); }
-  :is(#hintrow, .compose-footer) .fpill { min-height: 24px; padding: 0 6px 0 8px; gap: 4px;
+  :is(#hintrow, .compose-footer, .reply-worker) .fpill { min-height: 24px; padding: 0 6px 0 8px; gap: 4px;
                     border-radius: 6px; max-width: 130px; }
-  :is(#hintrow, .compose-footer) .fpill .nm { overflow: hidden; text-overflow: ellipsis;
+  :is(#hintrow, .compose-footer, .reply-worker) .fpill .nm { overflow: hidden; text-overflow: ellipsis;
                         white-space: nowrap; min-width: 0; }
   :is(#hintrow, .compose-footer) .fpill:disabled { cursor: default; opacity: .72; color: var(--av-fg-3); }
   /* Composer is the panel bottom — menu opens upward, same trap as #wattach

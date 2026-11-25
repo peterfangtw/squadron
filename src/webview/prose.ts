@@ -123,6 +123,8 @@ export interface Prose {
    *  before it where it would touch a word, and one after it, in the same Undo
    *  step. Rich mode only. */
   insertChip(kind: ChipKind, expansion: string, attachmentId?: string): void;
+  insertLiteral(text: string): boolean;
+  composing(): boolean;
   /** What the `@` menu reads and writes through (`mentions.ts`). */
   readonly selection: MentionTarget;
   /** Each format at the selection: whether it is on, and what stops it. */
@@ -232,6 +234,13 @@ export function createProse(host: HTMLElement, options: ProseOptions): Prose {
       ),
     insertChip: (kind, expansion, attachmentId) =>
       insertChip(live().view, { kind, expansion, attachmentId: attachmentId ?? null }),
+    insertLiteral: (text) => {
+      const { view } = live();
+      if (!view.editable || view.composing) return false;
+      view.dispatch(closeHistory(view.state.tr.insertText(text).setMeta('literalReply', true)));
+      return true;
+    },
+    composing: () => live().view.composing,
     selection: selectionOf(editor),
     formats: () => formatsOf(live(), mode),
     format: (format) => {
@@ -1028,13 +1037,17 @@ function formation(read: () => ProseOptions): Plugin<Span[]> {
           const held = heldThrough(tr, span);
           return held ? [held] : [];
         });
-        if (!isHistoryTransaction(tr)) return kept;
+        if (!isHistoryTransaction(tr) && !tr.getMeta('literalReply')) return kept;
         return [...kept, ...spansOf(formable(state, touched([tr]), skills()))];
       }
     },
     appendTransaction: (trs, _old, state) => {
       if (!view || view.composing) return null;
-      if (!trs.some((tr) => tr.docChanged) || trs.some(isHistoryTransaction)) return null;
+      if (
+        !trs.some((tr) => tr.docChanged) ||
+        trs.some((tr) => isHistoryTransaction(tr) || tr.getMeta('literalReply'))
+      )
+        return null;
       return formChips(state, touched(trs), skills());
     },
     view: (editorView) => {

@@ -359,10 +359,10 @@ export class Conversation {
 
   /** Every row still streaming, cut. What an error, Send now or an interrupt's
    *  closing frame does; an interrupt acknowledgement alone does not. */
-  cutOpen(options: { late?: boolean } = {}): void {
-    for (const entry of this.entries.filter((one) => one.state === 'stream')) {
-      this.cut(entry.id, undefined, options);
-    }
+  cutOpen(options: { late?: boolean } = {}): boolean {
+    const open = this.entries.filter((one) => one.state === 'stream');
+    for (const entry of open) this.cut(entry.id, undefined, options);
+    return open.length > 0;
   }
 
   /** A `late` or `restate` row may be written now; text or a restatement

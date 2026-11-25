@@ -1,3 +1,4 @@
+import type { ReplyAdmission } from '../live';
 import { type SessionHandle } from '../adapter';
 import type { MessageFact } from '../message_facts';
 import type { Decision, ImageBlock, SendTarget } from '../model';
@@ -30,7 +31,8 @@ export type RoutedHandle = {
       describe?: string,
       ahead?: boolean,
       target?: SendTarget,
-      correlation?: string
+      correlation?: string,
+      replyAdmission?: ReplyAdmission
     ): Promise<Act>;
     dismiss(id: string): Promise<Act>;
     sendNow(): Promise<Act>;
@@ -101,10 +103,10 @@ function wrapOwned(
     const messages = handle.messages;
     routed.messages = {
       images: messages.images,
-      async send(text, images, describe, ahead, target, correlation) {
+      async send(text, images, describe, ahead, target, correlation, admission) {
         try {
           const pending = messages.pending();
-          await messages.send(text, images, describe, ahead, target, correlation);
+          await messages.send(text, images, describe, ahead, target, correlation, admission);
           return {
             ok: true,
             queued: pending ? handle.state.queued.length : 0,

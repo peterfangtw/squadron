@@ -16,7 +16,12 @@ import { refreshCatalog, signInFor } from '../core/signin';
 import { adapter, type BrandAvailability } from '../core/adapter';
 import { BRANDS } from '../core/brands';
 import { webUri } from '../core/web';
-import { forgetUsageFor, pendingUsageWindows, usageFor } from '../core/usage';
+import {
+  forgetUsageFor,
+  pendingUsageWindows,
+  usageFor,
+  type AccountUsageView
+} from '../core/usage';
 import {
   McpHealth,
   readClaudeMcp,
@@ -47,7 +52,7 @@ import type {
   McpRow,
   McpSnapshot
 } from '../core/mcp';
-import type { BrandId, RateLimits } from '../core/model';
+import type { BrandId } from '../core/model';
 import { PanelActions } from './panel_actions';
 import { configuredPath } from './cli_path';
 
@@ -178,12 +183,13 @@ export function accountsView(
   return accountRows(
     BRANDS.map((brand) => {
       const status = panel.auth.accounts[brand] ?? { loggedIn: false };
+      const reading = status.loggedIn ? usage.get(brand) : undefined;
       const installUrl = adapter(brand)?.installUrl;
       return accountRow(status, {
         brand,
         sessionCount: sessionCounts[brand],
-        usage: status.loggedIn ? usage.get(brand) : undefined,
-        plan: status.plan,
+        usage: reading ? { at: reading.at, windows: reading.windows } : undefined,
+        plan: reading?.plan ?? status.plan,
         installed: panel.auth.installed[brand],
         ...(installUrl ? { installHost: new URL(installUrl).host } : {})
       });
@@ -197,7 +203,7 @@ export function waitingUsageWindows(): { id: string; short: string }[] | undefin
 
 /** One pass's plan usage, per brand. Absent means a brand this build cannot ask
  *  about, or one nobody is signed in to. */
-export type UsageByBrand = Map<BrandId, RateLimits>;
+export type UsageByBrand = Map<BrandId, AccountUsageView>;
 
 /** Unknown status keeps the model list full and prevents a speculative usage read. */
 function signedInTo(panel: Pick<AuthHost, 'auth'>, brand: BrandId): boolean | undefined {

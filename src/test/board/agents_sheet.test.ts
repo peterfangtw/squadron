@@ -6,6 +6,8 @@ import {
   openAgents,
   openPanel,
   openSettings,
+  openReplySettings,
+  replySuggestionWorker as worker,
   stateMessage,
   switchLabel,
   switchRow,
@@ -103,7 +105,7 @@ describe('Agents on the bottom hub', () => {
 });
 
 describe('the Agents drawer’s settings', () => {
-  it('draws the three switches under a Settings head', (t) => {
+  it('draws common switches and omits reply suggestions without a worker', (t) => {
     const p = openPanel(t);
     push(p, false);
     const drawer = openAgents(p);
@@ -116,22 +118,155 @@ describe('the Agents drawer’s settings', () => {
       'Skip permissions',
       'Execution capture'
     ]);
+    assert.equal(drawer.querySelector('[data-key="agents:reply-settings"]'), null);
   });
 
-  it('carries the master’s state beside its name, and its new words', (t) => {
+  it('opens reply settings in the detail column and returns to Commands', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    const drawer = openAgents(p);
+    const title = () => drawer.querySelector('.bddetail .column-title')?.textContent;
+    const row = drawer.querySelector<HTMLButtonElement>(
+      '.bdlist [data-key="agents:reply-settings"]'
+    );
+    assert.equal(title(), 'Commands');
+    assert.ok(row, 'missing Reply suggestions row in Settings');
+    assert.equal(row.textContent, 'Reply suggestions');
+    assert.equal(drawer.querySelector('input[aria-label="Worker idle timeout"]'), null);
+    p.posted.length = 0;
+    const detail = openReplySettings(drawer);
+    assert.equal(title(), 'Reply suggestions');
+    assert.equal(row.getAttribute('aria-current'), 'true');
+    assert.equal(detail.contains(switchRow(drawer, 'Enable reply suggestions')), true);
+    assert.deepEqual(p.posted, []);
+
+    const back = detail.querySelector<HTMLButtonElement>('[data-key="agents:back-to-commands"]');
+    assert.ok(back);
+    back.click();
+    assert.equal(title(), 'Commands');
+    assert.equal(row.getAttribute('aria-current'), null);
+    assert.equal(p.window.document.activeElement, row);
+
+    openReplySettings(drawer);
+    p.push(stateMessage(board()));
+    assert.equal(title(), 'Commands');
+    assert.equal(drawer.contains(row), false);
+  });
+
+  it('enables reply suggestions independently of Orchestration', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    const row = switchRow(openReplySettings(openAgents(p)), 'Enable reply suggestions');
+    assert.equal(switchedOn(row), false);
+    row.click();
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'setFlag',
+      key: 'replySuggestionsEnabled',
+      on: true
+    });
+    p.push(stateMessage(board(), { replySuggestionWorker: worker, replySuggestionsEnabled: true }));
+    assert.equal(switchedOn(row), true);
+  });
+
+  it('edits the worker idle timeout in seconds and follows the host value', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    const field = openReplySettings(openAgents(p)).querySelector<HTMLInputElement>(
+      'input[aria-label="Worker idle timeout"]'
+    );
+    assert.ok(field, 'missing idle timeout field');
+    assert.equal(field.value, '30');
+    field.focus();
+    field.value = '75';
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    assert.equal(field.value, '75');
+    field.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.deepEqual(p.posted.at(-1), { type: 'setReplySuggestionIdle', seconds: 75 });
+    p.push(
+      stateMessage(board(), {
+        replySuggestionWorker: { ...worker, idle: { ...worker.idle, seconds: 60 } }
+      })
+    );
+    assert.equal(field.value, '60');
+  });
+
+  it('offers the worker models and only the selected model’s efforts', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    const drawer = openReplySettings(openAgents(p));
+    const model = drawer.querySelector<HTMLElement>(
+      'button[aria-label="Worker model: Sonnet 5.5"]'
+    );
+    const effort = drawer.querySelector<HTMLElement>('button[aria-label="Worker effort: low"]');
+    assert.ok(model && effort, 'missing worker model or effort selector');
+    assert.equal(model.querySelector('.nm')?.textContent, 'Sonnet 5.5');
+    assert.equal(effort.querySelector('.nm')?.textContent, 'low');
+    effort.click();
+    const options = () => [
+      ...p.window.document.querySelectorAll<HTMLElement>(
+        '.fmenu:not([hidden]) [role="menuitemradio"]'
+      )
+    ];
+    assert.deepEqual(
+      options().map((option) => option.querySelector('.nm')?.textContent),
+      ['medium', 'low']
+    );
+    options()[0]?.click();
+    assert.equal(effort.getAttribute('aria-expanded'), 'false');
+    assert.equal(p.window.document.activeElement, effort);
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'setReplySuggestionWorker',
+      model: 'claude-sonnet-5-5',
+      effort: 'medium'
+    });
+    p.push(stateMessage(board(), { replySuggestionWorker: { ...worker, effort: 'medium' } }));
+    assert.equal(effort.querySelector('.nm')?.textContent, 'medium');
+    model.click();
+    assert.deepEqual(
+      options().map((option) => option.querySelector('.nm')?.textContent),
+      ['Sonnet 5.5', 'Haiku 5.5']
+    );
+    const menu = options()[1];
+    p.push(stateMessage(board(), { replySuggestionWorker: { ...worker, effort: 'medium' } }));
+    assert.equal(options()[1], menu, 'an unrelated push preserves the open menu');
+    menu?.click();
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'setReplySuggestionWorker',
+      model: 'claude-haiku-5-5',
+      effort: 'low'
+    });
+    p.push(
+      stateMessage(board(), { replySuggestionWorker: { ...worker, model: 'claude-haiku-5-5' } })
+    );
+    assert.equal(model.querySelector('.nm')?.textContent, 'Haiku 5.5');
+    assert.equal(effort.querySelector('.nm')?.textContent, 'low');
+    effort.click();
+    assert.deepEqual(
+      options().map((option) => option.querySelector('.nm')?.textContent),
+      ['low']
+    );
+    p.push(stateMessage(board(), { replySuggestionWorker: worker }));
+    assert.equal(effort.getAttribute('aria-expanded'), 'false', 'a changed worker closes its menu');
+    assert.equal(options().length, 0);
+    assert.equal(p.window.document.activeElement, effort);
+  });
+
+  it('shows Orchestration state through the switch alone', (t) => {
     const p = openPanel(t);
     push(p, false);
     const drawer = openAgents(p);
     const row = switchRow(drawer, 'Orchestration');
-    assert.ok(row.classList.contains('master'));
-    assert.equal(row.querySelector('.t .state')?.textContent, 'Off');
+    assert.equal(row.querySelector('.t')?.textContent, 'Orchestration');
+    assert.equal(row.getAttribute('aria-checked'), 'false');
     assert.equal(
       row.querySelector('.d')?.textContent,
       'Let sessions act on each other: message, start, end, rename and warm them. Machine-wide.'
     );
     push(p, true);
-    assert.equal(switchRow(drawer, 'Orchestration').querySelector('.t .state')?.textContent, 'On');
-    assert.equal(switchedOn(switchRow(drawer, 'Orchestration')), true);
+    const enabled = switchRow(drawer, 'Orchestration');
+    assert.equal(enabled.querySelector('.t')?.textContent, 'Orchestration');
+    assert.equal(enabled.getAttribute('aria-checked'), 'true');
+    assert.equal(switchedOn(enabled), true);
   });
 });
 

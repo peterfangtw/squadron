@@ -1,3 +1,5 @@
+import type { ReplySuggestions } from '../core/reply_suggestions';
+import * as replySettings from './reply_suggestions';
 import * as routines from './routines';
 import * as routineActions from '../ui/routine_actions';
 import * as ticketRefs from '../core/ticket_ref';
@@ -288,6 +290,7 @@ const ONBOARDING_KEY = 'onboarding.done';
 /** Wire `FlagKey` → `squadron.*` configuration key. */
 const FLAG_SETTING: Record<FlagKey, string> = {
   orchestrators: 'orchestrators.enabled',
+  replySuggestionsEnabled: replySettings.ENABLED,
   skipPermissions: 'skipPermissions.enabled',
   cafe: 'cafe.enabled',
   cafeRemote: 'cafe.remote',
@@ -497,6 +500,14 @@ export class OverviewPanel {
   /** The Squadron output channel, for a Remote action that threw: the view says
    *  what state things are in, and this says why. */
   static log: (line: string) => void = () => undefined;
+  static replySuggestions: ReplySuggestions | undefined;
+
+  static refreshReplySuggestions(): void {
+    const panel = OverviewPanel.current;
+    if (!panel) return;
+    panel.syncReplyPrediction();
+    void panel.refreshThread();
+  }
 
   static show(): void {
     if (OverviewPanel.current) {
@@ -668,9 +679,11 @@ export class OverviewPanel {
         // and before the gate below, because "nobody is looking" is precisely
         // the news the state message stops carrying — see `VisibleMessage`.
         this.post({ type: 'visible', visible: this.panel.visible });
+        if (!this.panel.visible) OverviewPanel.replySuggestions?.observe();
         if (this.panel.visible) {
           this.lastState = undefined;
-          this.lastThread = undefined;
+          this.threadPublisher.reset();
+          this.syncReplyPrediction(true);
           void this.refresh();
         }
       }),
@@ -707,7 +720,8 @@ export class OverviewPanel {
           // A new document needs the full state even when it equals the previous
           // document's. Clear the dedupe key before refreshing.
           this.lastState = undefined;
-          this.lastThread = undefined;
+          this.threadPublisher.reset();
+          this.syncReplyPrediction(true);
           void this.refresh();
           if (this.selected !== undefined && this.selectedStartedAt !== undefined)
             this.post({ type: 'reveal', pid: this.selected, startedAt: this.selectedStartedAt });
@@ -732,8 +746,7 @@ export class OverviewPanel {
             this.fullHistory = msg.full;
             this.selectionEpoch++;
           }
-          this.lastThread = undefined;
-          this.syncedThread = undefined;
+          this.threadPublisher.reset();
           void this.refreshThread();
         } else if (msg.type === 'refreshSkills') {
           void skills
@@ -750,7 +763,8 @@ export class OverviewPanel {
             msg.text,
             msg.images,
             msg.workflowId,
-            msg.target
+            msg.target,
+            OverviewPanel.replySuggestions?.admit(msg.text)
           );
         } else if (msg.type === 'dismissQueued') {
           void dismissQueued(this, msg.pid, msg.startedAt, msg.id);
@@ -828,6 +842,18 @@ export class OverviewPanel {
           void clearArrangements().then(() => this.refresh());
         } else if (msg.type === 'setFlag') {
           void this.setFlag(msg.key, msg.on);
+        } else if (msg.type === 'setReplySuggestionWorker') {
+          void replySettings.writeWorker(msg.model, msg.effort).catch((error) => {
+            OverviewPanel.log(
+              `settings: ${replySettings.WORKER} was not written — ${String(error)}`
+            );
+          });
+        } else if (msg.type === 'setReplySuggestionIdle') {
+          void replySettings.writeIdleSeconds(msg.seconds).catch((error) => {
+            OverviewPanel.log(
+              `settings: ${replySettings.IDLE_SECONDS} was not written — ${String(error)}`
+            );
+          });
         } else if (msg.type === 'moveCafe') {
           // Do not echo the stored position: the webview already moved the node,
           // and a refresh would race the drag. The next poll carries it for reload.
@@ -1019,7 +1045,8 @@ export class OverviewPanel {
         if (
           e.affectsConfiguration('squadron.theme') ||
           e.affectsConfiguration('squadron.warmCache') ||
-          e.affectsConfiguration('squadron.mascot')
+          e.affectsConfiguration('squadron.mascot') ||
+          e.affectsConfiguration('squadron.replySuggestions')
         ) {
           void this.refresh();
         }
@@ -1033,18 +1060,17 @@ export class OverviewPanel {
   private selectionEpoch = 0;
   private selectionRequest: string | undefined;
   private fullHistory = false;
-  private syncedThread: { thread: ThreadView; publication: ThreadPublication } | undefined;
-  private contentRevision = 0;
+  private readonly threadPublisher = new threadSync.Publisher();
 
   get selected(): number | undefined {
     return this.selectedPid;
   }
   set selected(pid: number | undefined) {
     this.selectedPid = pid;
+    OverviewPanel.replySuggestions?.observe();
     this.fullHistory = false;
-    this.syncedThread = undefined;
     this.selectionEpoch++;
-    this.lastThread = undefined;
+    this.threadPublisher.reset();
   }
   /** @package host extracts */
   selectedStartedAt: number | undefined;
@@ -1097,15 +1123,13 @@ export class OverviewPanel {
   private publishedRead = 0;
   private ownedKey: string | undefined;
   private threadMetadata: { pid: number; key: string } | undefined;
-  private lastThread: string | undefined;
-  private lastThreadAt = 0;
-  private threadSequence = 0;
   private threadReading: Promise<void> | undefined;
   private threadAgain = false;
   private boardReading: Promise<void> | undefined;
   private readonly boardRequests = new Set<RefreshVia>();
   /** The last state key, without machine values. Undefined forces the first push. */
   private lastState?: string;
+  private lastReplyPrediction?: ReplyPredictionView | null;
   private lastPostAt = 0;
   /** @package host extracts */
   models: Model[] = [];
@@ -1296,6 +1320,8 @@ export class OverviewPanel {
    * ever agreeing.
    */
   private async setFlag(key: FlagKey, on: boolean): Promise<void> {
+    if (key === 'replySuggestionsEnabled' && (!replySettings.available || typeof on !== 'boolean'))
+      return;
     const setting = FLAG_SETTING[key];
     const cfg = vscode.workspace.getConfiguration('squadron');
     const target =
@@ -1542,8 +1568,18 @@ export class OverviewPanel {
     const selection = this.selectionRequest;
     if (!this.panel.visible || this.selected === undefined || selection === undefined) return;
     const pid = this.selected;
+    const owned = ownedSession(pid);
+    const source = owned?.state.startedAt === this.selectedStartedAt ? owned : undefined;
+    const cards = this.ownedCards().filter((card) => card.pid === pid);
+    const card =
+      this.sessions.find(
+        (session) => session.pid === pid && session.startedAt === this.selectedStartedAt
+      ) ?? cards.find(({ startedAt }) => startedAt === this.selectedStartedAt);
+    OverviewPanel.replySuggestions?.observe(
+      source && { handle: source, chatLabel: card ? displayName(card) : `Session ${pid}` }
+    );
     const metadata = this.threadMetadata;
-    const key = this.discoveryKey(this.ownedCards().filter((card) => card.pid === pid));
+    const key = this.discoveryKey(cards);
     if (metadata?.pid !== pid || key !== metadata.key) {
       // Board completion requests recovery; a new conversation cannot borrow
       // its workflow or model menu from the preceding cached conversation.
@@ -1584,39 +1620,17 @@ export class OverviewPanel {
     }
     if (!built.thread) return;
     this.fullHistory = !!built.thread.fullHistory;
-    const signature = JSON.stringify({ generation: held?.generation ?? 0, thread: built.thread });
-    const now = Date.now();
-    if (signature === this.lastThread && now - this.lastThreadAt < UNCHANGED_MS) return;
-    const full = this.lastThread === undefined || now - this.lastThreadAt >= UNCHANGED_MS;
-    this.lastThread = signature;
-    this.lastThreadAt = now;
-    const revision = ++this.contentRevision;
-    const publication: ThreadPublication = {
+    const suggestions = OverviewPanel.replySuggestions?.options(
+      ownedSession(pid) === source ? source : undefined
+    );
+    const message = this.threadPublisher.publish(
+      suggestions ? { ...built.thread, replySuggestions: suggestions } : built.thread,
       selection,
-      generation: held?.generation ?? 0,
-      sequence: ++this.threadSequence,
-      revision
-    };
-    const snapshot: ThreadMessage = { type: 'thread', ...publication, thread: built.thread };
-    const previous = this.syncedThread;
-    let message: ThreadMessage | ThreadPatchMessage = snapshot;
-    if (
-      previous?.publication.selection === selection &&
-      previous.publication.generation === publication.generation &&
-      previous.publication.revision !== undefined &&
-      !full
-    ) {
-      const delta = threadSync.patch(
-        previous.thread,
-        built.thread,
-        publication,
-        previous.publication.revision,
-        revision
-      );
-      if (JSON.stringify(delta).length < JSON.stringify(snapshot).length) message = delta;
-    }
+      held?.generation ?? 0,
+      Date.now()
+    );
+    if (!message) return;
     record('thread', 0, Buffer.byteLength(JSON.stringify(message)));
-    this.syncedThread = { thread: built.thread, publication };
     this.post(message);
   }
 
@@ -1816,6 +1830,7 @@ export class OverviewPanel {
       cafeWarm: this.flag('cafe.warm', true),
       warmOn: warm.warmOn(ownedSessions(vscode.env.sessionId)).length > 0,
       orchestrators: this.flag('orchestrators.enabled'),
+      ...replySettings.view(),
       skipPermissions: this.flag('skipPermissions.enabled'),
       executionCapture: this.flag('checkpoints.execution.enabled'),
       soundLevel: this.soundLevel(),
@@ -2005,6 +2020,13 @@ export class OverviewPanel {
     void this.panel.webview.postMessage(message);
   }
 
+  private syncReplyPrediction(force = false): void {
+    const prediction = OverviewPanel.replySuggestions?.lastPrediction() ?? null;
+    if (!force && this.lastReplyPrediction === prediction) return;
+    this.lastReplyPrediction = prediction;
+    this.post({ type: 'replyPrediction', prediction });
+  }
+
   /** Machine values vary every poll; only their availability affects dedupe. */
   private postState(message: StateMessage): void {
     const key = stateKey(message);
@@ -2078,6 +2100,7 @@ export class OverviewPanel {
 
   private dispose(): void {
     this.disposed = true;
+    OverviewPanel.replySuggestions?.observe();
     this.conversationReader.dispose();
     this.conversationSnapshots.dispose();
     this.tickets.dispose();

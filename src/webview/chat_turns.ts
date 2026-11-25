@@ -780,6 +780,8 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
     go.onclick = (e) => {
       e.stopPropagation();
       chats.setSendNowConfirm(t.pid, false);
+      chats.dismissReplyOptions(t.pid);
+      renderActive();
       vscode.postMessage({ type: 'sendNow', pid: t.pid, startedAt: t.startedAt });
     };
     const cancel = el('button', 'qact') as HTMLButtonElement;

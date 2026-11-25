@@ -1,3 +1,6 @@
+import * as prediction from '../core/claude/reply_suggestions';
+import { ReplySuggestions } from '../core/reply_suggestions';
+import * as replySettings from './reply_suggestions';
 import * as routines from './routines';
 import { accountUsage } from './usage';
 import type { UsageRefresher } from '../core/usage_refresh';
@@ -187,9 +190,19 @@ async function reconcileSkill(extensionPath: string, version: string): Promise<v
   }
 }
 
+function configureReplySuggestions(): void {
+  OverviewPanel.replySuggestions?.configure(replySettings.configuration());
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   // Before `activateIncomingOwner`, whose host identity is the first read.
   processReader = platform.processes.own();
+  OverviewPanel.replySuggestions = new ReplySuggestions(
+    prediction.openWorker,
+    () => OverviewPanel.refreshReplySuggestions(),
+    () => log('reply suggestions: worker request failed')
+  );
+  configureReplySuggestions();
   const requestsHost = requestHost.createRequestHost({
     getRemote: () => remote,
     getAttaching: () => attaching,
@@ -363,6 +376,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: () => clearInterval(sweeping) },
     { dispose: () => clearInterval(beating) },
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (
+        e.affectsConfiguration('squadron.replySuggestions') ||
+        e.affectsConfiguration('squadron.claudePath') ||
+        e.affectsConfiguration('squadron.warmCache.ttlMinutes')
+      )
+        configureReplySuggestions();
       if (e.affectsConfiguration('squadron.checkpoints.execution.enabled')) {
         void setExecutionEnabled(
           vscode.workspace
@@ -480,6 +499,11 @@ export function deactivate(): Promise<void> {
         done: afterNotes(() => closeAll((consumers) => cleanup.start(consumers)))
       },
       cleanup.participant,
+      {
+        name: 'reply suggestions',
+        done: OverviewPanel.replySuggestions?.shutdown() ?? Promise.resolve(),
+        reader: true
+      },
       {
         name: 'usage refresh',
         done: afterNotes(() => usageRefresher?.dispose() ?? Promise.resolve()),

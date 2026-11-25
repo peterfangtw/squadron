@@ -1,7 +1,7 @@
 import * as threadSync from './thread_sync';
 import * as echoCandidates from './echo_candidates';
 import { DEFAULT_BRAND } from '../core/brands';
-import { sameSessionStart, type LaunchTarget } from '../core/model';
+import { isMidTurn, sameSessionStart, type LaunchTarget } from '../core/model';
 import { defaultPick, effortFor, resolveModel, rowPick } from '../core/model_names';
 import {
   appendBlocks,
@@ -118,6 +118,7 @@ type ChatRecord = ComposeState & {
   /** Frozen first message; live compose after submit is the next message. */
   held?: SendInput;
   identity?: SessionIdentity;
+  spentReplyCompletion?: string;
   thread?: ThreadView;
   pending: Map<string, SentEcho>;
   echoClaims: Map<string, number>;
@@ -391,6 +392,38 @@ export class ChatState {
   thread(): ThreadView | undefined {
     const pid = this.selected();
     return pid === null ? undefined : this.sessions.get(pid)?.thread;
+  }
+
+  replyOptions(): ThreadView['replySuggestions'] {
+    const pid = this.selected();
+    if (
+      pid === null ||
+      this.recoveryPending ||
+      this.recoveryRequested ||
+      this.publication?.selection !== this.selectionRequest
+    )
+      return undefined;
+    const record = this.sessions.get(pid);
+    const thread = record?.thread;
+    const suggestions = thread?.replySuggestions;
+    if (
+      !record ||
+      !thread?.canSend ||
+      isMidTurn(thread.status) ||
+      !suggestions?.options.length ||
+      record.spentReplyCompletion === suggestions.completion ||
+      record.pending.size ||
+      record.held ||
+      record.filePicks.size ||
+      record.workflowId
+    )
+      return undefined;
+    return suggestions;
+  }
+
+  dismissReplyOptions(pid: number): void {
+    const record = this.sessions.get(pid);
+    if (record) record.spentReplyCompletion = record.thread?.replySuggestions?.completion;
   }
 
   compose(): Readonly<ComposeState> | undefined {
@@ -699,6 +732,7 @@ export class ChatState {
       ...(input.attachments === undefined ? {} : { attachments: snapshot(input.attachments) }),
       at: input.at
     };
+    this.dismissReplyOptions(pid);
     record.pending.set(echo.operationId, echo);
     record.echoBaselines.set(echo.operationId, counts(this.echoCandidateKeys(record.thread)));
     const target = record.targetSent === undefined ? record.target : undefined;

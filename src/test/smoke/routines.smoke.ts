@@ -53,10 +53,13 @@ boot.section(
       const head = boot.panel().locator('#bottomdrawer-head');
       const badge = head.locator('.tag');
       await badge.waitFor({ state: 'visible' });
-      const titleBox = await head.locator('.ttl').boundingBox();
-      const badgeBox = await badge.boundingBox();
-      const closeBox = await head.locator('.x').boundingBox();
-      assert.ok(titleBox && badgeBox && closeBox);
+      const { titleBox, badgeBox, closeBox } = await head.evaluate((node) => {
+        const box = (selector: string) => {
+          const { x, y, width, height } = node.querySelector(selector)!.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        return { titleBox: box('.ttl'), badgeBox: box('.tag'), closeBox: box('.x') };
+      });
       assert.ok(badgeBox.x >= titleBox.x + titleBox.width, 'The badge follows the heading');
       assert.ok(badgeBox.x + badgeBox.width < closeBox.x, 'The close button stays clear');
       assert.ok(
@@ -64,6 +67,21 @@ boot.section(
         'The badge and heading share a vertical center'
       );
       await head.locator('.x').click();
+    });
+
+    boot.step('deletes an unsaved draft from its row and offers it no run', async () => {
+      await boot.panel().locator('.routines-tab').click();
+      await boot.panel().locator('#bottomdrawer .wsnew').click();
+      await boot.panel().locator('.routine-name').waitFor({ state: 'visible' });
+      assert.equal(await boot.panel().locator('[data-routine-run]').isVisible(), false);
+      const draft = boot.panel().locator('.routine-row', { hasText: 'Unsaved draft' });
+      const remove = draft.getByRole('button', { name: 'Delete New routine' });
+      const box = await remove.boundingBox();
+      assert.ok(box && box.width >= 24 && box.height >= 24, 'The draft delete is a usable target');
+      await remove.click();
+      await draft.locator('.routine-delete .danger').click();
+      await draft.waitFor({ state: 'detached' });
+      await boot.panel().locator('#bottomdrawer-head .x').click();
     });
 
     boot.step(

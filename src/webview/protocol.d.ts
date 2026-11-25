@@ -515,6 +515,7 @@ interface QueuedView {
 type EchoEvidence = { text: string } | { skill: string };
 
 interface ThreadView extends CardView {
+  replySuggestions?: { completion: string; options: string[] };
   /** User/skill candidates from the existing history window, independent of display. */
   echoEvidence?: EchoEvidence[];
   /** Resume history acquisition; absence means settled successfully or a fresh session. */
@@ -1582,6 +1583,14 @@ type StateMessage = {
    *  nothing the panel draws — it gates the request handler, which runs with
    *  no panel open. Here so the switch has a state to show. */
   orchestrators: boolean;
+  replySuggestionsEnabled?: boolean;
+  /** Absent when this host does not support the prediction worker. */
+  replySuggestionWorker?: {
+    model: string;
+    effort: string;
+    models: readonly ModelView[];
+    idle: { seconds: number; min: number; max: number };
+  };
   /** Whether a session started from here launches without permission prompts.
    *  Like `orchestrators`, nothing drawn depends on it — the host reads the
    *  setting when it starts a session. Here so the switch has a state to
@@ -2144,11 +2153,24 @@ type ConfirmModalMessage = ConfirmationView & {
   requestId: string;
 };
 
+type ReplyPredictionInput = {
+  request: string;
+  requestTruncated: boolean;
+  reply: string;
+  replyTruncated: boolean;
+};
+
+type ReplyPredictionView = ReplyPredictionInput & {
+  chatLabel: string;
+  options: string[];
+};
+
 type PanelMessage =
   | RoutineReply
   | TicketDetailMessage
   | ConfirmModalMessage
   | McpActionProgressMessage
+  | { type: 'replyPrediction'; prediction: ReplyPredictionView | null }
   | { type: 'warmChoice'; pid: number; startedAt: number; on?: boolean }
   /** What became of a `setRemote`. `on` is the value asked. `landed` is whether
    *  the view after the call agrees, so a late refusal drops only that flip. */
@@ -2380,6 +2402,7 @@ type RemoteSetupView = {
  */
 type FlagKey =
   | 'orchestrators'
+  | 'replySuggestionsEnabled'
   | 'skipPermissions'
   | 'cafe'
   | 'cafeRemote'
@@ -2673,6 +2696,8 @@ type WebviewMessage =
   /** Set one board/agents flag to an absolute value. Desired state, not a flip,
    *  so a double-click cannot race the poll that echoes the write. */
   | { type: 'setFlag'; key: FlagKey; on: boolean }
+  | { type: 'setReplySuggestionWorker'; model: string; effort: string }
+  | { type: 'setReplySuggestionIdle'; seconds: number }
   /** The reader dragged the cup. Offset from the board's bottom-left corner,
    *  posted once on release rather than through the drag — the webview has
    *  already moved the node, and this is only so it survives a reload. */

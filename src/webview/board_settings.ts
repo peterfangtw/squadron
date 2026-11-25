@@ -382,10 +382,7 @@ export function catalogMenu(
   current: string | undefined,
   onPick: (model: ModelView) => void
 ): void {
-  modelItems(menu, models, current ? { value: current } : undefined, (model) => {
-    closeMenu();
-    onPick(model);
-  });
+  modelItems(menu, models, current ? { value: current } : undefined, onPick);
 }
 
 /**

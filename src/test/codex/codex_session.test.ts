@@ -56,6 +56,35 @@ before(async () => {
 after(dispose);
 
 describe('the Codex adapter', () => {
+  it('offers a reply source only after the admitted native turn completes', async () => {
+    const { handle, peer } = await threadSession();
+    assert.ok(handle.messages);
+    peer.holding.add('turn/start');
+    handle.messages.send('Plan it.', [], undefined, false, undefined, undefined, {
+      generation: 1,
+      text: 'Plan it.',
+      truncated: false
+    });
+    await peer.sent('turn/start');
+    peer.notify('item/completed', {
+      turnId: 'reply-turn',
+      item: {
+        type: 'agentMessage',
+        id: 'answer',
+        text: 'The plan is ready.'
+      }
+    });
+    const offered = () => handle.replySource;
+    assert.equal(offered(), undefined);
+    peer.notify('turn/completed', { turn: { id: 'reply-turn', status: 'completed' } });
+    peer.reply('turn/start', { result: { turn: { id: 'reply-turn' } } });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(offered()?.reply, 'The plan is ready.');
+    handle.messages.send('Next prompt');
+    assert.equal(handle.replySource, undefined);
+    handle.close();
+  });
+
   it('reads quota on its existing pipe and accepts account-wide updates as maintenance', async (t) => {
     const { peer, handle } = await threadSession();
     const origins: ChangeOrigin[] = [];

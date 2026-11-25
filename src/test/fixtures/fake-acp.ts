@@ -63,8 +63,16 @@ function notify(method: string, params: unknown): void {
   write({ jsonrpc: '2.0', method, params });
 }
 
-function sessionUpdate(update: Record<string, unknown>): void {
-  notify('session/update', { sessionId: SESSION_ID, update });
+function sessionUpdate(update: Record<string, unknown>, secondChunk = false): void {
+  const mode = process.env.SQUADRON_FAKE_ACP_REPLY_METADATA;
+  const ambiguous = secondChunk && (mode === 'ambiguous' || mode === 'alias');
+  const conflicting = secondChunk && mode === 'conflicting';
+  const method = secondChunk && mode === 'alias' ? '_x.ai/session_notification' : 'session/update';
+  notify(method, {
+    sessionId: SESSION_ID, update,
+    ...(!ambiguous && mode && turnWireId ? { _meta: { promptId: conflicting ? 'foreign' : turnWireId } } : {}),
+    ...(conflicting ? { promptId: turnWireId } : {})
+  });
 }
 
 function result(id: unknown, value: unknown): void {
@@ -407,12 +415,12 @@ function runPrompt(
  */
 function stream(text: string): void {
   const cut = Math.floor(text.length / 2);
-  for (const part of [text.slice(0, cut), text.slice(cut)]) {
+  for (const [i, part] of [text.slice(0, cut), text.slice(cut)].entries()) {
     if (part) {
       sessionUpdate({
         sessionUpdate: 'agent_message_chunk',
         content: { type: 'text', text: part }
-      });
+      }, i === 1);
     }
   }
 }
@@ -444,7 +452,7 @@ function finish(stopReason: string, text?: string): void {
   // `turn-end` it could produce while a drain was in flight was a wake's — so
   // nothing could see `closesSomeoneElsesTurn` swallow one of *ours* by
   // mistake, which is the axis the re-review found it untested on.
-  if (!turnFramesLost) {
+  if (!turnFramesLost && !['ambiguous', 'alias', 'conflicting'].includes(process.env.SQUADRON_FAKE_ACP_REPLY_METADATA ?? '')) {
     sessionUpdate({
       sessionUpdate: 'turn_completed',
       prompt_id: turnWireId,

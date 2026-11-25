@@ -1,3 +1,4 @@
+import type { ReplyAdmission } from './live';
 /**
  * The CLI brand seam. Adapters contain CLI spellings so ui/ can work in
  * Session, LiveState, Model and Exchange without brand checks (root AGENTS.md).
@@ -57,7 +58,16 @@ export type WarmAttempt = { ok: true } | { ok: false; reason: string };
  * A partly supported verb leaves the group off and is refused by name, to
  * prevent a verb being offered and then dropped.
  */
+export type ReplySourceTurn = {
+  id: string;
+  generation: number;
+  admission: ReplyAdmission;
+  reply: string;
+  truncated: boolean;
+};
+
 export interface SessionHandle {
+  readonly replySource?: ReplySourceTurn;
   readonly state: LiveState;
   /** Every change. A failed write can retain its real-activity origin while
    *  cacheTraffic denies evidence of API traffic. observedAt retains receipt
@@ -143,7 +153,8 @@ export interface SessionHandle {
       describe?: string,
       ahead?: boolean,
       target?: SendTarget,
-      correlation?: string
+      correlation?: string,
+      replyAdmission?: ReplyAdmission
     ): void | Promise<void>;
     dismiss(id: string): boolean;
     sendNow(): Promise<void>;
@@ -321,6 +332,11 @@ export type ConnectOptions = {
   log?: (line: string) => void;
 };
 
+export type UsageReading = RateLimits & {
+  /** The plan can be observed independently of every quota window. */
+  plan?: { label: string; at: number };
+};
+
 /**
  * Plan usage is a port because every poll reads every brand in one shape;
  * login is a one-time reader verb with a sheet. AccountSource is a port for
@@ -338,7 +354,7 @@ export type UsageSource = {
   read(
     binaryOverride?: string,
     options?: import('./temporary_session').TemporaryRead
-  ): Promise<RateLimits | undefined>;
+  ): Promise<UsageReading | undefined>;
   /** Interval, not duration: the shortest gap between two reads. */
   readonly everyMs: number;
   /**

@@ -198,6 +198,59 @@ describe('readGrokUsage', () => {
 });
 
 describe("the account's Grok reading, end to end", () => {
+  it('refreshes the plan independently of weekly usage', async () => {
+    await writeKey();
+    let body: unknown = LIVE;
+    let plan: unknown = 'SuperGrok';
+    const port = grokPort(() =>
+      usage.readGrokUsage({
+        home,
+        fetch: (url) => {
+          const endpoint = new URL(url).pathname;
+          if (endpoint === '/v1/settings') {
+            return Promise.resolve(jsonRes({ subscription_tier_display: plan }));
+          }
+          assert.equal(endpoint, '/v1/billing');
+          return Promise.resolve(jsonRes(body, body ? 200 : 503));
+        }
+      })
+    );
+    const entry = { brand: 'grok' as const, source: port, signedIn: true };
+    const paint = () => store.usageFor('grok', port, { home, now: WITHIN });
+    await store.walkUsage(entry, { sessions: [], now: WITHIN, home });
+    const paid = await paint();
+    assert.ok(paid && 'plan' in paid);
+    assert.equal(paid.plan, 'SuperGrok');
+    assert.equal(win(paid, 'weekly')?.pct, 32);
+
+    body = undefined;
+    plan = 'Free';
+    const now = WITHIN + 61_000;
+    await store.readLive(entry, { busy: true }, () => port.read(), {
+      home,
+      now,
+      clock: () => now
+    });
+    store.invalidate('grok');
+    assert.deepEqual(await paint(), { ...paid, plan: 'Free' });
+
+    await store.forgetUsageFor('grok', home);
+    assert.equal(await paint(), undefined);
+    await store.walkUsage(entry, { sessions: [], now, home });
+    assert.deepEqual(await paint(), {
+      windows: [usage.GROK_SESSION, usage.GROK_WINDOW],
+      plan: 'Free'
+    });
+
+    body = LIVE;
+    plan = null;
+    await store.walkUsage(entry, { sessions: [], now: now + 1, home });
+    const measured = await paint();
+    assert.ok(measured && 'plan' in measured);
+    assert.equal(measured.plan, 'Free');
+    assert.equal(win(measured, 'weekly')?.pct, 32);
+  });
+
   it('keeps last good on 401', async () => {
     await writeKey();
     await pass(stubFetch(LIVE));
@@ -265,8 +318,8 @@ function watchedFetch(body: unknown): { fetch: GrokFetch; seen: (string | undefi
   const seen: (string | undefined)[] = [];
   return {
     seen,
-    fetch: (_url, init) => {
-      seen.push(init?.headers?.Authorization);
+    fetch: (url, init) => {
+      if (new URL(url).pathname === '/v1/billing') seen.push(init?.headers?.Authorization);
       return Promise.resolve(jsonRes(body));
     }
   };

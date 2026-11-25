@@ -48,8 +48,11 @@ export type QueuedContent = Pick<QueuedMessage, 'text' | 'images' | 'parts'>;
  * pipe. The outbox is ours: nothing on the wire announces a queue, and under a
  * held drain the CLI never sees a message until we write it.
  */
+export type ReplyAdmission = { generation: number; text: string; truncated: boolean };
+
 export type QueuedMessage = {
   id: string;
+  replyAdmission?: ReplyAdmission;
   correlation?: string;
   text: string;
   /**

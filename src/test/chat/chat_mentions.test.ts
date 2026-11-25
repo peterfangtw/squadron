@@ -154,7 +154,7 @@ describe('@ across kinds', () => {
     const models = catalog.catalogFor('codex').map((row) => modelView(row));
     const p = open(t, { models });
     type(p, '@sol');
-    assert.deepEqual(lines(p), ['# Models', 'Sol 6.1', 'Sol 6', 'Sol 5.6']);
+    assert.deepEqual(lines(p), ['# Models', 'Sol 6.2', 'Sol 6.1', 'Sol 6', 'Sol 5.6']);
     press(p, 'Sol 5.6');
     assert.equal(composerShown(p), '@Sol 5.6 ');
     press(p, 'default');

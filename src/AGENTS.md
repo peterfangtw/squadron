@@ -1330,6 +1330,10 @@ src/
                  compose data, thread, pending operations and reading state;
                  the only owner of active chat identity, selection request nonces,
                  ordered thread acceptance and session binding through startup
+    thread_sync.ts browser-safe exchange patch/apply and host publication policy.
+                 Publisher owns unchanged suppression, sliding 15s recovery,
+                 smaller-patch choice and monotonic revisions. Host read fences
+                 and scheduling stay in panel.ts; reset discards only the base
     compose_input_markup.ts native input shell shared by chat and routine authoring,
                  with per-mount IDs and shared CSS classes
     routine_actions.ts routine wire classification, scope validation and domain mutation mapping
@@ -1666,7 +1670,7 @@ src/
                  and a flip is held until a push agrees
     agents_sheet.ts Agents on the sheet: the bar word's dot off
                  `ui.state.orchestrators`; on the left `board_settings.ts`'s
-                 `agentSettings()`, the master with its On/Off beside its name;
+                 `agentSettings()`;
                  on the right every verb off `core/verbs.ts`, read-only, the
                  write ones dimmed under the refusal while Orchestration is
                  off. Paint only, no hold: the column follows the push

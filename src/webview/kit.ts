@@ -716,14 +716,15 @@ export function searchBox(
 
 export function drillRow(o: {
   label: string;
-  detail: string;
+  detail?: string;
   value: string;
-  fill: (menu: HTMLElement, done: (label: string) => void) => void;
+  fill: (menu: HTMLElement, done: (label?: string) => void) => void;
 }): HTMLElement {
   const wrap = el('div', 'mwrap');
   const row = el('button', 'mrow');
   const text = el('span', 'txt');
-  text.append(el('span', 't', o.label), el('span', 'd', o.detail));
+  text.append(el('span', 't', o.label));
+  if (o.detail !== undefined) text.append(el('span', 'd', o.detail));
   const value = el('span', 'val', o.value);
   value.append(el('i', 'into'));
   row.append(text, value);
@@ -732,12 +733,12 @@ export function drillRow(o: {
   menu.hidden = true;
   wrap.append(row, menu);
 
-  const done = (picked: string): void => {
+  const done = (picked?: string): void => {
     // Both children restated, rather than the text node rewritten in place: an
     // `el()` given an empty string sets `textContent` and so creates *no* text
     // node, which left `firstChild` pointing at the chevron — and a row whose
     // value happened to be empty would have had its label written into it.
-    value.replaceChildren(picked, el('i', 'into'));
+    if (picked !== undefined) value.replaceChildren(picked, el('i', 'into'));
     closeTopMenu();
     row.focus();
   };
@@ -777,9 +778,10 @@ function anchorFlyout(wrap: HTMLElement, menu: HTMLElement): void {
   const parent = wrap.closest<HTMLElement>('.fmenu');
   const row = wrap.querySelector<HTMLElement>('.mrow');
   if (!row) return;
-  if (!parent && wrap.closest('dialog')) {
+  if (!parent) {
     // The value and its caret sit at the row's right end, so the menu hangs
     // from there; start-aligned it landed under the label.
+    menu.classList.add('floating');
     anchorMenu(wrap, menu, 'end', true);
     wrap.closest('.settings-page')?.addEventListener(
       'scroll',
@@ -790,7 +792,6 @@ function anchorFlyout(wrap: HTMLElement, menu: HTMLElement): void {
     );
     return;
   }
-  if (!parent) return;
   // Cleared before it is measured, and that order is the whole of it: this node
   // is reused across opens, so a cap left by the last one would be what
   // `offsetHeight` reports — the flyout would be measured at the height it was

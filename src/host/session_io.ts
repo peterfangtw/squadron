@@ -1,3 +1,4 @@
+import type { ReplyAdmission } from '../core/live';
 import * as composeImages from '../core/compose_images';
 import * as skills from './skills';
 import * as fs from 'fs/promises';
@@ -433,7 +434,8 @@ export async function sendMessage(
   text: string,
   images?: ComposerImage[],
   workflowId?: string,
-  target?: SendTarget
+  target?: SendTarget,
+  replyAdmission?: ReplyAdmission
 ): Promise<void> {
   if (!sameIncarnation(panel, pid, startedAt)) {
     sendResult(
@@ -553,7 +555,15 @@ export async function sendMessage(
   // in our outbox until drain — no mid-turn write, no status re-read. Remote
   // is the same message one window along: `ok` means the owning window took
   // it into its outbox, the same boundary.
-  const result = await routed.messages.send(sent, blocks, describe, undefined, target);
+  const result = await routed.messages.send(
+    sent,
+    blocks,
+    describe,
+    undefined,
+    target,
+    undefined,
+    replyAdmission
+  );
   // Before `sendResult`, which posts to the webview and can throw on a
   // panel disposed during the ask — leaving a staged temp rather than an
   // uncommitted follow either way, but this keeps the two in one order on

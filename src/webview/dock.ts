@@ -22,6 +22,7 @@ import { repaintBoard } from './board_repaint';
 import { clearReplay, renderQuestion } from './question';
 import { closeMentionMenu } from './mentions';
 import { setOpen } from './workflow_overview_drawer';
+import * as replyPrediction from './reply_prediction';
 
 function leaveOwner(): void {
   stashBox();
@@ -36,6 +37,7 @@ function leaveOwner(): void {
 }
 
 export function select(pid: number, startedAt?: number, redraw = false): void {
+  if (!redraw) replyPrediction.close();
   const current = chats.active();
   if (
     current?.kind === 'session' &&
@@ -108,6 +110,7 @@ export function showDraft(cwd: string | undefined): void {
   // as to the send — a draft opened while its own predecessor is still coming
   // up would take a second prompt this slot cannot carry.
   if (chats.openInFlight(cwd) && !chats.draftFor(cwd)) return;
+  replyPrediction.close();
   const current = chats.active();
   if (current?.kind === 'draft' && current.cwd === cwd) {
     return;
@@ -207,6 +210,7 @@ export function closeEnded(sessions: readonly { pid: number; startedAt: number }
 const seenUpdates = new Map<number, number>();
 
 function acknowledge(): void {
+  if (replyPrediction.isOpen()) return;
   const card = ui.state.groups
     .flatMap((group) => group.sessions)
     .find((session) => session.pid === ui.selected);

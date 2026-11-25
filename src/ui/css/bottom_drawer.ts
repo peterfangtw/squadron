@@ -163,21 +163,28 @@ export const css = /* css */ `
                     font-variant-numeric: tabular-nums; white-space: nowrap; }
   #bottomdrawer.awake .awake-cfg-note { margin: 10px 0 0; color: var(--av-fg-2);
                     font-size: var(--av-fs-md); line-height: 1.5; }
-  /* Agents: two equal columns, the switches as Warm's rows in Keep-awake's
-     own-scroll list. The master's On/Off sits beside its name, as Keep-awake's
-     state does. The verbs are a read-only name/line table; the gated group
-     dims and carries the refusal while Orchestration is off. */
-  #bottomdrawer.agents { --bd-list: minmax(0, 1fr); --bd-detail: minmax(0, 1fr); }
+  #bottomdrawer.agents { --bd-list: min(260px, 42%); --bd-detail: minmax(0, 1fr); }
   #bottomdrawer.agents .bdlist { overflow-y: auto; }
-  #bottomdrawer.agents .bdlist > .mrow { flex: none; border-radius: 0; padding: 10px 11px;
+  #bottomdrawer.agents .bdlist > .mrow,
+  #bottomdrawer.agents .bddetail > .mrow { flex: none; border-radius: 0; padding: 10px 11px;
                     border-top: 1px solid var(--av-border); }
   #bottomdrawer.agents .bdlist > .column-head + .mrow { border-top: 0; }
-  #bottomdrawer.agents .mrow.master .t .state { margin-left: 8px; font-weight: 400;
-                    font-size: var(--av-fs-md); color: var(--av-fg-2); }
-  #bottomdrawer.agents .mrow.master .t .state::before { content: ""; display: inline-block;
-                    width: 6px; height: 6px; border-radius: 50%; margin-right: 5px;
-                    vertical-align: 1px; background: var(--av-fg-3); }
-  #bottomdrawer.agents .mrow.master .t .state.on::before { background: var(--av-green); }
+  #bottomdrawer.agents .bddetail > .column-head { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  #bottomdrawer.agents .bdlist > .reply-settings { border-radius: 5px; }
+  #bottomdrawer.agents .reply-settings:focus-visible { outline: 2px solid var(--av-focus); outline-offset: -2px; }
+  .reply-worker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                  gap: 6px 12px; padding: 10px 11px; min-height: 48px; box-sizing: border-box;
+                  border-top: 1px solid var(--av-border); }
+  .reply-worker-pills { display: flex; flex-wrap: wrap; justify-content: flex-end;
+                        gap: 4px; min-width: 0; max-width: 100%; margin-left: auto; }
+  .reply-worker .fwrap { min-width: 0; max-width: 100%; }
+  .reply-worker .fpill { min-width: 0; color: var(--av-menu-fg); opacity: 1;
+                        background: var(--av-input-bg); }
+  .reply-worker .fpill:hover { border-color: var(--av-menu-fg); }
+  .reply-worker .fpill:focus-visible { outline: 1px solid var(--av-focus); outline-offset: 1px; }
+  .reply-worker .fpill:disabled { cursor: default; opacity: .6; border-color: var(--av-border); }
+  #bottomdrawer.agents .reply-idle { cursor: default; }
+  #bottomdrawer.agents .reply-idle:hover { background: none; }
   #bottomdrawer.agents .group { margin: 2px 0 10px; }
   #bottomdrawer.agents .ghead { display: flex; align-items: baseline; gap: 8px; padding: 6px 0 4px;
                     font-size: var(--av-fs-md); font-weight: 600; color: var(--av-fg); }
@@ -239,13 +246,14 @@ export const css = /* css */ `
   /* Three digits wide: the largest bound is 480. The --av-input-* names are
      the host's --vscode-input-* under the default theme, and each Squadron
      theme's own field colours otherwise. */
-  #bottomdrawer.warm .ttl-field .num { width: calc(3ch + 14px); box-sizing: border-box;
+  #bottomdrawer :is(.ttl-field, .reply-idle) .num { width: calc(3ch + 14px); box-sizing: border-box;
                                  padding: 2px 6px; border-radius: 4px; text-align: right;
                                  font: inherit; font-variant-numeric: tabular-nums;
                                  color: var(--av-input-fg);
                                  background: var(--av-input-bg);
                                  border: 1px solid var(--av-input-border); }
-  #bottomdrawer.warm .ttl-field .num:focus { outline: 1px solid var(--av-focus);
+  #bottomdrawer .reply-idle .num { width: calc(5ch + 14px); }
+  #bottomdrawer :is(.ttl-field, .reply-idle) .num:focus { outline: 1px solid var(--av-focus);
                                        outline-offset: -1px;
                                        border-color: var(--av-focus); }
   #bottomdrawer.warm .ttl-field .unit { color: var(--av-fg-2); }

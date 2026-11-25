@@ -54,6 +54,47 @@ describe('promptBlocks', () => {
 });
 
 describe('the Grok adapter', () => {
+  it('keeps the owned ACP reply through notification and RPC completion', async () => {
+    const handle = start({ env: { SQUADRON_FAKE_ACP_REPLY_METADATA: '1' } });
+    await handle.opening;
+    assert.ok(handle.messages);
+    const request = 'Reply with exactly: pong.';
+    handle.messages.send(request, [], undefined, false, undefined, undefined, {
+      generation: 1,
+      text: request,
+      truncated: false
+    });
+    await until(
+      handle,
+      'idle after ACP reply',
+      (state) =>
+        state.words.includes('pong') && state.status === 'idle' && handle.replySource !== undefined
+    );
+    assert.equal(handle.replySource?.reply, 'pong');
+    handle.messages.send('Another prompt');
+    assert.equal(handle.replySource, undefined);
+  });
+
+  for (const mode of ['ambiguous', 'alias', 'conflicting']) {
+    it(`keeps ${mode} text in chat without offering mixed provenance to the worker`, async () => {
+      const handle = start({ env: { SQUADRON_FAKE_ACP_REPLY_METADATA: mode } });
+      await handle.opening;
+      assert.ok(handle.messages);
+      const request = 'Reply with exactly: pong.';
+      handle.messages.send(request, [], undefined, false, undefined, undefined, {
+        generation: 1,
+        text: request,
+        truncated: false
+      });
+      await until(
+        handle,
+        'the rendered reply and RPC completion',
+        (state) => state.words === 'pong' && state.status === 'idle' && !state.inFlight
+      );
+      assert.equal(handle.replySource, undefined);
+    });
+  }
+
   it('leaves failed-opening pipe close to its lifetime owner', async () => {
     const cli = adapter.adapter('grok');
     assert.ok(cli);

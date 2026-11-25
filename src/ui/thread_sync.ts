@@ -1,3 +1,42 @@
+/** Publication order survives recovery; a reset only discards the content base. */
+export class Publisher {
+  private previous: { thread: ThreadView; selection: string; generation: number } | undefined;
+  private signature: string | undefined;
+  private at = 0;
+  private revision = 0;
+
+  reset(): void {
+    this.previous = undefined;
+    this.signature = undefined;
+  }
+
+  publish(
+    thread: ThreadView,
+    selection: string,
+    generation: number,
+    now: number
+  ): ThreadMessage | ThreadPatchMessage | undefined {
+    const signature = JSON.stringify({ generation, thread });
+    const previous = this.previous;
+    const sameBase = previous?.selection === selection && previous.generation === generation;
+    if (sameBase && signature === this.signature && now - this.at < 15_000) return undefined;
+    const full = this.signature === undefined || now - this.at >= 15_000;
+    const revision = this.revision + 1;
+    const publication: ThreadPublication = { selection, generation, sequence: revision, revision };
+    const snapshot: ThreadMessage = { type: 'thread', ...publication, thread };
+    let message: ThreadMessage | ThreadPatchMessage = snapshot;
+    if (previous && sameBase && !full) {
+      const delta = patch(previous.thread, thread, publication, this.revision, revision);
+      if (JSON.stringify(delta).length < JSON.stringify(snapshot).length) message = delta;
+    }
+    this.signature = signature;
+    this.at = now;
+    this.revision = revision;
+    this.previous = { thread, selection, generation };
+    return message;
+  }
+}
+
 /** One contiguous exchange splice plus changed metadata. No event history is
  * retained: a missing content base recovers with the current full snapshot. */
 export function patch(

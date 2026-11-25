@@ -2,6 +2,20 @@
 
 export const css = /* css */ `
   #chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #chat[inert] { visibility: hidden; }
+  #reply-prediction { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  #reply-prediction[hidden] { display: none; }
+  #reply-prediction > header { flex: none; justify-content: space-between;
+    border-bottom: 1px solid var(--av-border); }
+  #reply-prediction h2 { margin: 0; }
+  #reply-prediction-body { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere;
+    padding: 12px 14px; }
+  #reply-prediction-body > * { margin: 0 0 16px; }
+  #reply-prediction-body h3 { margin: 0 0 6px; font-size: var(--av-fs-md); color: var(--av-fg-2); }
+  #reply-prediction-body pre { margin: 0; padding: 8px 10px; white-space: pre-wrap;
+    background: var(--av-card); border: 1px solid var(--av-border); border-radius: 4px; }
+  #reply-prediction-body section :is(p, ol) { margin-block: 0; }
+  #reply-prediction-body ol { padding-inline-start: 22px; }
 
   /* No session selected. Hidden rather than cleared: a head written empty is
      still a head — its padding, its border and four buttons wired to
@@ -171,13 +185,14 @@ export const css = /* css */ `
      keyboard-driven refocus (measured 2026-10-27). */
   #thread:focus { outline: none; }
   .turn { display: flex; flex-direction: column; gap: 4px; }
-  .history-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  .history-nav, #reply-prediction > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     padding: 8px 12px; color: var(--av-fg-3); font-size: var(--av-fs-md); }
   .history-nav span { margin-right: auto; }
-  .history-nav button { min-height: 28px; padding: 3px 8px; border-radius: 3px;
+  .history-nav button, #reply-prediction-back { min-height: 28px; padding: 3px 8px; border-radius: 3px;
     color: var(--av-fg); background: var(--av-card); border: 1px solid var(--av-border); cursor: pointer; }
-  .history-nav button:hover { background: var(--av-hover); }
-  .history-nav button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .history-nav button:hover, #reply-prediction-back:hover { background: var(--av-hover); }
+  .history-nav button:focus-visible, #reply-prediction-back:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   .history-note { display: flex; align-items: center; gap: 8px;
                   color: var(--av-fg-3); font-size: var(--av-fs-md); }
   @media (prefers-reduced-motion: reduce) {

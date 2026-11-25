@@ -69,6 +69,7 @@ export interface SessionTransport {
    * is taken to end at its exit.
    */
   onEnd?(listener: () => void): void;
+  onMalformedLine?(listener: () => void): void;
   close(): void;
 }
 
@@ -179,6 +180,7 @@ export function childTransport(options: {
     resolveExit = resolve;
   });
   const lines: ((value: unknown) => void)[] = [];
+  const malformed: (() => void)[] = [];
   const exits: ((info: ExitInfo) => void)[] = [];
   let stderr = '';
   let ended = false;
@@ -195,6 +197,7 @@ export function childTransport(options: {
     try {
       value = JSON.parse(line);
     } catch {
+      for (const listener of malformed) listener();
       return;
     }
     for (const listener of lines) {
@@ -252,6 +255,9 @@ export function childTransport(options: {
     },
     onEnd(listener) {
       ends.push(listener);
+    },
+    onMalformedLine(listener) {
+      malformed.push(listener);
     },
     close() {
       if (closing) return;

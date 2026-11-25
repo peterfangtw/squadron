@@ -6,7 +6,7 @@ import { before } from 'node:test';
 import { testPlatform } from '../helpers';
 import * as ownership from './ownership';
 import * as boot from './boot';
-import { endCard, openDraft, pids, startFromDraft, waitForNewPid } from './kit';
+import { composer, endCard, openDraft, pids, startFromDraft, waitForNewPid } from './kit';
 
 type ProcessReading = { pid: number; parent: number; cpu: number | null; rss: number | null };
 async function processes(): Promise<ProcessReading[]> {
@@ -270,6 +270,138 @@ boot.section('selected transcript refresh isolation', () => {
     } finally {
       await fs.rm(signal, { force: true });
       await fs.rm(complete, { force: true });
+    }
+  });
+
+  boot.step('recovers patch gaps and full/recent history through the actual host', async () => {
+    const body = boot.panel().locator('body');
+    await body.evaluate((element) => {
+      const host = window as Window & { transferMessages?: (ThreadMessage | ThreadPatchMessage)[] };
+      host.transferMessages = [];
+      window.addEventListener('message', (event: MessageEvent<PanelMessage>) => {
+        if (event.data.type !== 'thread' && event.data.type !== 'threadPatch') return;
+        host.transferMessages!.push(event.data);
+        if (event.data.type === 'thread')
+          element.setAttribute('data-transfer-snapshot', String(event.data.sequence));
+      });
+    });
+    const was = await pids();
+    await startFromDraft('budget-turn-0');
+    const pid = await waitForNewPid(was);
+    const card = boot.panel().locator(`#cards .card[data-pid="${pid}"]`);
+    const latest = async (): Promise<ThreadMessage> =>
+      body.evaluate(() => {
+        const rows =
+          (window as Window & { transferMessages?: (ThreadMessage | ThreadPatchMessage)[] })
+            .transferMessages ?? [];
+        const snapshot = rows.filter((row): row is ThreadMessage => row.type === 'thread').at(-1);
+        if (!snapshot) throw new Error('no host snapshot observed');
+        return snapshot;
+      });
+    const nextSnapshot = async (previous: ThreadMessage): Promise<ThreadMessage> => {
+      await boot
+        .panel()
+        .locator(`body:not([data-transfer-snapshot="${previous.sequence}"])`)
+        .waitFor();
+      const next = await latest();
+      assert.ok(next.sequence > previous.sequence && next.revision! > previous.revision!);
+      return next;
+    };
+    const gap = async (stale?: 'selection' | 'generation'): Promise<ThreadMessage> => {
+      const previous = await latest();
+      if (stale) {
+        const request: WebviewMessage = {
+          type: 'threadHistory',
+          pid: previous.thread.pid,
+          startedAt: previous.thread.startedAt,
+          selection: stale === 'selection' ? 'obsolete' : previous.selection,
+          generation: stale === 'generation' ? previous.generation - 1 : previous.generation,
+          full: !previous.thread.fullHistory
+        };
+        // Stock VS Code replaces the inner frame's parent with itself; use the real preload frame.
+        await boot.ctx.page
+          .frameLocator('iframe.webview.ready')
+          .last()
+          .locator('body')
+          .evaluate((_, message) => {
+            const bridge = window as unknown as {
+              __vscode_post_message__: (channel: string, data: unknown) => void;
+            };
+            bridge.__vscode_post_message__('onmessage', { message });
+          }, request);
+      }
+      await body.evaluate(() => {
+        const rows = (
+          window as Window & { transferMessages?: (ThreadMessage | ThreadPatchMessage)[] }
+        ).transferMessages!;
+        const snapshot = rows.filter((row): row is ThreadMessage => row.type === 'thread').at(-1)!;
+        const last = rows.at(-1)!;
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              type: 'threadPatch',
+              selection: last.selection,
+              generation: last.generation,
+              sequence: last.sequence + 1,
+              revision: last.revision! + 1,
+              base: -1,
+              pid: snapshot.thread.pid,
+              startedAt: snapshot.thread.startedAt,
+              changes: {},
+              unset: [],
+              splice: { at: 0, remove: 0, exchanges: [] }
+            }
+          })
+        );
+      });
+      return nextSnapshot(previous);
+    };
+    try {
+      await card.and(boot.panel().locator('.idle')).waitFor();
+      for (let index = 1; index <= 11; index++) {
+        await composer().fill(`budget-turn-${index}`);
+        await composer().press('Enter');
+        await boot
+          .panel()
+          .locator('#thread .turn.assistant', { hasText: `budget-turn-${index}` })
+          .waitFor();
+        await card.and(boot.panel().locator('.idle')).waitFor();
+      }
+      const recovered = await gap('selection');
+      assert.equal(recovered.thread.fullHistory, undefined, 'stale history selection was refused');
+      assert.ok(
+        recovered.thread.exchanges.some(
+          (row) => 'text' in row && row.text.includes('budget-turn-11')
+        )
+      );
+      assert.ok(
+        !recovered.thread.exchanges.some((row) => 'text' in row && row.text === 'budget-turn-0')
+      );
+      await boot.panel().getByRole('button', { name: 'Browse full chat history' }).click();
+      const full = await nextSnapshot(recovered);
+      assert.ok(
+        full.thread.fullHistory?.exchanges.some(
+          (row) => 'text' in row && row.text === 'budget-turn-0'
+        )
+      );
+      const stillFull = await gap('generation');
+      assert.ok(stillFull.thread.fullHistory, 'stale history generation was refused');
+      await boot.panel().getByRole('button', { name: 'Back to recent chat' }).click();
+      const recent = await nextSnapshot(stillFull);
+      assert.equal(recent.thread.fullHistory, undefined);
+      await composer().fill('conversation-reset-probe');
+      await composer().press('Enter');
+      await boot
+        .panel()
+        .locator('#thread .turn.assistant', { hasText: 'conversation-reset-probe' })
+        .waitFor();
+      const cleared = await nextSnapshot(recent);
+      assert.ok(cleared.generation > recent.generation);
+      assert.ok(
+        !cleared.thread.exchanges.some((row) => 'text' in row && row.text === 'budget-turn-0')
+      );
+    } finally {
+      await endCard(pid);
     }
   });
 });

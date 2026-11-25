@@ -18,6 +18,8 @@ package-lock.json
 # would churn every doc without making one of them clearer.
 *.md
 docs/
+.eval/do-stuff/
+.eval/local/
 
 # Captures of other programs' output. A fixture is the bytes a CLI wrote, minus
 # a deliberate sanitizing pass — reformatting one means the committed file is no

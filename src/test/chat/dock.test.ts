@@ -12,7 +12,10 @@ import {
   groupView,
   importComposer,
   newDraft,
+  openAgents,
   openPanel,
+  openReplySettings,
+  replySuggestionWorker,
   openThread,
   permissionRequest,
   sendDraft,
@@ -36,6 +39,79 @@ const drag = (p: Panel, clientX: number): void => {
 };
 
 describe('the dock', () => {
+  it('shows the last prediction as literal text and returns to the selected chat draft', (t) => {
+    const thread = threadView({ name: 'Current chat' });
+    const p = openThread(t, thread, { replySuggestionWorker });
+    const d = p.window.document;
+    const prediction: ReplyPredictionView = {
+      chatLabel: 'Other <chat>',
+      request: '  <img src="example">\n**request**',
+      requestTruncated: true,
+      reply: '[reply](https://example.com)\n  ',
+      replyTruncated: false,
+      options: ['<b>Continue</b>']
+    };
+    typeIn(p, 'unfinished reply');
+    const drawer = openAgents(p);
+    const detail = openReplySettings(drawer);
+    p.push({ type: 'replyPrediction', prediction });
+    const open = detail.querySelector<HTMLButtonElement>('[data-key="agents:reply-prediction"]');
+    assert.ok(open, 'Agents offers View last prediction after a result arrives');
+    p.posted.length = 0;
+    open.click();
+    const view = d.getElementById('reply-prediction');
+    assert.ok(view && !view.hidden && drawer.hidden);
+    assert.ok(d.getElementById('chat')?.hasAttribute('inert'));
+    assert.ok(view.textContent?.includes(prediction.chatLabel));
+    assert.deepEqual(
+      [...view.querySelectorAll('pre')].map((node) => node.textContent),
+      [prediction.request, prediction.reply]
+    );
+    assert.equal(view.querySelector('li')?.textContent, prediction.options[0]);
+    assert.equal(view.querySelector('img, a, b, [contenteditable], input'), null);
+    assert.equal(view.querySelectorAll('button').length, 1);
+    assert.ok(d.querySelector('.card.selected'));
+    p.push(
+      stateMessage([groupView({ sessions: [cardView({ ...thread, unseen: true })] })], { thread })
+    );
+    view.dispatchEvent(new p.window.WheelEvent('wheel', { bubbles: true }));
+    assert.ok(!view.hidden);
+    view.querySelector('button')?.click();
+    assert.ok(view.hidden);
+    assert.equal(d.getElementById('chat')?.hasAttribute('inert'), false);
+    assert.equal(composerValue(p), 'unfinished reply');
+    assert.deepEqual(p.posted, []);
+  });
+
+  it('shows a successful empty prediction and removes the record when the host clears it', (t) => {
+    const p = openThread(t, threadView(), { replySuggestionWorker });
+    p.push({
+      type: 'replyPrediction',
+      prediction: {
+        chatLabel: 'Source chat',
+        request: 'What next?',
+        requestTruncated: false,
+        reply: 'The work is complete.',
+        replyTruncated: false,
+        options: []
+      }
+    });
+    const drawer = openReplySettings(openAgents(p));
+    const open = drawer.querySelector<HTMLButtonElement>('[data-key="agents:reply-prediction"]');
+    assert.ok(open);
+    open.click();
+    const view = p.window.document.getElementById('reply-prediction');
+    assert.ok(view && !view.hidden);
+    assert.ok(view.textContent?.includes('No suggestions returned'));
+    p.push({ type: 'replyPrediction', prediction: null });
+    assert.ok(view.hidden);
+    assert.equal(view.querySelector('pre'), null);
+    assert.equal(
+      openReplySettings(openAgents(p)).querySelector('[data-key="agents:reply-prediction"]'),
+      null
+    );
+  });
+
   it('closes a chat into a new task without ending it or losing its unfinished reply', (t) => {
     const thread = threadView({ status: 'busy' });
     const cwd = '/workspace/acme-web';
