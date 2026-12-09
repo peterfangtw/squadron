@@ -15,7 +15,7 @@ import * as boot from './boot';
 
 const word = () => boot.panel().locator('#bottomhub .agents-tab');
 const sheet = () => boot.panel().locator('#bottomdrawer');
-const replyRow = () => sheet().getByRole('button', { name: 'Reply suggestions', exact: true });
+const replyRow = () => sheet().getByRole('button', { name: /^Reply suggestions beta$/i });
 const detail = () => sheet().locator('.bddetail');
 const orchestration = () => sheet().getByRole('switch', { name: /^Orchestration\b/ });
 

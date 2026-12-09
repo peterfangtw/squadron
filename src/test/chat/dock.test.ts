@@ -39,7 +39,7 @@ const drag = (p: Panel, clientX: number): void => {
 };
 
 describe('the dock', () => {
-  it('shows the last prediction as literal text and returns to the selected chat draft', (t) => {
+  it('shows the last suggestion as literal text and returns to the selected chat draft', (t) => {
     const thread = threadView({ name: 'Current chat' });
     const p = openThread(t, thread, { replySuggestionWorker });
     const d = p.window.document;
@@ -56,11 +56,13 @@ describe('the dock', () => {
     const detail = openReplySettings(drawer);
     p.push({ type: 'replyPrediction', prediction });
     const open = detail.querySelector<HTMLButtonElement>('[data-key="agents:reply-prediction"]');
-    assert.ok(open, 'Agents offers View last prediction after a result arrives');
+    assert.ok(open);
+    assert.equal(open.textContent, 'View last suggestion');
     p.posted.length = 0;
     open.click();
     const view = d.getElementById('reply-prediction');
     assert.ok(view && !view.hidden && drawer.hidden);
+    assert.equal(view.querySelector('h2')?.textContent, 'Last suggestion');
     assert.ok(d.getElementById('chat')?.hasAttribute('inert'));
     assert.ok(view.textContent?.includes(prediction.chatLabel));
     assert.deepEqual(

@@ -717,18 +717,13 @@ describe('the brand mark on a model row', () => {
 });
 
 describe('the model flyout over the Codex catalog shape', () => {
-  it('keeps Sol 6 and every Codex model below GPT-6 in Older', (t) => {
+  it('shows Astra and Sol 6.2 first and keeps their earlier releases in Older', (t) => {
     const fly = drill(openPanel(t), { models: [...catalogFor('codex')] });
-    assert.deepEqual(visible(fly), [
-      'Sol 6.2',
-      'Astra 6.2',
-      'Sol 6.1',
-      'Terra 6.1',
-      'Astra 6',
-      'Luna 6'
-    ]);
+    assert.deepEqual(visible(fly), ['Sol 6.2', 'Astra 6.2', 'Terra 6.1', 'Luna 6']);
     fold(fly).click();
-    assert.deepEqual(visible(fly).slice(6), [
+    assert.deepEqual(visible(fly).slice(4), [
+      'Sol 6.1',
+      'Astra 6',
       'Sol 6',
       'Sol 5.6',
       'Terra 5.6',
@@ -781,6 +776,7 @@ describe('the model flyout over the Codex catalog shape', () => {
     it(`draws ${name}'s runtime window and posts the same value with the model`, (t) => {
       const p = openPanel(t);
       const fly = drill(p, { models: [...catalogFor('codex')] });
+      fold(fly).click();
       assert.deepEqual(pills(fly, name), [label]);
       pick(fly, name, label).click();
       assert.deepEqual(sent(p), { brand: 'codex', model, window });

@@ -691,7 +691,7 @@ section('the composer is one editor, in the real IDE', () => {
   });
 
   if (testPlatform() === 'darwin')
-    step('inspects the host prediction and inserts an undoable reply by keyboard', async () => {
+    step('inspects the last suggestion and inserts an undoable reply by keyboard', async () => {
       await patchSettings({ 'squadron.replySuggestions.enabled': true });
       const request = 'Prepare a concise proposal. ' + 'x'.repeat(3300);
       const draft = 'Proceed with the proposal.';
@@ -710,13 +710,13 @@ section('the composer is one editor, in the real IDE', () => {
       const agents = panel().locator('#bottomhub .agents-tab');
       if (!(await agents.isVisible())) await panel().locator('#bottomhub-more').click();
       await agents.click();
-      const replySettings = panel().getByRole('button', { name: 'Reply suggestions', exact: true });
-      const viewLastPrediction = panel()
+      const replySettings = panel().getByRole('button', { name: /^Reply suggestions beta$/i });
+      const viewLastSuggestion = panel()
         .locator('#bottomdrawer .bddetail')
-        .getByRole('button', { name: 'View last prediction' });
+        .getByRole('button', { name: 'View last suggestion' });
       await replySettings.click();
-      await viewLastPrediction.click();
-      const prediction = panel().getByRole('region', { name: 'Last prediction' });
+      await viewLastSuggestion.click();
+      const prediction = panel().getByRole('region', { name: 'Last suggestion' });
       await prediction.waitFor({ state: 'visible' });
       await composer().waitFor({ state: 'hidden' });
       assert.equal(await prediction.locator('strong').textContent(), chatLabel);
@@ -753,6 +753,6 @@ section('the composer is one editor, in the real IDE', () => {
       await agents.click();
       await panel().locator('#bottomdrawer.agents').waitFor();
       await replySettings.click();
-      await viewLastPrediction.waitFor({ state: 'hidden' });
+      await viewLastSuggestion.waitFor({ state: 'hidden' });
     });
 });

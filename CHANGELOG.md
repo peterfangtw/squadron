@@ -9,6 +9,15 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.40
+
+- New Codex sessions using Sol 6.2 or Astra 6.2 default to medium reasoning effort.
+
+## 0.6.39
+
+- Reply suggestions are labeled Beta in Agents. Open **View last suggestion** to see the latest suggestion for the selected chat.
+- The Codex model picker moves Sol 6.1 and Astra 6 into Older, keeping Sol 6.2 and Astra 6.2 in the main list.
+
 ## 0.6.38
 
 - Accounts shows your Grok subscription tier even when no Grok session is open.

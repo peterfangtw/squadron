@@ -81,7 +81,9 @@ function replySettingsRow(): HTMLElement {
   if (showingReplySettings) row.setAttribute('aria-current', 'true');
   const value = el('span', 'val');
   value.append(el('i', 'into'));
-  row.append(el('span', 'txt t', 'Reply suggestions'), value);
+  const label = el('span', 'txt t', 'Reply suggestions');
+  label.append(' ', el('span', 'tag', 'beta'));
+  row.append(label, value);
   row.onclick = () => {
     if (!showingReplySettings) {
       showDetail(true);
@@ -102,7 +104,7 @@ function predictionRow(): HTMLElement {
   row.dataset.key = 'agents:reply-prediction';
   const value = el('span', 'val');
   value.append(el('i', 'into'));
-  row.append(el('span', 'txt t', 'View last prediction'), value);
+  row.append(el('span', 'txt t', 'View last suggestion'), value);
   row.onclick = () => {
     bottomDrawer.close('taken');
     replyPrediction.open();

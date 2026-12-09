@@ -5,6 +5,12 @@ import { catalogFor } from '../catalog';
 import type { CodexRpc } from './runtime';
 
 const RANK = new Map(catalogFor('codex').map((model, index) => [model.value, index]));
+const MEDIUM_EFFORT_MODELS = new Set([
+  'gpt-6.2-sol',
+  'gpt-6.2-astra',
+  'gpt-6.1-sol',
+  'gpt-6-astra'
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -69,14 +75,7 @@ export function modelPage(value: unknown): { models: Model[]; next?: string } | 
         id,
         readings: [...new Set([...(base.readings ?? []), model, id])],
         ...(efforts.length ? { efforts } : {}),
-        // Ours, not the server's: the two rows this machine codes on open at
-        // `medium` whatever `model/list` states. Older rows keep the server's
-        // own default. Moved off `gpt-5.6-sol` 2026-09-23 and off `gpt-6-sol`
-        // 2026-09-30, each time with the Older cutoff.
-        defaultEffort:
-          model === 'gpt-6-astra' || model === 'gpt-6.1-sol'
-            ? 'medium'
-            : entry.defaultReasoningEffort,
+        defaultEffort: MEDIUM_EFFORT_MODELS.has(model) ? 'medium' : entry.defaultReasoningEffort,
         modalities: entry.inputModalities,
         ...(entry.isDefault ? { isDefault: true } : {})
       });

@@ -84,24 +84,37 @@ describe('Codex model catalog', () => {
     );
   });
 
-  it('defaults Astra and GPT-6.1 Sol to medium, and nothing else', () => {
+  it('prefers medium for the selected Sol and Astra models and keeps other catalog defaults', () => {
     const rows = modelPage({
-      data: [
-        model('gpt-6.1-sol', { defaultReasoningEffort: 'high' }),
-        model('gpt-6-astra', { defaultReasoningEffort: 'high' }),
-        model('gpt-6-sol'),
-        model('gpt-6-luna'),
-        model('gpt-5.6-sol')
-      ]
+      data: (
+        [
+          ['gpt-6.2-sol', 'low'],
+          ['gpt-6.2-astra', 'low'],
+          ['gpt-6.1-sol', 'high'],
+          ['gpt-6-astra', 'high'],
+          ['gpt-6-sol', 'low'],
+          ['gpt-6-luna', 'low'],
+          ['gpt-5.6-sol', 'low']
+        ] as const
+      ).map(([id, defaultReasoningEffort]) =>
+        model(id, {
+          defaultReasoningEffort,
+          supportedReasoningEfforts: ['low', 'medium', 'high'].map((reasoningEffort) => ({
+            reasoningEffort
+          }))
+        })
+      )
     })?.models;
     assert.deepEqual(
       rows?.map((row) => [row.value, row.defaultEffort]),
       [
+        ['gpt-6.2-sol', 'medium'],
+        ['gpt-6.2-astra', 'medium'],
         ['gpt-6.1-sol', 'medium'],
         ['gpt-6-astra', 'medium'],
-        ['gpt-6-sol', 'medium'],
-        ['gpt-6-luna', 'medium'],
-        ['gpt-5.6-sol', 'medium']
+        ['gpt-6-sol', 'low'],
+        ['gpt-6-luna', 'low'],
+        ['gpt-5.6-sol', 'low']
       ]
     );
   });
@@ -143,7 +156,7 @@ describe('Codex model catalog', () => {
   /**
    * The half of `catalog.test.ts`'s effort invariant that cannot reach this
    * brand: no `CODEX_MODELS` row authors efforts, so a Codex row's default is
-   * only ever the account's — or, for two ids, the `medium` `modelPage` stamps
+   * only ever the account's — or, for selected ids, the `medium` `modelPage` stamps
    * over it. An override naming a value that row does not offer would reach the
    * menu as a default nothing in it can be, which is what this catches.
    */

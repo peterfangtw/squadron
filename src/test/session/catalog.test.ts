@@ -596,11 +596,10 @@ const GROK_TODAY: readonly Snapshot[] = [
 const CODEX_TODAY: readonly Snapshot[] = [
   ['gpt-6.2-sol', 475_000, 'Sol 6.2', ['gpt-6.2-sol']],
   ['gpt-6.2-astra', 258_400, 'Astra 6.2', ['gpt-6.2-astra']],
-  ['gpt-6.1-sol', 475_000, 'Sol 6.1', ['gpt-6.1-sol']],
+  ['gpt-6.1-sol', 475_000, 'Sol 6.1', ['gpt-6.1-sol'], true],
   ['gpt-6.1-terra', 475_000, 'Terra 6.1', ['gpt-6.1-terra']],
-  ['gpt-6-astra', 258_400, 'Astra 6', ['gpt-6-astra']],
+  ['gpt-6-astra', 258_400, 'Astra 6', ['gpt-6-astra'], true],
   ['gpt-6-luna', 258_400, 'Luna 6', ['gpt-6-luna']],
-  // Older since 2026-09-30, behind Sol 6.1 — still lists and runs.
   ['gpt-6-sol', 258_400, 'Sol 6', ['gpt-6-sol'], true],
   // Older since 2026-09-23, by the reader's cutoff rather than the CLI's — all
   // three still list and run.

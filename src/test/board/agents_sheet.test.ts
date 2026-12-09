@@ -131,7 +131,7 @@ describe('the Agents drawer’s settings', () => {
     );
     assert.equal(title(), 'Commands');
     assert.ok(row, 'missing Reply suggestions row in Settings');
-    assert.equal(row.textContent, 'Reply suggestions');
+    assert.equal(row.textContent, 'Reply suggestions beta');
     assert.equal(drawer.querySelector('input[aria-label="Worker idle timeout"]'), null);
     p.posted.length = 0;
     const detail = openReplySettings(drawer);

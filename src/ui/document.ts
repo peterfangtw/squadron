@@ -281,7 +281,7 @@ ${panelStylesheet()}
   </div>
   <section id="reply-prediction" aria-labelledby="reply-prediction-title" hidden>
     <header>
-      <h2 id="reply-prediction-title">Last prediction</h2>
+      <h2 id="reply-prediction-title">Last suggestion</h2>
       <button type="button" id="reply-prediction-back">Back to chat</button>
     </header>
     <div id="reply-prediction-body"></div>

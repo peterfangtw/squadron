@@ -620,10 +620,8 @@ export const GROK_MODELS: readonly CatalogRow[] = [
  * 95% effective context, giving the same 475000 budget as Sol 6.1.
  * `cli_state/models.md` § *Codex* records the cache evidence.
  *
- * Since 2026-09-30 the user's Older cutoff is below GPT-6.1 Sol for Sol, and
- * below GPT-6 for Astra and Luna, which have no 6.1 yet. This grouping
- * is independent of CLI retirement; the observed `upgrade` fields remain
- * recorded in `cli_state/codex/usage.md` § *Deprecation is a field*.
+ * Older is a picker grouping independent of CLI retirement. Observed `upgrade`
+ * fields are recorded in `cli_state/codex/usage.md` § *Deprecation is a field*.
  */
 export const CODEX_MODELS: readonly CatalogRow[] = [
   {
@@ -648,6 +646,7 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-6.1-sol',
     brand: 'codex',
     readings: ['gpt-6.1-sol'],
+    legacy: true,
     windows: [{ tokens: 475_000, reach: 'plain' }]
   },
   {
@@ -664,6 +663,7 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-6-astra',
     brand: 'codex',
     readings: ['gpt-6-astra'],
+    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
   },
   {
