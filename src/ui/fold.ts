@@ -159,7 +159,7 @@ function foldsOf(exchanges: readonly ExchangeView[], group: Group): Fold[] {
     // usually writes no prose, so every ask but the newest folded away behind
     // "Worked for 2m" — and the ask a reader wants to reopen is exactly an old
     // one. A question somebody answered is not machinery either.
-    if (!x.text && !x.images?.length && !asked(x) && x.maintenance !== true) {
+    if (!x.text && !x.images?.length && !visibleTool(x) && x.maintenance !== true) {
       if (!run) {
         run = [];
         runs.push(run);
@@ -216,10 +216,11 @@ function commonBase(
   return base;
 }
 
-/** Whether a turn carries a question somebody answered, which a run may not
- *  hide. `blocks` is the same list the dock draws the pills off. */
-function asked(x: AuthoredView): boolean {
-  return (x.blocks ?? []).some((b) => 'ask' in b && b.ask !== undefined);
+function visibleTool(x: AuthoredView): boolean {
+  return (x.blocks ?? []).some(
+    (block) =>
+      'summary' in block && (block.ask || block.workflowSteps?.some((step) => step.kind === 'step'))
+  );
 }
 
 /**

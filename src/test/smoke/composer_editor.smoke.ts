@@ -549,7 +549,7 @@ section('the composer is one editor, in the real IDE', () => {
   });
 
   step(
-    'keeps Start, Send and Queue inside the composer and workflows reachable when narrow',
+    'keeps Handoff, Send and Queue inside the composer and workflows reachable when narrow',
     async () => {
       const dock = panel().locator('#dock');
       const held = await dock.evaluate((node) => (node as HTMLElement).style.width);
@@ -559,7 +559,7 @@ section('the composer is one editor, in the real IDE', () => {
       await pasteInto(composer(), { 'text/plain': REF });
       await composerPills('session').waitFor({ timeout: 10_000 });
       try {
-        for (const width of [200, 240, 279, 280, 300, 359, 360, 460]) {
+        for (const width of [200, 240, 279, 280, 300, 319, 320, 359, 360, 460]) {
           await dock.evaluate((node, width) => {
             (node as HTMLElement).style.width = `${width}px`;
           }, width);
@@ -577,20 +577,33 @@ section('the composer is one editor, in the real IDE', () => {
               const model = node.querySelector<HTMLElement>('#ctools .model .nm');
               const chip = node.querySelector<HTMLElement>('#input .pchip');
               if (!send || !model || !chip) throw new Error('missing send, model or mention');
-              const oldLabel = send.getAttribute('aria-label');
+              const oldLabel = send.textContent;
               const oldModel = model.textContent;
               const oldChip = chip.textContent;
+              const mode = node.ownerDocument.createElement('span');
+              mode.className = 'mode';
+              const glyph = node.ownerDocument.createElement('span');
+              glyph.className = 'g';
+              glyph.textContent = '⏵⏵';
+              mode.append(glyph, 'accept edits');
+              const originalMode = node.querySelector('#ctools .mode');
+              if (originalMode) originalMode.replaceWith(mode);
+              else node.querySelector('#ctools')?.append(mode);
               model.textContent = 'A very long model name that cannot fit';
               chip.textContent = '@Comment cut: three batches ' + 'long-session-name'.repeat(12);
               try {
-                const actions = ['Start', 'Send', 'Queue', 'Starting…'].map((label) => {
-                  send.setAttribute('aria-label', label);
+                const actions = ['Send', 'Queue'].map((label) => {
+                  send.textContent = label;
+                  const handoff = rect('#chat-handoff');
                   const box = send.getBoundingClientRect();
                   return {
                     label,
-                    contained: box.left >= shell.left + 4 && box.right <= shell.right - 4,
-                    square: Math.abs(box.width - 28) < 0.5 && Math.abs(box.height - 28) < 0.5,
-                    stacked: box.top >= tools.bottom
+                    contained: handoff.left >= shell.left + 4 && box.right <= shell.right - 4,
+                    usable: box.width >= 24 && box.height >= 24,
+                    adjacent: handoff.right <= box.left && Math.abs(handoff.top - box.top) < 1,
+                    stacked: box.top >= tools.bottom,
+                    modeClear:
+                      mode.getBoundingClientRect().right <= handoff.left || box.top >= tools.bottom
                   };
                 });
                 const formats = [...node.querySelectorAll('#formatbar .format')];
@@ -600,6 +613,8 @@ section('the composer is one editor, in the real IDE', () => {
                 const input = rect('#input');
                 return {
                   actions,
+                  handoffUsable:
+                    rect('#chat-handoff').width >= 24 && rect('#chat-handoff').height >= 24,
                   groups: groups.length,
                   groupsTogether: groups.every(
                     (group) =>
@@ -618,10 +633,11 @@ section('the composer is one editor, in the real IDE', () => {
                     node.querySelector('.shell')!.clientWidth
                 };
               } finally {
-                if (oldLabel === null) send.removeAttribute('aria-label');
-                else send.setAttribute('aria-label', oldLabel);
+                send.textContent = oldLabel;
                 model.textContent = oldModel;
                 chip.textContent = oldChip;
+                if (originalMode) mode.replaceWith(originalMode);
+                else mode.remove();
               }
             });
           assert.equal(geometry.groups, 3, `formatting groups missing at ${width}px`);
@@ -631,13 +647,16 @@ section('the composer is one editor, in the real IDE', () => {
           );
           assert.ok(geometry.pickerContained, `workflow selector overflows at ${width}px`);
           assert.ok(geometry.mentionContained, `a long mention overflows at ${width}px`);
+          assert.ok(geometry.handoffUsable, `the Handoff target is too small at ${width}px`);
           assert.equal(geometry.overflow, false, `the composer scrolls sideways at ${width}px`);
           for (const action of geometry.actions) {
-            assert.ok(action.square, `${action.label} is not 28px at ${width}px`);
+            assert.ok(action.usable, `${action.label} target is too small at ${width}px`);
             assert.ok(action.contained, `${action.label} overflows at ${width}px`);
+            assert.ok(action.adjacent, `Handoff is not beside ${action.label} at ${width}px`);
+            assert.ok(action.modeClear, `permission mode overlaps Handoff at ${width}px`);
             assert.equal(
               action.stacked,
-              width < 280,
+              width < 360,
               `${action.label} uses the wrong row at ${width}px`
             );
           }
@@ -755,4 +774,21 @@ section('the composer is one editor, in the real IDE', () => {
       await replySettings.click();
       await viewLastSuggestion.waitFor({ state: 'hidden' });
     });
+
+  step('focuses the editable line beneath the handoff reference', async () => {
+    await panel().getByRole('button', { name: 'Handoff' }).click();
+    const box = composer();
+    await box.locator('.pchip.session').waitFor();
+    assert.equal(await box.evaluate((node) => node.ownerDocument.activeElement === node), true);
+    await box.pressSequentially('Review the controls.');
+    await box
+      .locator('p')
+      .filter({ hasText: /^Review the controls\.$/ })
+      .waitFor();
+    const run = process.env['SQUADRON_RUN'];
+    if (run)
+      await panel()
+        .locator('#dock')
+        .screenshot({ path: path.join(run, 'handoff-draft.png') });
+  });
 });

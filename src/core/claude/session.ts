@@ -232,8 +232,8 @@ export class OwnedSession implements SessionHandle {
   readonly messages: SessionHandle['messages'] = {
     images: true,
     pending: () => !this.drainable() || this.live.queued.length > 0,
-    send: (text, images, describe, ahead, target, correlation, admission) =>
-      this.send(text, images, describe, ahead, target, correlation, admission),
+    send: (text, images, describe, ahead, target, correlation, admission, workflowLaunch) =>
+      this.send(text, images, describe, ahead, target, correlation, admission, workflowLaunch),
     dismiss: (id) => this.dismiss(id),
     sendNow: () => this.sendNow()
   };
@@ -394,7 +394,8 @@ export class OwnedSession implements SessionHandle {
     ahead = false,
     target?: SendTarget,
     correlation?: string,
-    replyAdmission?: ReplyAdmission
+    replyAdmission?: ReplyAdmission,
+    workflowLaunch?: WorkflowLaunchView
   ): void {
     if (!text && !images.length) {
       return;
@@ -404,6 +405,7 @@ export class OwnedSession implements SessionHandle {
       id,
       ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
       ...(replyAdmission ? { replyAdmission } : {}),
+      ...(workflowLaunch ? { workflowLaunch } : {}),
       text,
       images: images.length ? [...images] : undefined,
       queuedAt: Date.now(),

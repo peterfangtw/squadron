@@ -48,6 +48,9 @@ export type ServeResult =
       outcome: 'served' | 'reprint';
       id: string;
       header: string;
+      position: number;
+      total: number;
+      label: string;
       body: string;
       /** Template names nothing here could fill — reported, never emptied. */
       unresolved: string[];
@@ -194,9 +197,13 @@ function served(
       reason: `${id} has no instruction to give — it declares neither a prompt nor a skill`
     };
   }
+  const position = lane.findIndex((row) => row.id === id) + 1;
   return {
     outcome,
     id,
+    position,
+    total: lane.length,
+    label: lane[position - 1]?.label ?? id,
     header: stepHeader(lane, id, outcome === 'reprint'),
     body,
     unresolved,

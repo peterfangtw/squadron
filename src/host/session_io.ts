@@ -294,7 +294,9 @@ export async function buildThread(
         {
           history: {
             exchanges: await Promise.all(
-              drawn.exchanges.map(async (x) => (isMarker(x) ? x : exchangeView(x, render)))
+              drawn.exchanges.map(async (x) =>
+                isMarker(x) ? x : exchangeView(x, render, capture.shot.conversation)
+              )
             )
           },
           live
@@ -325,8 +327,9 @@ export async function renderTranscript(
   const sourced = shot
     ? await ownedTranscript(session.brand, shot)
     : await readSessionTranscript(session, configuredPathFor(session));
+  const sessionId = shot?.conversation ?? session.sessionId;
   const turns = {
-    ...(await renderTurns(panel, sourced)),
+    ...(await renderTurns(panel, sourced, sessionId)),
     echoEvidence: echoCandidates.evidence(sourced.recent.exchanges)
   };
   if (!shot?.tail.length) {
@@ -341,8 +344,10 @@ export async function renderTranscript(
           row.position - (sourced.recent.exchanges.length - turns.exchanges.length)
         ),
         // Do not cache streaming text: each poll would add a string with no later hit.
-        exchange: await exchangeView(streaming.heldDraft(row.exchange), (text) =>
-          render(text, false)
+        exchange: await exchangeView(
+          streaming.heldDraft(row.exchange),
+          (text) => render(text, false),
+          sessionId
         )
       }))
     )
@@ -351,7 +356,8 @@ export async function renderTranscript(
 
 async function renderTurns(
   panel: PanelActions,
-  sourced: Sourced
+  sourced: Sourced,
+  sessionId: string | undefined
 ): Promise<{ exchanges: ExchangeView[]; truncated: boolean; fallback?: true }> {
   const { recent } = sourced;
   // Carried beside the turns because it is a fact about the whole thread and
@@ -379,7 +385,7 @@ async function renderTurns(
       recent.exchanges.slice(from).map(async (x) =>
         // A marker has no prose to render, and nothing to gain from passing
         // through the engine or its cache.
-        isMarker(x) ? x : exchangeView(x, render)
+        isMarker(x) ? x : exchangeView(x, render, sessionId)
       )
     ),
     truncated: recent.truncated || from > 0,
@@ -392,7 +398,8 @@ async function renderTurns(
 /** Rebuild protocol fields explicitly so raw tools and calls cannot cross the wire. */
 async function exchangeView(
   x: Authored,
-  engine: (text: string) => Promise<string>
+  engine: (text: string) => Promise<string>,
+  sessionId: string | undefined
 ): Promise<ExchangeView> {
   return {
     role: x.role,
@@ -409,11 +416,12 @@ async function exchangeView(
     images: x.images,
     skill: x.skill,
     from: x.from,
+    ...(x.workflowLaunch ? { workflowLaunch: x.workflowLaunch } : {}),
     ...(x.cut ? { cut: true as const } : {}),
     blocks: await Promise.all(
       (x.blocks ?? (x.text ? [{ text: x.text }] : [])).map(async (block): Promise<BlockView> => {
         if ('call' in block) {
-          return toolView(block.call);
+          return toolView(block.call, sessionId);
         }
         return proseBlockView(x.role, Boolean(x.images), block, engine);
       })
@@ -468,6 +476,7 @@ export async function sendMessage(
   // What the session should be *called*, when that is not what it is sent.
   // Only a mention sets it: see `QueuedMessage.describe`.
   let describe: string | undefined;
+  let workflowLaunch: WorkflowLaunchView | undefined;
   if (workflowId !== undefined) {
     // See armMention: the live snapshot includes a draft's pid before its first poll.
     const armed = await armMention(pid, workflowId, {
@@ -479,6 +488,7 @@ export async function sendMessage(
       return;
     }
     body = enrich(armed.workflow, text);
+    let instructions = enrich(armed.workflow, '');
     // Name the workflow and work, keeping its path and briefing out of the title.
     describe = text.trim() ? `${armed.workflow.label}: ${text.trim()}` : armed.workflow.label;
     // Staged before delivery so the briefing can name the path in this same
@@ -490,12 +500,11 @@ export async function sendMessage(
       steps: armed.workflow.steps
     });
     if (staged) {
-      body = withProgressBriefing(
-        body,
-        staged.file,
-        paths.toolShell(panel.sessions.find((session) => session.pid === pid)?.brand)
-      );
+      const shell = paths.toolShell(panel.sessions.find((session) => session.pid === pid)?.brand);
+      instructions = withProgressBriefing(instructions, staged.file, shell);
+      body = withProgressBriefing(body, staged.file, shell);
     }
+    workflowLaunch = { label: armed.workflow.label, subject: text, instructions };
   }
 
   if (!sameIncarnation(panel, pid, startedAt)) {
@@ -562,7 +571,8 @@ export async function sendMessage(
     undefined,
     target,
     undefined,
-    replyAdmission
+    replyAdmission,
+    workflowLaunch
   );
   // Before `sendResult`, which posts to the webview and can throw on a
   // panel disposed during the ask — leaving a staged temp rather than an

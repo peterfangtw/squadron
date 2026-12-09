@@ -260,7 +260,7 @@ export function sentTurns(
   refs: readonly (ImageRef | undefined)[],
   at: number | undefined
 ): Authored[] {
-  const parts = row.parts ?? [{ id: '', text: row.text, images: row.images }];
+  const parts = row.parts ?? [row];
   let offset = 0;
   return parts.flatMap((part) => {
     const count = part.images?.length ?? 0;
@@ -275,6 +275,7 @@ export function sentTurns(
       role: said.role,
       ...(said.role === 'warm' && row.id ? { warmId: row.id } : {}),
       text,
+      ...(part.workflowLaunch ? { workflowLaunch: part.workflowLaunch } : {}),
       ...(text ? { blocks: [{ text }] } : {}),
       ...(at === undefined ? {} : { at }),
       ...(images.length ? { images } : {}),

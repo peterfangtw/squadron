@@ -1217,16 +1217,18 @@ section('a session the panel owns, in the real IDE', () => {
 
     await send('and then stop');
 
-    const said = panel().locator('#thread .turn', { hasText: 'smoke workflow' }).last();
-    await said.waitFor({ timeout: 30_000 });
-    const text = (await said.textContent()) ?? '';
+    const said = panel().locator('#thread .turn.user', { hasText: 'and then stop' }).last();
+    const disclosure = said.locator('details.workflow-chat-launch');
+    await disclosure.waitFor({ timeout: 30_000 });
+    assert.match((await disclosure.locator('summary').textContent()) ?? '', /smoke workflow/);
+    const instructions =
+      (await disclosure.locator('.workflow-chat-instruction').textContent()) ?? '';
     // The label and the id, and **no path**: step-blind delivery hands over the
     // file location nowhere, so the agent cannot read the chain ahead.
-    assert.match(text, /Following the workflow "smoke workflow" \(smoke-flow\)/);
-    assert.doesNotMatch(text, /workflows\/smoke-flow\.json/);
-    assert.match(text, /and then stop/, 'the subject rides under the line, not instead of it');
+    assert.match(instructions, /Following the workflow "smoke workflow" \(smoke-flow\)/);
+    assert.doesNotMatch(instructions, /workflows\/smoke-flow\.json/);
     assert.match(
-      text,
+      instructions,
       /Progress for this workflow run is tracked at .*\.progress\.json/,
       'the briefing rides the same message'
     );
@@ -1416,8 +1418,11 @@ section('a session the panel owns, in the real IDE', () => {
 
     // Free-text while live must not re-arm: no second enrich line on this send.
     await send('keep following');
-    const free = panel().locator('#thread .turn', { hasText: 'keep following' }).last();
+    const free = panel()
+      .locator('#thread .turn.user:not(.sending)', { hasText: 'keep following' })
+      .last();
     await free.waitFor({ timeout: 30_000 });
+    assert.equal(await free.locator('details.workflow-chat-launch').count(), 0);
     assert.doesNotMatch(
       (await free.textContent()) ?? '',
       /Following the workflow/,
@@ -1517,10 +1522,11 @@ section('a session the panel owns, in the real IDE', () => {
     assert.match((await panel().locator('#wattach .wflow.armed').textContent()) ?? '', /smoke alt/);
 
     await send('second chain');
-    const altSaid = panel().locator('#thread .turn', { hasText: 'smoke alt' }).last();
-    await altSaid.waitFor({ timeout: 30_000 });
+    const altSaid = panel().locator('#thread .turn.user', { hasText: 'second chain' }).last();
+    const altDisclosure = altSaid.locator('details.workflow-chat-launch');
+    await altDisclosure.waitFor({ timeout: 30_000 });
     assert.match(
-      (await altSaid.textContent()) ?? '',
+      (await altDisclosure.locator('.workflow-chat-instruction').textContent()) ?? '',
       /Following the workflow "smoke alt" \(smoke-alt\)/
     );
     await card().and(panel().locator('.idle')).waitFor({ timeout: 30_000 });

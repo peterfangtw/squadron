@@ -35,6 +35,7 @@ export type SentEcho = Omit<ComposeState, 'pool'> & {
   pid: number;
   /** As captured, then as the host says it delivered it (`settleSend`). */
   delivered: string;
+  workflowSubject?: string;
   /** What the document named when it was captured, so a refusal restores it. */
   attachments?: AttachmentPool;
   at: number;
@@ -643,7 +644,7 @@ export class ChatState {
     return changed;
   }
 
-  openDraft(cwd: string): Readonly<Draft> {
+  openDraft(cwd: string, starter?: ComposeDoc): Readonly<Draft> {
     if (this.activeIdentity?.kind === 'draft') this.closeDraft();
     let draft = this.drafts.get(cwd);
     if (!draft) {
@@ -651,6 +652,7 @@ export class ChatState {
         id: this.next('draft'),
         cwd,
         sending: false,
+        ...(starter && { doc: snapshot(starter) }),
         ...sessionFields()
       };
       this.drafts.set(cwd, draft);
@@ -727,7 +729,9 @@ export class ChatState {
       operationId: this.next('send'),
       pid,
       delivered: input.delivered,
-      ...(input.workflowId === undefined ? {} : { workflowId: input.workflowId }),
+      ...(input.workflowId === undefined
+        ? {}
+        : { workflowId: input.workflowId, workflowSubject: input.delivered }),
       doc: snapshot(input.doc),
       ...(input.attachments === undefined ? {} : { attachments: snapshot(input.attachments) }),
       at: input.at

@@ -241,8 +241,8 @@ export class CodexSession implements SessionHandle {
       // leftover hid a targeted vision switch as still text-only.
       images: codexAcceptsImages(this.live.model ?? this.nextModel),
       pending: () => !this.drainable() || this.live.queued.length > 0,
-      send: (text, images, describe, ahead, target, correlation, admission) =>
-        this.send(text, images, describe, ahead, target, correlation, admission),
+      send: (text, images, describe, ahead, target, correlation, admission, workflowLaunch) =>
+        this.send(text, images, describe, ahead, target, correlation, admission, workflowLaunch),
       dismiss: (id) => this.dismiss(id),
       sendNow: () => this.sendNow()
     };
@@ -418,13 +418,15 @@ export class CodexSession implements SessionHandle {
     ahead = false,
     target?: SendTarget,
     correlation?: string,
-    replyAdmission?: ReplyAdmission
+    replyAdmission?: ReplyAdmission,
+    workflowLaunch?: WorkflowLaunchView
   ): void {
     this.reply.clear();
     const entry = {
       id: randomUUID(),
       ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
       ...(replyAdmission ? { replyAdmission } : {}),
+      ...(workflowLaunch ? { workflowLaunch } : {}),
       text,
       images: images.length ? [...images] : undefined,
       queuedAt: Date.now(),

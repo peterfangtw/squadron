@@ -149,6 +149,7 @@ export function make(
     now?: () => number;
     observed?: import('../../core/bridge/bridge').Observed;
     fresh?: boolean;
+    register?: import('../../core/bridge/bridge').Register;
   } = {}
 ) {
   const messenger = fake.fakeMessenger(options.fake);
@@ -164,7 +165,8 @@ export function make(
     resolve: () => Promise.resolve(new Map()),
     log: (line) => logs.push(line),
     ...(options.observed ? { observed: options.observed } : {}),
-    ...(options.fresh ? { fresh: true } : {})
+    ...(options.fresh ? { fresh: true } : {}),
+    ...(options.register ? { register: options.register } : {})
   });
   trackBridge(bridge);
   return {

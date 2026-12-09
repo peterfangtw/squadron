@@ -154,7 +154,8 @@ export interface SessionHandle {
       ahead?: boolean,
       target?: SendTarget,
       correlation?: string,
-      replyAdmission?: ReplyAdmission
+      replyAdmission?: ReplyAdmission,
+      workflowLaunch?: WorkflowLaunchView
     ): void | Promise<void>;
     dismiss(id: string): boolean;
     sendNow(): Promise<void>;

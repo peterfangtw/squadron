@@ -514,3 +514,154 @@ describe('the engine: catching up after a gap', () => {
     assert.equal(next.verbs.of('send').length, 0);
   });
 });
+
+describe('the engine: reading a short catch-up again while the link holds', () => {
+  beforeEach(() => fs.rm(paths.HEARD_FILE, { force: true }));
+
+  async function settle(t: ReturnType<typeof make>): Promise<void> {
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    await t.drain();
+  }
+
+  /**
+   * An engine whose backlog reads are scripted in turn, falling through to
+   * the fake's own, with its retry registration held as the Reconciler would.
+   * The link has been up once, a root's conversation is open, and the link
+   * has dropped, so what `gap` sends is missed.
+   */
+  async function dropped(scripts: ((read: () => Promise<Backlog>) => Promise<Backlog>)[]) {
+    const clock = { at: T0 + 10_000 };
+    const inner = fake.fakeMessenger({ held: true, now: () => clock.at });
+    const asked: number[] = [];
+    const scripted: Messenger = {
+      ...inner,
+      backlog: {
+        since(anchors, after, signal) {
+          asked.push(after);
+          const read = () => inner.backlog!.since(anchors, after, signal);
+          const script = asked.length > 1 ? scripts.shift() : undefined;
+          return script ? script(read) : read();
+        }
+      }
+    };
+    const retry: { at?: number; check?: () => Promise<void> } = {};
+    const t = make({
+      messenger: scripted,
+      register: (_name, check) => {
+        retry.check = check;
+        return {
+          schedule: (at) => {
+            if (at === undefined) delete retry.at;
+            else retry.at = at;
+          },
+          dispose: () => {
+            delete retry.check;
+          }
+        };
+      }
+    });
+    await begin(t.bridge);
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    const { post } = await finished({ ...t, messenger: inner });
+    inner.link({ kind: 'reconnecting', reason: 'dropped' });
+    clock.at += 1_000;
+    const gap = (text: string) => inner.missed(OWNER, text, { in: post.posted.anchor });
+    return { t, inner, asked, retry, gap };
+  }
+
+  /** The Reconciler firing the engine's retry registration at its time. */
+  async function fire(
+    t: ReturnType<typeof make>,
+    retry: { at?: number; check?: () => Promise<void> }
+  ): Promise<void> {
+    assert.ok(retry.at !== undefined, 'a read again is scheduled');
+    t.advance(retry.at - t.now());
+    await retry.check?.();
+    await settle(t);
+  }
+
+  const failing = () => Promise.reject(new Error('the network is down'));
+
+  it('reads a failed window again, once, with no other link change', async () => {
+    const { t, inner, asked, retry, gap } = await dropped([failing]);
+    gap('in the gap');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    assert.equal(t.verbs.of('send').length, 0);
+    assert.equal(retry.at, t.now() + catching.CATCH_UP_RETRY_MS);
+    await fire(t, retry);
+    assert.equal(asked.length, 3);
+    assert.equal(asked[2], asked[1], 'the read again starts where the failed one did');
+    assert.deepEqual(
+      t.verbs.of('send').map((c) => c.args[1]),
+      ['in the gap']
+    );
+    assert.equal(retry.at, undefined, 'nothing more is scheduled');
+  });
+
+  it('acts once on a message a partial read already routed', async () => {
+    const { t, inner, retry, gap } = await dropped([
+      async (read) => {
+        const found = await read();
+        return { events: found.events.slice(0, 1), missed: 1 };
+      }
+    ]);
+    gap('first');
+    gap('second');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    assert.deepEqual(
+      t.verbs.of('send').map((c) => c.args[1]),
+      ['first']
+    );
+    await fire(t, retry);
+    assert.deepEqual(
+      t.verbs.of('send').map((c) => c.args[1]),
+      ['first', 'second']
+    );
+  });
+
+  it('reads again only once after a return', async () => {
+    const { t, inner, asked, retry, gap } = await dropped([failing, failing]);
+    gap('in the gap');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    await fire(t, retry);
+    assert.equal(asked.length, 3);
+    assert.equal(retry.at, undefined, 'a second failure waits for the next return');
+    assert.equal(t.verbs.of('send').length, 0);
+  });
+
+  it('leaves a read again to the next return when the link dropped first', async () => {
+    const { t, inner, asked, retry, gap } = await dropped([failing]);
+    gap('in the gap');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    inner.link({ kind: 'reconnecting', reason: 'dropped' });
+    await fire(t, retry);
+    assert.equal(asked.length, 2, 'no read while the link is down');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    assert.deepEqual(
+      t.verbs.of('send').map((c) => c.args[1]),
+      ['in the gap']
+    );
+  });
+
+  it('drops a pending read again when Remote is turned off', async () => {
+    const { t, inner, asked, retry, gap } = await dropped([failing]);
+    gap('in the gap');
+    inner.link({ kind: 'connected' });
+    await settle(t);
+    const check = retry.check;
+    assert.ok(retry.at !== undefined && check);
+    await t.bridge.stop();
+    assert.equal(retry.check, undefined, 'the registration is disposed');
+    t.advance(catching.CATCH_UP_RETRY_MS);
+    await check();
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(asked.length, 2, 'nothing is read after the stop');
+    assert.equal(t.verbs.of('send').length, 0);
+  });
+});

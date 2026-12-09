@@ -206,7 +206,8 @@ export function renderPromptBar(): void {
   q(promptBar, '.tag').textContent = head ? 'start' : 'you';
   q(promptBar, '.txt').textContent = head
     ? ELIDED
-    : (at?.querySelector('.body')?.textContent ?? '');
+    : (at?.querySelector('.body, .workflow-chat-event.workflow-chat-launch strong')?.textContent ??
+      '');
   // A count of one counts nothing; the bar is pure recall in that case.
   q(promptBar, '.count').textContent = head || ps.length < 2 ? '' : `${i + 1}/${ps.length}`;
   (q(promptBar, '.up') as HTMLButtonElement).disabled =

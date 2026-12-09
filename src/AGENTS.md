@@ -705,7 +705,8 @@ src/
                    entry in the board the next pass compares against, so it
                    is derived again; a link coming back hands `catch_up.ts`
                    its read. Its own Reconciler tenant (`register`) retries
-                   reactions and incoming writes; `nextDeadline` is routing
+                   reactions, incoming writes and, once per return, a
+                   catch-up that fell short; `nextDeadline` is routing
                    only, so a retry runs no pass. A joined job reads
                    `Messenger.thread` before
                    the prompt is held, and writes the file when that read

@@ -5,6 +5,7 @@
 import { dock, chats, ui, vscode } from './state';
 import { $ } from './dom';
 import { closeMenu } from './kit';
+import type { ComposeDoc } from '../ui/compose_doc';
 import { closeRename, landed, renderActive, standBy } from './chat';
 import { sameSessionStart } from '../core/model';
 import {
@@ -103,7 +104,7 @@ export function select(pid: number, startedAt?: number, redraw = false): void {
  * own — a `select` with pid 0 is what a close already posts, and `panel.ts`
  * maps it to no selection.
  */
-export function showDraft(cwd: string | undefined): void {
+export function showDraft(cwd: string | undefined, starter?: ComposeDoc): void {
   if (cwd === undefined) return;
   // The guard, not the class: `pointer-events` is styling, and one spawn per
   // group in flight is the invariant. It applies to opening the surface as well
@@ -125,7 +126,7 @@ export function showDraft(cwd: string | undefined): void {
   // it. After `clearReplay`, which is what a record would otherwise be redrawn
   // from here.
   // The record only — what goes in the box is `renderDraft`'s, through `setBox`.
-  chats.openDraft(cwd);
+  chats.openDraft(cwd, starter);
   lockBox(false);
   renderActive();
   renderMention();
@@ -133,6 +134,31 @@ export function showDraft(cwd: string | undefined): void {
   // already up would otherwise post a deselect the host has already been told.
   if (left) vscode.postMessage({ type: 'select', pid: 0, selection: chats.requestSelection() });
   repaintBoard();
+}
+
+$('chat-handoff').onclick = () => {
+  const source = chats.thread();
+  if (!source?.owned || chats.openInFlight(source.fullCwd)) return;
+  showDraft(source.fullCwd, handoffPrompt(source.ref));
+  focusBox();
+};
+
+function handoffPrompt(ref: string | undefined): ComposeDoc | undefined {
+  if (!ref) return undefined;
+  return {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Based on the context from ' },
+          { type: 'chip', attrs: { kind: 'session', expansion: ref, attachmentId: null } },
+          { type: 'text', text: ',' }
+        ]
+      },
+      { type: 'paragraph' }
+    ]
+  };
 }
 
 /**

@@ -78,6 +78,7 @@ import type { Session } from '../core/model';
 import { stepCommand, toolShell } from '../core/paths';
 import type * as commands from '../core/platform/commands';
 import { decideNext, pickName, type NextDecision } from '../core/workflows/next';
+import * as workflowChat from '../core/workflows/chat_receipt';
 import {
   CompleteResult,
   LaneOpen,
@@ -209,6 +210,7 @@ export type StepPlan =
       ok: true;
       out: string;
       unresolved: readonly string[];
+      stamp?: workflowChat.StepStamp;
       write?: Progress;
       /** `start` writes a *new* run outright. Every other write merges its
        *  steps onto the record as it stands, and refuses if the run changed
@@ -443,7 +445,13 @@ function planOf(
     return { ok: false, code: decided.code, reason: decided.reason };
   }
   if (decided.kind === 'serve') {
-    return { ok: true, out: decided.out, unresolved: decided.unresolved, write: decided.write };
+    return {
+      ok: true,
+      out: decided.out,
+      unresolved: decided.unresolved,
+      write: decided.write,
+      ...(decided.stamp ? { stamp: decided.stamp } : {})
+    };
   }
   const sessions = input.sessions ?? [];
   const write = decided.write !== progress ? { write: decided.write } : {};
@@ -588,11 +596,23 @@ function planDone(result: CompleteResult, shell: commands.Shell): StepPlan {
   if (result.outcome === 'blocked') {
     return { ok: false, code: 2, reason: result.reason };
   }
+  const note = result.progress.steps.find((step) => step.id === result.id)?.note;
   return {
     ok: true,
     out: `Recorded "${result.id}" completed. Run \`${stepCommand(shell, 'next')}\` now, before you report anything back: it serves the next step, confirms the run is over, or explains why it cannot continue.`,
     unresolved: [],
-    write: result.progress
+    write: result.progress,
+    ...(result.progress.armedAt !== undefined
+      ? {
+          stamp: {
+            kind: 'done',
+            session: result.progress.sessionId,
+            run: `${result.progress.workflowId}:${result.progress.armedAt}`,
+            id: result.id,
+            ...(note ? { note } : {})
+          }
+        }
+      : {})
   };
 }
 
@@ -864,7 +884,7 @@ export async function performNext(
   fields: Omit<Parameters<typeof stepPlan>[0], 'lineage'>,
   io: NextIo
 ): Promise<
-  | { ok: true; out: string; unresolved: readonly string[] }
+  | { ok: true; out: string; unresolved: readonly string[]; stamp?: workflowChat.StepStamp }
   | { ok: false; code: number; reason: string }
 > {
   const progress = fields.read.state === 'ok' ? fields.read.progress : undefined;
@@ -940,7 +960,12 @@ export async function performNext(
     const wrote = await (plan.replace ? io.replace(plan.write) : io.commit(plan.write));
     if (!wrote.ok) return refuse(wrote);
   }
-  return { ok: true, out: `${openedLine()}${plan.out}`, unresolved: plan.unresolved };
+  return {
+    ok: true,
+    out: `${openedLine()}${plan.out}`,
+    unresolved: plan.unresolved,
+    ...(plan.stamp ? { stamp: plan.stamp } : {})
+  };
 }
 
 async function main(): Promise<void> {
@@ -1046,14 +1071,18 @@ async function main(): Promise<void> {
   report(plan);
 }
 
-function report(said: { out: string; unresolved: readonly string[] }): void {
+function report(said: {
+  out: string;
+  unresolved: readonly string[];
+  stamp?: workflowChat.StepStamp;
+}): void {
   if (said.unresolved.length > 0) {
     // Emptying an unresolved reference hides the fault in an apparently complete instruction.
     process.stderr.write(
       `squadron-step: this step names ${said.unresolved.join(', ')}, which nothing here could fill in\n`
     );
   }
-  process.stdout.write(`${said.out}\n`);
+  process.stdout.write(`${workflowChat.stampOutput(said.out, said.stamp)}\n`);
 }
 
 if (require.main === module) {

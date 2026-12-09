@@ -203,7 +203,22 @@ interface CardView {
  *  something that happened to the conversation rather than in it. */
 type ExchangeView = AuthoredView | MarkerView;
 
+type WorkflowLaunchView = { label: string; subject: string; instructions: string };
+
+type WorkflowStepReceipt =
+  | {
+      kind: 'step';
+      run: string;
+      id: string;
+      position: number;
+      total: number;
+      label: string;
+      prompt: string;
+    }
+  | { kind: 'done'; run: string; id: string; note?: string };
+
 interface AuthoredView {
+  workflowLaunch?: WorkflowLaunchView;
   maintenance?: boolean;
   /** The admitted ping input owning this row, independent of arrival order. */
   warmId?: string;
@@ -305,6 +320,7 @@ type BlockView = { html: string; summarized?: true } | { prose: string } | ToolV
 
 /** One tool call, as a row. */
 interface ToolView {
+  workflowSteps?: WorkflowStepReceipt[];
   /** What it did: "Ran command", "Read file", or the tool's own name. */
   summary: string;
   /** The one thing it did it to, shortened for the column. */
@@ -497,6 +513,7 @@ type RequestDecision =
 /** One held outbox row as the dock draws it. */
 interface QueuedView {
   id: string;
+  workflowLaunch?: Pick<WorkflowLaunchView, 'label' | 'subject'>;
   /** The words, never the envelope: the outbox holds what the wire took, and
    *  `ui/views.ts` reads it back through `core/coordination/send.ts`'s `delivered`. */
   text: string;

@@ -52,11 +52,16 @@ export function standBy(pid: number): void {
   // Between reveal and send, the bound record still holds the prompt.
   // A refused prompt is not on its way.
   const held = mine && mine.refusal === undefined ? chats.heldFor(mine.identity) : undefined;
-  const words = mine?.pending[0]?.delivered ?? held?.delivered;
+  const pending = mine?.pending[0];
+  const words = pending?.delivered ?? held?.delivered;
   // The session a draft became keeps the head its start drew.
   if (fresh !== pid) restHead();
   if (words === undefined) notice('Loading…');
-  else standIn(turns.pendingTurn(words), fresh === pid);
+  else
+    standIn(
+      turns.pendingTurn(words, pending?.workflowId ?? held?.workflowId, pending?.workflowSubject),
+      fresh === pid
+    );
 }
 
 /**
@@ -381,7 +386,7 @@ function renderDraft(): void {
     // replace the seat mid-flight.
     if (!underway) {
       const held = chats.heldFor({ kind: 'draft', cwd: draft.cwd });
-      const seat = turns.pendingTurn(held?.delivered ?? '');
+      const seat = turns.pendingTurn(held?.delivered ?? '', held?.workflowId);
       thread.replaceChildren(seat);
       startingHead(where);
       if (from) fly(from, seat);

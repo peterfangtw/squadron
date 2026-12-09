@@ -646,7 +646,7 @@ export type ThreadInputs = {
   fallback?: true;
   /** Held outbox rows for an owned session. Absent when empty or for a session
    *  with no send path. */
-  queued?: Pick<QueuedMessage, 'id' | 'text' | 'images' | 'parts'>[];
+  queued?: Pick<QueuedMessage, 'id' | 'text' | 'images' | 'parts' | 'workflowLaunch'>[];
   /** The row that just left the outbox. Its parts retire against their own
    *  recorded turns; `queuedAt` excludes older copies of the same words. */
   inFlight?: QueuedMessage;
@@ -771,6 +771,7 @@ function stillSending(
     row: outboxRow({
       id: part.id,
       text: part.text,
+      ...queuedWorkflow(part.workflowLaunch),
       images: part.images?.length || undefined
     }),
     // Wrapped wire text cannot be a slash command, even when its body is one.
@@ -813,6 +814,12 @@ function stillSending(
     }
   }
   return rows.flatMap(({ row }, index) => (settled.has(index) ? [] : [row]));
+}
+
+function queuedWorkflow(
+  launch: WorkflowLaunchView | undefined
+): Pick<QueuedView, 'workflowLaunch'> {
+  return launch ? { workflowLaunch: { label: launch.label, subject: launch.subject } } : {};
 }
 
 /**
@@ -1074,11 +1081,12 @@ export function toThread(session: Session, inputs: ThreadInputs): ThreadView {
   const folded = folds(inputs.exchanges, running);
   const sending = stillSending(inputs.inFlight, inputs.exchanges);
   // Dismiss takes the whole queued delivery; sending rows keep their part ids.
-  const queued = (inputs.queued ?? []).flatMap(({ id, text, images, parts }) =>
-    (parts ?? [{ text, images }]).map((part) =>
+  const queued = (inputs.queued ?? []).flatMap((entry) =>
+    (entry.parts ?? [entry]).map((part) =>
       outboxRow({
-        id,
+        id: entry.id,
         text: part.text,
+        ...queuedWorkflow(part.workflowLaunch),
         ...(part.images?.length ? { images: part.images.length } : {})
       })
     )

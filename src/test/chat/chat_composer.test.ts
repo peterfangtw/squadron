@@ -37,6 +37,62 @@ import {
 import { panelStylesheet } from '../../ui/document';
 
 describe('the composer', () => {
+  it('opens a fresh handoff draft with an editable source reference', (t) => {
+    const source = threadView({
+      fullCwd: '/Users/me/src/squadron',
+      ref: '@squadron[1][/Users/me/source.jsonl]',
+      cacheUntil: Date.now() - 60_000
+    });
+    const p = openThread(t, source);
+    p.push(
+      stateMessage([groupView({ cwd: source.fullCwd, sessions: [source] })], { thread: source })
+    );
+    typeIn(p, 'Keep my unsent source message.');
+    const doc = p.window.document;
+    const handoff = doc.querySelector<HTMLButtonElement>('#composer [aria-label="Handoff"]');
+    assert.ok(handoff && !handoff.hidden);
+    handoff.click();
+    assert.equal(composerValue(p).trimEnd(), `Based on the context from ${source.ref},`);
+    assert.equal(
+      p.posted.some(({ type }) => type === 'open' || type === 'send'),
+      false
+    );
+
+    const brief = 'Verify startup recovery.';
+    pasteComposer(p, { text: brief });
+    doc.querySelector<HTMLButtonElement>('#send')?.click();
+    const opened = p.posted.find((message) => message.type === 'open');
+    assert.equal(opened?.cwd, source.fullCwd);
+    assert.equal(
+      p.posted.some(({ type }) => type === 'send' || type === 'resume'),
+      false
+    );
+    answerOpen(p, 23);
+    const sent = p.posted.find((message) => message.type === 'send');
+    assert.equal(sent?.pid, 23);
+    assert.match(sent?.text ?? '', /,\n+Verify startup recovery\.$/);
+    assert.ok(source.ref && sent?.text.includes(source.ref));
+
+    doc.querySelector<HTMLElement>(`.card[data-pid="${source.pid}"]`)?.click();
+    assert.equal(composerValue(p), 'Keep my unsent source message.');
+  });
+
+  it('reopens an existing handoff draft with its prompt intact', (t) => {
+    const source = threadView({ fullCwd: '/Users/me/src/squadron' });
+    const p = openThread(t, source);
+    const state = stateMessage([groupView({ cwd: source.fullCwd, sessions: [source] })], {
+      thread: source
+    });
+    p.push(state);
+    newDraft(p, source.fullCwd);
+    typeIn(p, 'An unrelated draft');
+    const doc = p.window.document;
+    doc.querySelector<HTMLElement>('.card')?.click();
+    p.push(state);
+    doc.querySelector<HTMLButtonElement>('#composer [aria-label="Handoff"]')?.click();
+    assert.equal(composerValue(p), 'An unrelated draft');
+  });
+
   it('inserts a suggestion as a draft and sends only on explicit submit', (t) => {
     const p = openThread(
       t,
@@ -774,8 +830,6 @@ describe('the composer', () => {
     p.window.document.getElementById('send') as HTMLButtonElement;
   const keys = (p: Panel): string =>
     p.window.document.querySelector('.hintkeys')?.textContent ?? '';
-  /** Lucide arrow-up, the only thing the button holds. */
-  const ARROW = ['m5 12 7-7 7 7', 'M12 19V5'];
 
   it('sends what the box holds when the button is pressed', (t) => {
     const p = openThread(t, threadView());
@@ -828,29 +882,23 @@ describe('the composer', () => {
   });
 
   it('says Queue while Enter would queue', (t) => {
-    // No protocol field changed. The verb is the accessible name; the button
-    // holds the arrow and no word, and the hint is that same name.
     const p = openThread(t, threadView({ status: 'busy' }));
-    assert.equal(send(p).getAttribute('aria-label'), 'Queue');
-    assert.equal(send(p).textContent, '');
-    assert.deepEqual(
-      [...send(p).querySelectorAll('path')].map((path) => path.getAttribute('d')),
-      ARROW
-    );
+    const button = send(p);
+    assert.equal(button.getAttribute('aria-label'), 'Queue');
+    assert.equal(button.textContent, 'Queue');
     assert.match(keys(p), /queue · ⇧↵ newline/);
     assert.equal(send(p).classList.contains('queues'), true);
-    const glyph = send(p).querySelector('svg');
     p.push(
       stateMessage([groupView({ sessions: [cardView({ pid: 101 })] })], {
         thread: threadView({ status: 'idle' })
       })
     );
     assert.equal(send(p).getAttribute('aria-label'), 'Send');
-    assert.equal(send(p).textContent, '');
+    assert.equal(send(p).textContent, 'Send');
     assert.match(keys(p), /send · ⇧↵ newline/);
     assert.equal(send(p).classList.contains('queues'), false);
     // A press that straddles a repaint must land on the node it started on.
-    assert.equal(send(p).querySelector('svg'), glyph, 'the repaint replaced the arrow');
+    assert.equal(send(p), button, 'the repaint replaced the button');
   });
 
   it('says Send while the only thing held is our own drain', (t) => {
@@ -862,7 +910,7 @@ describe('the composer', () => {
       threadView({ status: 'idle', queued: [{ id: 'q1', text: 'ship it' }] })
     );
     assert.equal(send(p).getAttribute('aria-label'), 'Send');
-    assert.equal(send(p).textContent, '');
+    assert.equal(send(p).textContent, 'Send');
     assert.match(keys(p), /send · ⇧↵ newline/);
     assert.equal(send(p).classList.contains('queues'), false);
     assert.equal(

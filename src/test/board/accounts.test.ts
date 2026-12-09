@@ -1,5 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it, type TestContext } from 'node:test';
+import { readUsage } from '../../core/claude/usage';
 import { panelStylesheet } from '../../ui/document';
 import { cardView, groupView, openPanel, openThread, stateMessage, threadView } from '../harness';
 
@@ -295,6 +296,25 @@ describe('accounts — nav control', () => {
     // `no 5h limit` and not `none`: the words the nav tip already prints for a
     // window this brand does not have, now that there is room to print them.
     assert.deepEqual(wins(grok), ['5h no 5h limit', 'wk 32%']);
+  });
+
+  it('shows no 5h limit on the Claude row when the usage reply explicitly has no cap', (t) => {
+    const p = openPanel(t);
+    const weekly = { seven_day: { utilization: 22 } };
+
+    for (const [rateLimits, sessionText] of [
+      [weekly, '5h -'],
+      [{ ...weekly, five_hour: null }, '5h no 5h limit']
+    ] as const) {
+      const usage = readUsage({ rate_limits_available: true, rate_limits: rateLimits });
+      p.push(stateMessage([groupView()], { accounts: accountsSignedIn(usage) }));
+      p.window.document.querySelector<HTMLElement>('#nav .lim')?.click();
+      const claude = [...p.window.document.querySelectorAll('.acct')].find((row) =>
+        row.textContent?.includes('Claude')
+      );
+      assert.deepEqual(wins(claude), [sessionText, 'wk 22%']);
+      p.window.document.querySelector<HTMLElement>('#nav .lim')?.click();
+    }
   });
 
   // The tip has dated its reading since the host began stamping every one of

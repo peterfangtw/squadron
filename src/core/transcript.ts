@@ -7,6 +7,7 @@
 
 import * as path from 'path';
 import type { WarmTurn } from './model';
+import * as workflowChat from './workflows/chat_receipt';
 
 /**
  * One thing the thread shows. The CLI writes skill bodies and interrupt notices
@@ -49,6 +50,7 @@ export type Authored = {
    * redraws it.
    */
   role: 'user' | 'assistant' | 'cli' | 'wait' | 'warm';
+  workflowLaunch?: WorkflowLaunchView;
   /**
    * A `cli` turn that is a slash command's own output rather than the CLI
    * speaking where the model failed to. A flag and not a role, because the
@@ -140,7 +142,7 @@ export type Block = { text: string; summarized?: true } | { call: ToolCall };
  * One tool call, and what it returned. Held as the CLI wrote it — the wording of
  * a row is `ui/activity.ts`'s decision. What this side owns is the size: a
  * `Write` carries a whole file, and this parse is cached and re-shipped on every
- * poll, so `input` is scrubbed and `output` truncated on the way in.
+ * poll, so `input` is scrubbed and ordinary `output` truncated on the way in.
  */
 export type ToolCall = {
   /** The CLI's own `tool_use.id`. Every result on this machine names one, so
@@ -150,7 +152,7 @@ export type ToolCall = {
   name: string;
   /** The input, bounded: strings cut, arrays cut, depth capped. */
   input?: Record<string, unknown>;
-  /** What the call returned, cut to `MAX_OUTPUT`. Absent while it is still
+  /** What the call returned, capped by `cutOutput`. Absent while it is still
    *  running — 2 calls in 2533 are in that state at any moment — and absent for
    *  one whose result sits outside the window this read covers. */
   output?: string;
@@ -231,7 +233,7 @@ export type Marker = {
 export const MAX_OUTPUT = 180;
 
 /**
- * Output as a thread keeps it: trimmed, cut to `MAX_OUTPUT` with an ellipsis
+ * Ordinary output as a thread keeps it: trimmed, cut to `MAX_OUTPUT` with an ellipsis
  * as the only mark of the cut, and nothing for blank text. Every brand's
  * reader decodes its own shape first and cuts here, so a call row does not
  * change length when the dock swaps sources.
@@ -241,6 +243,13 @@ export function cutOutput(text: string): string | undefined {
   if (!trimmed) {
     return undefined;
   }
+  // Workflow receipts arrive through the same result channel as ordinary stdout.
+  return workflowChat.readStepReceipts(trimmed) ? trimmed : previewOutput(trimmed);
+}
+
+export function previewOutput(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
   return trimmed.length > MAX_OUTPUT ? trimmed.slice(0, MAX_OUTPUT) + '…' : trimmed;
 }
 

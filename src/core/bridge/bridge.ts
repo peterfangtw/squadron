@@ -86,8 +86,9 @@ export type BridgeOptions = {
   /** A person turned Remote on: the kept watermark is dropped, so nothing
    *  sent while it was off is caught up (forward-only). */
   fresh?: boolean;
-  /** Registers the engine's own retries (reactions and incoming writes) with
-   *  the Reconciler, apart from the routing pass. */
+  /** Registers the engine's own retries (reactions, incoming writes and a
+   *  short catch-up's read again) with the Reconciler, apart from the routing
+   *  pass. */
   register?: Register;
   holder?: import('../remote/holder').Holder;
 };
@@ -225,6 +226,8 @@ export class Bridge {
       serial: (step) => void this.serial(step),
       replay: (events) => this.replay(events),
       seen: () => this.messages.keptIds(),
+      now: () => this.now(),
+      armed: () => this.armRetries(),
       log: (line) => this.log(line)
     });
     this.retryTenant = options.register?.('remote retries', () => {
@@ -543,23 +546,25 @@ export class Bridge {
   private retryDue(now: number): void {
     void this.retryIncomingWrites();
     this.messages.reactions.tick(now);
+    this.catchUp.retryDue(now, this.linkKind === 'connected');
   }
 
   private armRetries(): void {
     if (!this.stopped) this.retryTenant?.schedule(this.retryDeadline());
   }
 
-  /** When a reaction or an incoming write is next due to be tried again. */
+  /** When a reaction, an incoming write or a catch-up is next due to be
+   *  tried again. */
   private retryDeadline(): number | undefined {
-    const reaction = this.messages.reactions.nextDeadline();
     const incoming = this.messages.access.needsRetry()
       ? this.now() + status.REACTION_RETRY_MS
       : undefined;
-    return reaction === undefined
-      ? incoming
-      : incoming === undefined
-        ? reaction
-        : Math.min(reaction, incoming);
+    const times = [
+      this.messages.reactions.nextDeadline(),
+      incoming,
+      this.catchUp.nextRetry()
+    ].filter((at) => at !== undefined);
+    return times.length === 0 ? undefined : Math.min(...times);
   }
 
   /** The earliest held prompt's expiry or lifetime's end, for the routing

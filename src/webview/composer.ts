@@ -21,7 +21,6 @@ import { isOpen, render, toggleDrawer } from './workflow_overview_drawer';
 import { picker } from './picker';
 import { resolveModel } from '../core/model_names';
 import { isMidTurn, sameSessionStart } from '../core/model';
-import { icon } from '../ui/icons';
 
 const nativeInput = composeInput.mount({
   input,
@@ -979,23 +978,15 @@ export function renderSend(): void {
   const ctx = chats.context(ui.state);
   const mine = ctx?.thread;
   const queues = !!mine && ctx?.canSend === true && isMidTurn(mine.status);
-  // One label for the accessible name and the hint. The button holds an icon,
-  // so reading its text would name neither.
-  const label = ctx?.starting
-    ? 'Starting'
-    : ctx && !ctx.bound
-      ? 'Start'
-      : queues
-        ? 'Queue'
-        : 'Send';
+  const label = ctx?.starting ? 'Starting' : queues ? 'Queue' : 'Send';
   send.setAttribute('aria-label', label);
-  // A start in flight says so where the reader just pressed: the spinner
-  // replaces the arrow, and the box is disabled, so the hint is hidden. This
-  // runs on every keystroke and push, so the glyph is swapped only when it
-  // changes: a press on a replaced node never becomes a click.
   if (ctx?.starting) {
     if (!send.querySelector('.spinner')) send.replaceChildren(el('div', 'spinner'));
-  } else if (!send.querySelector('svg')) send.innerHTML = icon('arrowUp', 15);
+  } else if (send.textContent !== label) send.textContent = label;
+
+  const handoff = $('chat-handoff') as HTMLButtonElement;
+  handoff.hidden = !mine?.owned;
+  handoff.disabled = !!mine && chats.openInFlight(mine.fullCwd);
   const ghost = document.querySelector<HTMLElement>('.hintkeys span');
   if (ghost) ghost.textContent = ` ${label.toLowerCase()} · ⇧↵ newline`;
   send.classList.toggle('queues', queues);
@@ -1026,8 +1017,7 @@ export function renderSend(): void {
 /**
  * The permission mode, after the model and, when the model has one, after
  * effort. A draft has no thread, so the mode the last session left is cleared.
- * Kept in place across paints, as Send's glyph is: a replaced node drops the
- * tip hovering it.
+ * Kept in place across paints because a replaced node drops its tooltip.
  */
 function placeMode(): void {
   const shown = document.querySelector<HTMLElement>('#ctools .mode');

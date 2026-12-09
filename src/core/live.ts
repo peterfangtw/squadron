@@ -38,10 +38,16 @@ import { delivered } from './coordination/send';
 import { DEFAULT_WARM_POLICY, type WarmPolicy } from './warm_policy';
 
 /** One message inside a merged row, as it was held. */
-export type QueuedPart = { id: string; text: string; images?: ImageBlock[]; correlation?: string };
+export type QueuedPart = {
+  id: string;
+  text: string;
+  images?: ImageBlock[];
+  correlation?: string;
+  workflowLaunch?: WorkflowLaunchView;
+};
 
 /** What a row says, as the wire and the record read it. */
-export type QueuedContent = Pick<QueuedMessage, 'text' | 'images' | 'parts'>;
+export type QueuedContent = Pick<QueuedMessage, 'text' | 'images' | 'parts' | 'workflowLaunch'>;
 
 /**
  * One message the panel is holding for an owned session, not yet written to the
@@ -60,6 +66,7 @@ export type QueuedMessage = {
    * separate blocks so authors remain legible; unwrapMessage refuses text with two wrappers.
    */
   parts?: QueuedPart[];
+  workflowLaunch?: WorkflowLaunchView;
   /** Inline image blocks, same shape `userMessage` takes. Absent when plain. */
   images?: ImageBlock[];
   /** Epoch ms when the reader submitted it. */
@@ -1032,6 +1039,7 @@ export function mergeQueued(state: LiveState, skip?: ReadonlySet<string>): LiveS
                 id: q.id,
                 text: q.text,
                 ...(q.correlation ? { correlation: q.correlation } : {}),
+                ...(q.workflowLaunch ? { workflowLaunch: q.workflowLaunch } : {}),
                 ...(q.images ? { images: q.images } : {})
               }
             ]

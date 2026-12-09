@@ -215,6 +215,29 @@ export const css = /* css */ `
   #thread.resizing .turn { content-visibility: auto; contain-intrinsic-size: auto 140px; }
   .who { font-size: var(--av-fs-sm); text-transform: uppercase; letter-spacing: .06em;
          color: var(--av-fg-3); }
+  .workflow-chat-event { min-width: 0; padding: 0 8px; border: 1px solid var(--av-border);
+                         border-radius: 4px; color: var(--av-fg-2); font-size: var(--av-fs-md); }
+  .workflow-chat-event.workflow-chat-launch { margin-inline-start: 11px; background: var(--av-code-bg); }
+  .workflow-chat-event summary { min-height: 32px; padding: 4px 0; cursor: pointer;
+                                 display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px;
+                                 list-style: none; }
+  .workflow-chat-event summary::-webkit-details-marker { display: none; }
+  .workflow-chat-event summary::before { content: ''; flex: none; width: 5px; height: 5px;
+                                         margin: 0 4px 0 2px; transform: rotate(-45deg);
+                                         border: solid currentColor; border-width: 0 1px 1px 0; }
+  .workflow-chat-event[open] summary::before { transform: rotate(45deg); }
+  .workflow-chat-event summary:hover { background: var(--av-hover); }
+  .workflow-chat-event summary:focus-visible { outline: 1px solid var(--av-focus); }
+  .workflow-chat-event summary strong { color: var(--av-fg); overflow-wrap: anywhere; }
+  .workflow-chat-queued { color: var(--av-fg-2); font-size: var(--av-fs-md); }
+  .workflow-chat-state { margin-inline-start: auto; }
+  .workflow-chat-state.working-step { color: var(--av-link); }
+  .workflow-chat-event .workflow-chat-instruction, .workflow-chat-source {
+    margin: 0; padding: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .workflow-chat-event.workflow-chat-step .workflow-chat-instruction {
+    border-top: 1px solid var(--av-border); color: var(--av-fg); }
+  .workflow-chat-event.workflow-chat-launch pre.workflow-chat-instruction {
+    margin-bottom: 8px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .turn.user .body { border-left: 2px solid var(--av-blue); padding-left: 9px; }
   /* The body rule kept a raw typed string. The row is formatted prose, so a paragraph takes pre-wrap from the p rule below. */
   .turn.send-failed .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

@@ -58,5 +58,6 @@ export const scenarios: readonly string[] = [
   'workflow_wait.smoke',
   'wait_deadline.smoke',
   'workflow_examples.smoke',
+  'workflow_transcript.smoke',
   'folderless.smoke'
 ];

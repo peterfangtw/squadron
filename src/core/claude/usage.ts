@@ -54,7 +54,7 @@ export function readUsage(payload: unknown): RateLimits | undefined {
   if (answer?.rate_limits_available === false) {
     return undefined;
   }
-  return foldRateLimits(answer?.rate_limits);
+  return foldRateLimits(answer?.rate_limits, answer?.rate_limits_available === true);
 }
 
 /**
@@ -101,10 +101,15 @@ function eventWindow(value: unknown): Reading | undefined {
  * every time.
  */
 function foldRateLimits(
-  limits: { five_hour?: unknown; seven_day?: unknown } | null | undefined
+  limits: { five_hour?: unknown; seven_day?: unknown } | null | undefined,
+  available: boolean
 ): RateLimits | undefined {
-  const session = readWindow(limits?.five_hour);
   const weekly = readWindow(limits?.seven_day);
+  // A verified Ultra snapshot explicitly nulls five_hour (claude/protocol.md).
+  const session =
+    available && weekly && limits?.five_hour === null
+      ? { pct: null }
+      : readWindow(limits?.five_hour);
   if (!session && !weekly) return undefined;
   return {
     windows: [
@@ -116,7 +121,7 @@ function foldRateLimits(
 
 function readWindow(value: unknown): Reading | undefined {
   const window = value as { utilization?: unknown; resets_at?: unknown } | undefined;
-  if (typeof window?.utilization !== 'number') {
+  if (typeof window?.utilization !== 'number' || !Number.isFinite(window.utilization)) {
     return undefined;
   }
   const at = typeof window.resets_at === 'string' ? Date.parse(window.resets_at) : NaN;

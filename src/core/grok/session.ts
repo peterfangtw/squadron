@@ -326,8 +326,8 @@ export class GrokSession implements SessionHandle {
     // Handshake says false; the wire takes them. See `promptBlocks`.
     images: true,
     pending: () => !this.drainable() || this.live.queued.length > 0,
-    send: (text, images, describe, ahead, target, correlation, admission) =>
-      this.send(text, images, describe, ahead, target, correlation, admission),
+    send: (text, images, describe, ahead, target, correlation, admission, workflowLaunch) =>
+      this.send(text, images, describe, ahead, target, correlation, admission, workflowLaunch),
     dismiss: (id) => this.dismiss(id),
     sendNow: () => this.sendNow()
   };
@@ -770,7 +770,8 @@ export class GrokSession implements SessionHandle {
     ahead = false,
     target?: SendTarget,
     correlation?: string,
-    replyAdmission?: ReplyAdmission
+    replyAdmission?: ReplyAdmission,
+    workflowLaunch?: WorkflowLaunchView
   ): void | Promise<void> {
     const effort = target?.effort?.trim();
     const hold = () => {
@@ -779,6 +780,7 @@ export class GrokSession implements SessionHandle {
         id: randomUUID(),
         ...(messageFacts.isCorrelation(correlation) ? { correlation } : {}),
         ...(replyAdmission ? { replyAdmission } : {}),
+        ...(workflowLaunch ? { workflowLaunch } : {}),
         text,
         images: images.length ? [...images] : undefined,
         queuedAt: Date.now(),

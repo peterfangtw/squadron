@@ -6,6 +6,13 @@ import { readHeard, writeHeard, type Heard } from './store';
  *  queue behind it, so it is one call's own bound (`CALL_MS`) and no more. */
 export const CATCH_UP_MS = 30_000;
 
+/** How long after a catch-up that fell short it reads once more while the
+ *  link holds (a duration). A link that stays up never returns, and a message
+ *  older than `LATE_MS` (15 min) is refused as late, so without this one a
+ *  missed message waits out its window. A minute because a messenger may
+ *  hold an app's history reads to one a minute. */
+export const CATCH_UP_RETRY_MS = 60_000;
+
 /** What CatchUp needs of the engine: never the engine itself. */
 export type CatchUpPort = {
   backlog: Messenger['backlog'];
@@ -20,6 +27,9 @@ export type CatchUpPort = {
   replay(events: readonly Inbound[]): Promise<void>;
   /** The ids to keep beside the watermark. */
   seen(): Heard['seen'];
+  now(): number;
+  /** The read again's time changed: `nextRetry` answers it. */
+  armed(): void;
   log(line: string): void;
 };
 
@@ -41,6 +51,8 @@ export class CatchUp {
    *  start from the same watermark. */
   private reads = 0;
   private readonly reading = new Set<AbortController>();
+  /** When a catch-up that fell short reads again, once, if the link holds. */
+  private retryAt: number | undefined;
   private stopped = false;
 
   constructor(private readonly port: CatchUpPort) {}
@@ -68,6 +80,25 @@ export class CatchUp {
    * it; the deduper drops a live copy of a message the read already routed.
    */
   returned(): void {
+    this.retryAt = undefined;
+    this.begin(true);
+  }
+
+  /** When a catch-up that fell short is next read again. */
+  nextRetry(): number | undefined {
+    return this.retryAt;
+  }
+
+  /** Reads again from the same floor once its time comes, unless the link is
+   *  down: its return reads instead. */
+  retryDue(now: number, linked: boolean): void {
+    if (this.retryAt === undefined || now < this.retryAt) return;
+    this.retryAt = undefined;
+    this.port.armed();
+    if (linked) this.begin(false);
+  }
+
+  private begin(mayRetry: boolean): void {
     const backlog = this.port.backlog;
     if (!backlog || this.heard === undefined || this.stopped) return;
     const after = this.unread ?? this.heard;
@@ -79,8 +110,9 @@ export class CatchUp {
       if (!result.ok) {
         this.unread = Math.min(this.unread ?? after, after);
         if (!this.stopped) {
+          const when = this.fellShort(n, mayRetry);
           this.port.log(
-            `Remote: could not read what the link missed, read again on its return: ${message(result.error)}`
+            `Remote: could not read what the link missed, read again ${when}: ${message(result.error)}`
           );
         }
         return;
@@ -88,8 +120,9 @@ export class CatchUp {
       const { found, admitted } = result;
       if (found.missed > 0) {
         this.unread = Math.min(this.unread ?? after, after);
+        const when = this.fellShort(n, mayRetry);
         this.port.log(
-          `Remote: could not read ${found.missed} conversation(s) the link missed, read again on its return`
+          `Remote: could not read ${found.missed} conversation(s) the link missed, read again ${when}`
         );
       }
       await this.port.replay(found.events.filter((e) => admitted.delete(e.id)));
@@ -98,6 +131,15 @@ export class CatchUp {
         await this.keep();
       }
     });
+  }
+
+  /** Schedules the one read again a link return earns, unless a newer
+   *  catch-up has begun: that one owns the floor. Answers when it reads. */
+  private fellShort(n: number, mayRetry: boolean): string {
+    if (!mayRetry || this.stopped || n !== this.reads) return 'on its return';
+    this.retryAt = this.port.now() + CATCH_UP_RETRY_MS;
+    this.port.armed();
+    return 'in a minute';
   }
 
   /** A message at `at` began routing: the watermark moves to it. */
@@ -115,6 +157,7 @@ export class CatchUp {
   /** Abandons every read in flight. What one answers later is dropped. */
   stop(): void {
     this.stopped = true;
+    this.retryAt = undefined;
     for (const controller of this.reading) controller.abort();
   }
 

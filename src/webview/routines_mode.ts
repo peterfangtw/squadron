@@ -416,12 +416,12 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     });
   };
   const task = dom.el('div', 'compose-root routine-input');
-  task.innerHTML = markup.composeInputMarkup(
-    `routine-${buffer.id}-`,
-    'Describe the recurring task…'
-  );
+  task.innerHTML = markup.composeInputMarkup({
+    prefix: `routine-${buffer.id}-`,
+    label: 'Describe the recurring task…',
+    submit: false
+  });
   task.querySelector('.hintkeys')?.remove();
-  task.querySelector('.compose-send')?.remove();
   const blocked = dom.el('div', 'routine-error');
   const native = input.mount({
     input: dom.q(task, '.compose-editor'),

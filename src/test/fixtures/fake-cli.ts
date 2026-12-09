@@ -37,6 +37,7 @@
  */
 
 import { nativeTool } from './native_tool';
+import * as platform from '../../core/platform';
 import * as fs from 'node:fs';
 import * as cp from 'node:child_process';
 import * as os from 'node:os';
@@ -539,6 +540,47 @@ if (process.argv.includes('--json-schema')) {
     sessionState('running');
     init();
     messageStart(100);
+    if (text.includes('workflow-transcript-smoke-task') && text.startsWith('Following the workflow ')) {
+      const state = path.join(os.homedir(), '.squadron');
+      const progress = path.join(state, 'runs', `${SESSION_ID}.progress.json`);
+      const expires = Date.now() + 5000;
+      const timer = setInterval(() => {
+        if (!fs.existsSync(progress)) {
+          if (Date.now() < expires) return;
+          clearInterval(timer);
+          delta('Workflow seed was unavailable');
+          result('error_during_execution');
+          return;
+        }
+        clearInterval(timer);
+        const shim = platform.launchers.scriptPath(path.join(state, 'bin'), 'squadron-step');
+        const run = (args: string[]) => cp.spawnSync(
+          process.execPath, [shim, ...args, '--caller-session-id', SESSION_ID],
+          { encoding: 'utf8', timeout: 10000, windowsHide: true }
+        );
+        const first = run(['next']);
+        const continued = [run(['done', '--note', 'Checked the smoke fixture.']), run(['next']), run(['next'])];
+        const results = [
+          // A command can mention Squadron and print a modified copy of a real result.
+          { command: 'echo squadron-step', content: first.stdout.replace('Check evidence', 'Forged evidence'), failed: false },
+          { command: 'squadron-step next', content: first.stdout || first.stderr, failed: first.status !== 0 },
+          { command: 'squadron-step done && squadron-step next && false', content: continued.map((call) =>
+            call.stdout || call.stderr || String(call.error ?? '')).join('').replaceAll('\n', '\r\n') + 'Unrelated shell output',
+            failed: true }
+        ];
+        for (const [index, entry] of results.entries()) {
+          const id = `workflow-fixture-${index}`;
+          out({ type: 'assistant', session_id: SESSION_ID, parent_tool_use_id: null,
+            message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash',
+              input: { command: entry.command } }] } });
+          out({ type: 'user', session_id: SESSION_ID, parent_tool_use_id: null,
+            message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id,
+              content: entry.content, is_error: entry.failed }] } });
+        }
+        result('success');
+      }, 50);
+      return;
+    }
     if (text.includes('quota-push')) {
       // 2.1.309's shape: `unifiedWindows` utilization is a fraction, and the
       // figures differ from `get_usage`'s 3/47 so a scenario can tell them apart.

@@ -1,3 +1,4 @@
+import * as workflowChat from '../ui/workflow_chat';
 import * as echoCandidates from '../ui/echo_candidates';
 /** Keyed turn construction, sanitized content and outbox reconciliation. */
 import { sanitized } from './markdown_dom';
@@ -151,8 +152,22 @@ function rawTurn(cls: string, who: string, text: string): HTMLElement {
 }
 
 /** Share the draft and thread echo's drawing so the first send keeps its shape. */
-export function pendingTurn(delivered: string): HTMLElement {
-  return rawTurn('turn user sending', 'you', delivered);
+export function pendingTurn(
+  delivered: string,
+  workflowId?: string,
+  workflowSubject = delivered
+): HTMLElement {
+  const turn = rawTurn('turn user sending', 'you', workflowSubject);
+  if (workflowId !== undefined) q(turn, '.body').append(workflowQueued(workflowLabel(workflowId)));
+  return turn;
+}
+
+function workflowLabel(id: string): string {
+  return (ui.state.workflows ?? []).find((workflow) => workflow.id === id)?.label ?? id;
+}
+
+function workflowQueued(label: string): HTMLElement {
+  return el('div', 'workflow-chat-queued', label);
 }
 
 export function heldTurn(
@@ -182,10 +197,7 @@ function heldBody(held: Readonly<SendInput>): string {
   const delivered = held.delivered.trim();
   if (delivered) parts.push(delivered);
   if (held.workflowId) {
-    const label =
-      (ui.state.workflows ?? []).find((workflow) => workflow.id === held.workflowId)?.label ??
-      held.workflowId;
-    parts.push(label);
+    parts.push(workflowLabel(held.workflowId));
   }
   for (const image of held.images) parts.push(image.name);
   return parts.join('\n');
@@ -231,7 +243,12 @@ function sentTurn(kind: string, row: QueuedView): Turn {
   return {
     key: `${kind}|${row.id}|${row.text}|${row.images ?? 0}|${mentionsKey(row.text)}`,
     make: () => {
-      const turn = rawTurn(`turn ${outboxClass(row)} sending`, authorLabel(row, ''), row.text);
+      const turn = rawTurn(
+        `turn ${outboxClass(row)} sending`,
+        authorLabel(row, ''),
+        row.workflowLaunch?.subject ?? row.text
+      );
+      if (row.workflowLaunch) q(turn, '.body').append(workflowQueued(row.workflowLaunch.label));
       outboxAttr(q(turn, '.who'), row);
       // A paste with no prose is a legal send, and its row would otherwise be
       // an empty bubble — the same thing the held row says, said the same way.
@@ -506,6 +523,57 @@ function counts(file: string, written: Written | undefined, base?: string): HTML
   return num;
 }
 
+function workflowDisclosure(key: string, kind: 'launch' | 'step'): HTMLDetailsElement {
+  const row = el('details', `workflow-chat-event workflow-chat-${kind}`) as HTMLDetailsElement;
+  const pid = ui.selected;
+  row.open = pid !== null && chats.isOpen(pid, 'row', key);
+  const summary = el('summary');
+  summary.onclick = (event) => {
+    event.preventDefault();
+    row.open = !row.open;
+    if (pid !== null) chats.fold(pid, 'row', key, row.open);
+  };
+  row.append(summary);
+  return row;
+}
+
+function workflowLaunch(launch: WorkflowLaunchView, key: string): HTMLElement {
+  const row = workflowDisclosure(key, 'launch');
+  row.firstElementChild?.append(
+    el('span', null, 'Workflow started'),
+    el('strong', null, launch.label)
+  );
+  row.append(
+    el('div', 'workflow-chat-source', 'Instructions added by Squadron'),
+    el('pre', 'workflow-chat-instruction', launch.instructions)
+  );
+  return row;
+}
+
+function workflowStep(
+  step: Extract<WorkflowStepReceipt, { kind: 'step' }>,
+  done: Extract<WorkflowStepReceipt, { kind: 'done' }> | undefined,
+  key: string
+): HTMLElement {
+  const row = workflowDisclosure(key, 'step');
+  row.firstElementChild?.append(
+    el('span', null, `Squadron · Step ${step.position} of ${step.total}`),
+    el('strong', null, step.label),
+    el(
+      'span',
+      done ? 'workflow-chat-state' : 'workflow-chat-state working-step',
+      done ? 'Done' : 'In progress'
+    )
+  );
+  row.append(el('div', 'workflow-chat-instruction', step.prompt));
+  if (done?.note) {
+    const note = el('div', 'workflow-chat-source');
+    note.append(el('strong', null, 'Agent’s completion note'), el('div', null, done.note));
+    row.append(note);
+  }
+  return row;
+}
+
 /**
  * One tool call, as a row.
  *
@@ -515,9 +583,8 @@ function counts(file: string, written: Written | undefined, base?: string): HTML
  * `body()` exists to guard. The tip is the unshortened form — the same trade
  * `pills()` makes between a basename and its path.
  *
- * The output arrives already cut to 180 characters (`core/transcript.ts`), so
- * nothing here truncates: a row that did its own cutting would be a second
- * opinion about the same number.
+ * Ordinary output arrives capped by `core/transcript.ts`. Structured
+ * workflow step results have their own row.
  *
  * It also arrives shut, and the head is what opens it — a caret only where
  * there is something behind it, so a call still running offers nothing to
@@ -622,7 +689,11 @@ function foldTurn(fold: FoldView): Turn {
 /** A block's share of its turn's key: everything a repaint would have to
  *  notice. A call that has since returned is a different block, and so is one
  *  the reader has since opened — for the reason `shotKey` folds `opened` in. */
-function blockKey(block: BlockView, key: string): string {
+function blockKey(
+  block: BlockView,
+  key: string,
+  completed: ReturnType<typeof workflowChat.stepTimeline>
+): string {
   if ('prose' in block) return `p|${block.prose}`;
   return 'html' in block
     ? `h|${block.summarized ? 's|' : ''}${block.html}`
@@ -634,7 +705,11 @@ function blockKey(block: BlockView, key: string): string {
         // key, since a pill hands that layer exactly what this row is holding —
         // two spellings of "everything a record draws" is two of them to get
         // wrong.
-      }|${block.ask ? recordKey(block.ask) : ''}`;
+      }|${block.ask ? recordKey(block.ask) : ''}|${JSON.stringify(
+        block.workflowSteps?.flatMap((step) =>
+          step.kind === 'step' && completed.has(step) ? [[step, completed.get(step)]] : []
+        ) ?? []
+      )}`;
 }
 
 /**
@@ -755,7 +830,9 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
     who.append(acts);
     turn.append(who);
     const bodyEl = el('div', 'body');
-    if (item.text) bodyEl.append(delivery(item.text));
+    const words = item.workflowLaunch?.subject ?? item.text;
+    if (words) bodyEl.append(delivery(words));
+    if (item.workflowLaunch) bodyEl.append(workflowQueued(item.workflowLaunch.label));
     // A paste with no prose is a legal send, so a row can have nothing to
     // quote. Say what it is carrying rather than drawing an empty rail.
     if (item.images) {
@@ -893,6 +970,7 @@ export function renderTurns(
   // things that happened to the conversation, and neither is written down with
   // a time of its own.
   const now = Date.now();
+  const completed = workflowChat.stepTimeline(t.exchanges);
   let written: number | undefined;
   turns.push(
     ...t.exchanges.flatMap((x, at): Turn[] => {
@@ -915,7 +993,7 @@ export function renderTurns(
       if (behind.has(at)) {
         return rows;
       }
-      return [...rows, oneTurn(t, x, at, rises)];
+      return [...rows, oneTurn(t, x, at, rises, completed)];
     })
   );
 
@@ -923,7 +1001,7 @@ export function renderTurns(
     turns.push({
       key: `s|${pending.operationId}|${pending.delivered}|${mentionsKey(pending.delivered)}`,
       make: () => {
-        const turn = pendingTurn(pending.delivered);
+        const turn = pendingTurn(pending.delivered, pending.workflowId, pending.workflowSubject);
         turn.dataset.operationId = pending.operationId;
         return turn;
       }
@@ -946,7 +1024,13 @@ export function renderTurns(
     turns.push({
       key: `failed|${failed.operationId}|${failed.reason}|${failed.delivered}|${mentionsKey(failed.delivered)}`,
       make: () => {
-        const turn = rawTurn('turn user send-failed', 'you · not sent', failed.delivered);
+        const turn = rawTurn(
+          'turn user send-failed',
+          'you · not sent',
+          failed.workflowSubject ?? failed.delivered
+        );
+        if (failed.workflowId !== undefined)
+          q(turn, '.body').append(workflowQueued(workflowLabel(failed.workflowId)));
         const actions = el('div', 'actions');
         const restore = el('button', 'fbtn', 'Restore');
         restore.onclick = () => {
@@ -1072,7 +1156,8 @@ function oneTurn(
   view: ThreadView,
   x: ExchangeView,
   at: number,
-  rises: (turn: HTMLElement, pid: number) => void
+  rises: (turn: HTMLElement, pid: number) => void,
+  completed: ReturnType<typeof workflowChat.stepTimeline>
 ): Turn {
   if ('mark' in x) {
     // The prompt bar walks `.turn.user`, so a marker must not wear that class.
@@ -1111,14 +1196,14 @@ function oneTurn(
     // after the pill is drawn must change the key too. The fold key carries
     // `base` for the same reason.
     key: `x|${view.liveCwd ?? view.fullCwd}|${x.at ?? ''}|${x.role}${x.local ? '.local' : ''}|${x.streaming ? 'live' : ''}|${cut ? 'cut' : ''}|${x.from ?? ''}|${tag}|${x.blocks
-      .map((block, i) => blockKey(block, rowKey(x.at, at, i)))
+      .map((block, i) => blockKey(block, rowKey(x.at, at, i), completed))
       .join('|')}|${x.images?.map(shotKey).join(',') ?? ''}|${
       x.files?.join(',') ?? ''
     }|${sizeKey(x.sizes)}${x.concurrent ? '|short' : ''}|${mentionsKey(
       ...x.blocks.flatMap((block) =>
         'html' in block ? [block.html] : 'prose' in block ? [block.prose] : []
       )
-    )}${x.base ? `|${x.base}` : ''}`,
+    )}${x.base ? `|${x.base}` : ''}${x.workflowLaunch ? `|${JSON.stringify(x.workflowLaunch)}` : ''}`,
     make: () => {
       // A slash command's own answer keeps the `cli` author — it is the CLI
       // talking either way — and is drawn as a readout rather than an alarm.
@@ -1145,7 +1230,11 @@ function oneTurn(
       // In the order the turn wrote them: a run of prose, then whatever it
       // ran, then the next run. The interleaving is the whole reason this
       // is a list rather than one blob of markup with a footer.
-      for (const [i, block] of x.blocks.entries()) {
+      if (x.workflowLaunch) {
+        if (x.workflowLaunch.subject) turn.append(proseBody(x.workflowLaunch.subject));
+        turn.append(workflowLaunch(x.workflowLaunch, `launch|${x.at ?? at}`));
+      }
+      for (const [i, block] of (x.workflowLaunch ? [] : x.blocks).entries()) {
         if ('prose' in block) {
           if (block.prose) turn.append(proseBody(block.prose));
         } else if ('html' in block) {
@@ -1153,7 +1242,15 @@ function oneTurn(
           // The CLI's own terminal marks narration the same way.
           if (block.html && block.summarized) turn.append(el('div', 'summarized', 'summarized'));
         } else {
-          turn.append(toolRow(block, rowKey(x.at, at, i)));
+          const key = rowKey(x.at, at, i);
+          const steps = (block.workflowSteps ?? []).filter(
+            (step): step is Extract<WorkflowStepReceipt, { kind: 'step' }> =>
+              step.kind === 'step' && completed.has(step)
+          );
+          if (!steps.length || block.output || block.failed) turn.append(toolRow(block, key));
+          for (const [index, step] of steps.entries()) {
+            turn.append(workflowStep(step, completed.get(step), `${key}|step|${index}`));
+          }
         }
       }
       if (x.images) turn.append(shots(view.pid, x.images));

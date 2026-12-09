@@ -30,8 +30,9 @@
  * it guarded. Don't re-add any of them off the doc row; re-measure first.
  */
 
+import * as workflowChat from '../core/workflows/chat_receipt';
 import { readAnswers } from '../core/answers';
-import { ToolCall, WRITES } from '../core/transcript';
+import { previewOutput, ToolCall, WRITES } from '../core/transcript';
 import { shorten } from './text';
 
 /** One call's words: what it did, and the one thing it did it to. */
@@ -272,10 +273,17 @@ export function activity(call: { name: string; input?: unknown }): Activity {
  * — a view that states them differently in the panel and in the tests is a view
  * with two shapes.
  */
-export function toolView(call: ToolCall): ToolView {
+export function toolView(call: ToolCall, sessionId?: string): ToolView {
+  const captured =
+    call.name === 'Bash' && call.output !== undefined && sessionId
+      ? workflowChat.readStepReceipts(call.output, sessionId)
+      : undefined;
+  const output =
+    previewOutput(captured?.output ?? call.output ?? '') ?? (call.output === '' ? '' : undefined);
   return {
     ...activity(call),
-    ...(call.output !== undefined ? { output: call.output } : {}),
+    ...(output !== undefined ? { output } : {}),
+    ...(captured ? { workflowSteps: captured.receipts } : {}),
     ...(call.failed ? { failed: true } : {}),
     // Resolved here rather than shipped as the CLI keyed it: matching a label
     // against an option list is `core/answers.ts`'s knowledge, and the webview

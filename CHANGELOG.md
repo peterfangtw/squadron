@@ -9,6 +9,23 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.44
+
+- Security updates for Remote's Slack connection and for how chat renders messages.
+
+## 0.6.43
+
+- Accounts shows weekly usage for Claude accounts without a five-hour cap.
+
+## 0.6.42
+
+- Chat shows when you launch a workflow. Expand each served step to read its instructions and completion note in conversation order.
+
+## 0.6.41
+
+- Use **Handoff** beside **Send** to open a new session draft with a link to the current conversation. If a draft already exists for the folder, Handoff opens it with its text intact.
+- Remote retries an incomplete catch-up after reconnecting, so missed messages can arrive while the connection stays open.
+
 ## 0.6.40
 
 - New Codex sessions using Sol 6.2 or Astra 6.2 default to medium reasoning effort.

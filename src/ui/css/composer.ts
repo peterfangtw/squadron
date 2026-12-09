@@ -1061,25 +1061,25 @@ export const css = /* css */ `
   /* Composer is the panel bottom — menu opens upward, same trap as #wattach
      above and #bottomhub over the board. */
   :is(#hintrow, .compose-footer) .fmenu { top: auto; bottom: calc(100% + 6px); }
-  /* The same filled button .cta and .pallow are, written out for the reason
-     they are written out from each other: it is a long way from either, and the
-     three are the panel's one "this is the ordinary thing to press". A 28px
-     square, the host's send glyph, above the 24px floor SC 2.5.8 puts under
-     anything a pointer must hit. */
-  :is(#send, .compose-send) { flex: none; white-space: nowrap; margin-left: auto;
+  .compose-submit { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+  #chat-handoff { width: 28px; height: 28px; }
+  #chat-handoff[hidden] { display: none; }
+  #chat-handoff:disabled { opacity: .4; cursor: not-allowed; }
+  :is(#send, .compose-send) { flex: none; white-space: nowrap;
           font-family: inherit; font-size: var(--av-fs-md); font-weight: 600;
-          width: 28px; height: 28px; min-height: 0; padding: 0;
+          min-width: 48px; height: 28px; min-height: 0; padding: 0 10px;
           display: inline-flex; align-items: center; justify-content: center;
           border-radius: 6px; cursor: pointer;
           border: 1px solid var(--av-focus);
           background: var(--av-btn-bg); color: var(--av-btn-fg); }
   :is(#send, .compose-send):hover:not(:disabled) { filter: brightness(1.12); }
-  /* The press lands on the button, never on the glyph inside it. */
   :is(#send, .compose-send) > * { pointer-events: none; }
   :is(#send, .compose-send):disabled { opacity: .4; cursor: not-allowed; filter: none; }
   @container chat (max-width: 359px) {
     :is(#composer, .compose-root) { padding-inline: 10px; }
     :is(#hintrow, .compose-footer) { gap: 6px; }
+    #hintrow:has(#chat-handoff:not([hidden])) { flex-wrap: wrap; row-gap: 8px; }
+    #hintrow:has(#chat-handoff:not([hidden])) #ctools { flex: 1 1 100%; flex-wrap: wrap; }
   }
   @container chat (max-width: 279px) {
     :is(#hintrow, .compose-footer) { flex-wrap: wrap; row-gap: 8px; }

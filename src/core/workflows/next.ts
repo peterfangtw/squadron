@@ -10,6 +10,7 @@
  */
 
 import { catalogFor } from '../catalog';
+import type { StepStamp } from './chat_receipt';
 import type { BrandId, Session } from '../model';
 import { LINEAGE_DIR, stepCommand } from '../paths';
 import type * as commands from '../platform/commands';
@@ -63,7 +64,13 @@ export type LaneToOpen = { lane: string; fellBack?: true };
  */
 export type NextDecision =
   /** A step served or reprinted, or the run complete. */
-  | { kind: 'serve'; out: string; unresolved: readonly string[]; write: Progress }
+  | {
+      kind: 'serve';
+      out: string;
+      unresolved: readonly string[];
+      write: Progress;
+      stamp?: StepStamp;
+    }
   /** End `ends` first, then open `opens`, then decide again. */
   | { kind: 'open'; ends: readonly number[]; opens: readonly LaneToOpen[]; write: Progress }
   /** Register a wait over `pids` instead of serving. The blocked step stays pending. */
@@ -310,6 +317,20 @@ function spoken(result: ServeResult): NextDecision {
   return {
     kind: 'serve',
     out: `${result.header}\n\n${result.body}`,
+    ...(result.progress.armedAt !== undefined && result.position > 0
+      ? {
+          stamp: {
+            kind: 'step',
+            session: result.progress.sessionId,
+            run: `${result.progress.workflowId}:${result.progress.armedAt}`,
+            id: result.id,
+            label: result.label,
+            position: result.position,
+            total: result.total,
+            promptLength: result.body.replaceAll('\r\n', '\n').length
+          }
+        }
+      : {}),
     unresolved: result.unresolved,
     write: result.progress
   };

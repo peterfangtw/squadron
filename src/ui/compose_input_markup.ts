@@ -1,7 +1,11 @@
 import * as formatting from './format_controls';
 import { icon } from './icons';
 
-export function composeInputMarkup(prefix = '', label = 'Message this session…'): string {
+export function composeInputMarkup({
+  prefix = '',
+  label = 'Message this session…',
+  submit = true
+}: { prefix?: string; label?: string; submit?: boolean } = {}): string {
   const markup = `      <div class="shell">
         <!-- Formatting for the selection (webview/formatbar.ts), grouped as
              docs/mockups/composer-formatting.html draws it: marks, blocks,
@@ -37,14 +41,14 @@ export function composeInputMarkup(prefix = '', label = 'Message this session…
           <span id="ctools" class="compose-tools">
             <button class="icon compose-attach" id="fattach" data-tip="Attach a file" aria-label="Attach a file" >${icon('paperclip', 13)}</button>
           </span>
-          <!-- No sentence between the controls. The instruction went to the
-               ghost line inside the box, and the two facts that stayed behind
-               were both said better one row up: chat.ts's queueBlock is pinned
-               to the composer divider and states the held count and when it
-               drains itself, and the Escape named a key for #chat-interrupt,
-               which is a visible button on the same predicate. So the row is a
-               clip, the model pill and Send. -->
-          <button id="send" aria-label="Send" class="compose-send">${icon('arrowUp', 15)}</button>
+          ${
+            submit
+              ? `<span class="compose-submit">
+            <button class="icon" id="chat-handoff" type="button" data-tip="Handoff" aria-label="Handoff" hidden>${icon('external')}</button>
+            <button id="send" type="button" aria-label="Send" class="compose-send">Send</button>
+          </span>`
+              : ''
+          }
         </div>
       </div>`;
   return markup

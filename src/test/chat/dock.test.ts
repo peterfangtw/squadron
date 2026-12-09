@@ -934,15 +934,11 @@ describe('the dock on a draft', () => {
     // No protocol field changed. The verb is the accessible name.
     assert.ok(p.window.document.querySelector('#ctools .fpill.model'), 'no model pill');
     const send = p.window.document.getElementById('send');
-    assert.equal(send?.getAttribute('aria-label'), 'Start');
-    assert.equal(send?.textContent, '');
-    assert.deepEqual(
-      [...(send?.querySelectorAll('path') ?? [])].map((path) => path.getAttribute('d')),
-      ['m5 12 7-7 7 7', 'M12 19V5']
-    );
+    assert.equal(send?.getAttribute('aria-label'), 'Send');
+    assert.equal(send?.textContent, 'Send');
     assert.match(
       p.window.document.querySelector('.hintkeys')?.textContent ?? '',
-      /start · ⇧↵ newline/
+      /send · ⇧↵ newline/
     );
   });
 
@@ -991,7 +987,6 @@ describe('the dock on a draft', () => {
     assert.equal(d.getElementById('send')?.getAttribute('aria-label'), 'Starting');
     assert.equal(d.getElementById('send')?.textContent, '');
     assert.ok(d.querySelector('#send .spinner'), 'no spinner in the button');
-    assert.equal(d.querySelector('#send svg'), null, 'the arrow stays beside the spinner');
     assert.match(d.querySelector('.hintkeys')?.textContent ?? '', /starting · ⇧↵ newline/);
   });
 

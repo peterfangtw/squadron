@@ -32,7 +32,8 @@ export type RoutedHandle = {
       ahead?: boolean,
       target?: SendTarget,
       correlation?: string,
-      replyAdmission?: ReplyAdmission
+      replyAdmission?: ReplyAdmission,
+      workflowLaunch?: WorkflowLaunchView
     ): Promise<Act>;
     dismiss(id: string): Promise<Act>;
     sendNow(): Promise<Act>;
@@ -103,10 +104,19 @@ function wrapOwned(
     const messages = handle.messages;
     routed.messages = {
       images: messages.images,
-      async send(text, images, describe, ahead, target, correlation, admission) {
+      async send(text, images, describe, ahead, target, correlation, admission, workflowLaunch) {
         try {
           const pending = messages.pending();
-          await messages.send(text, images, describe, ahead, target, correlation, admission);
+          await messages.send(
+            text,
+            images,
+            describe,
+            ahead,
+            target,
+            correlation,
+            admission,
+            workflowLaunch
+          );
           return {
             ok: true,
             queued: pending ? handle.state.queued.length : 0,
