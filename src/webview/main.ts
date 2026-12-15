@@ -12,8 +12,7 @@ import { refreshMentionSources } from './mentions';
  * This file holds what runs at load: the divider and the message wiring.
  */
 
-import { $ } from './dom';
-import { acceptEnds, applyState, cards, chats, dock, saved, ui, vscode } from './state';
+import { acceptEnds, applyState, cards, chats, ui, vscode } from './state';
 import * as holds from './holds';
 import { onCompositionEnd, onCompositionStart, onMenuBlur, onMenuKey } from './kit';
 import { mountTips, refreshTip } from './tip';
@@ -28,7 +27,7 @@ import * as layers from './layers';
 import { syncMascot } from './mascot';
 import { closeEnded, promoteDraft, select, showDraft } from './dock';
 import { repaintBoard, setDraftRepaint } from './board_repaint';
-import { dockDrag, renderActive, takeImage, tickHead } from './chat';
+import { renderActive, takeImage, tickHead } from './chat';
 
 import {
   relabelBox,
@@ -52,6 +51,7 @@ import { settleRemote } from './remote_sheet';
 import { onLightboxKey } from './lightbox';
 import { renderOnboarding } from './onboarding';
 import * as settings from './settings';
+import * as layout from './layout';
 import { confirmModal } from './confirm_modal';
 // The composer and the dialog boxes mount the prose input; imported here as well
 // for its test seam (`squadronProse`), which `prose.test.ts` mounts editors through.
@@ -59,47 +59,9 @@ import './prose';
 
 let defaultDraftInitialized = false;
 
-// ---- resizable divider -----------------------------------------------------
+// ---- the dock's side and width -------------------------------------------
 
-// Half the panel is the dock's ceiling — past it the board is the narrower
-// column, and the cards, not the chat, are what the panel is for. The floor
-// stays a fixed 280px, since a dock thinner than that reads nothing.
-// The ceiling is stated twice on purpose: here, so a drag cannot run the
-// divider off the pointer, and in #dock's max-width, so a window that narrows
-// after the drag is clamped by the browser rather than by a resize listener.
-// A drag applies a width every frame and is read back only once, when it ends:
-// `dockPx` is what the box is wearing, so the end has something to hand over.
-let dragging = false;
-let dockPx = 0;
-
-const setWidth = (px: number): void => {
-  dockPx = Math.max(280, Math.min(px, Math.round(window.innerWidth * 0.5)));
-  dock.style.width = dockPx + 'px';
-  // The box wears the width synchronously; only the memory of it waits. Told to
-  // the host per frame it is a round-trip per frame for a value the drag is
-  // about to replace.
-  if (!dragging) vscode.setState({ dockWidth: dockPx });
-};
-setWidth(saved.dockWidth ?? Math.round(window.innerWidth * 0.36));
-
-$('divider').addEventListener('mousedown', (e) => {
-  e.preventDefault();
-  $('divider').classList.add('dragging');
-  dragging = true;
-  // What the thread does with this, and what it costs unsaid: `dockDrag`.
-  dockDrag(true);
-  const move = (ev: MouseEvent) => setWidth(window.innerWidth - ev.clientX);
-  const up = () => {
-    dragging = false;
-    dockDrag(false);
-    vscode.setState({ dockWidth: dockPx });
-    $('divider').classList.remove('dragging');
-    window.removeEventListener('mousemove', move);
-    window.removeEventListener('mouseup', up);
-  };
-  window.addEventListener('mousemove', move);
-  window.addEventListener('mouseup', up);
-});
+layout.mount();
 
 // ---- the board's width -----------------------------------------------------
 

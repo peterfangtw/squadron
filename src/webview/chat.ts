@@ -18,7 +18,6 @@ import * as turns from './chat_turns';
 import * as scroll from './chat_scroll';
 
 export { sessionLabel, takeImage } from './chat_turns';
-export { dockDrag } from './chat_scroll';
 
 /**
  * Whether the tab is describing a session. Empty, loading, and start come from

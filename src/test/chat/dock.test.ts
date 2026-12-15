@@ -408,14 +408,75 @@ describe('the dock', () => {
     drag(p, 0);
     assert.equal(
       dock?.style.width,
-      Math.round(p.window.innerWidth * 0.5) + 'px',
-      'the dock stops at half, so the list is never the narrower column'
+      p.window.innerWidth - 305 + 'px',
+      'the dock leaves room for the compact board and divider'
     );
   });
 
   it('restores the width it was left at', (t) => {
     const p = openPanel(t, { dockWidth: 480 });
     assert.equal(p.window.document.getElementById('dock')?.style.width, '480px');
+  });
+
+  it('keeps chat on the right for saved layouts with only a width', (t) => {
+    const p = openPanel(t, { dockWidth: 480 });
+    const d = p.window.document;
+    const panes = [...d.querySelectorAll('#board, #divider, #dock')];
+    assert.deepEqual(
+      panes.map((pane) => pane.id),
+      ['board', 'divider', 'dock']
+    );
+  });
+
+  it('moves the existing conversation and remembers its side alongside its resized width', (t) => {
+    const p = openThread(t, threadView());
+    const d = p.window.document;
+    typeIn(p, 'unfinished reply');
+    const width = p.saved()?.dockWidth;
+    d.querySelector<HTMLButtonElement>('#nav .gear')?.click();
+    d.querySelector<HTMLButtonElement>('#settings-tab-appearance')?.click();
+    const position = d.querySelector('[role="radiogroup"][aria-labelledby="chat-position-label"]');
+    assert.ok(position, 'Appearance offers both chat positions');
+    const left = position.querySelector<HTMLInputElement>('input[value="left"]');
+    const right = position.querySelector<HTMLInputElement>('input[value="right"]');
+    assert.ok(left && right);
+    assert.equal(right.checked, true);
+
+    left.click();
+    assert.equal(left.checked, true);
+    assert.equal(right.checked, false);
+    d.querySelector<HTMLButtonElement>('#settings .settings-close')?.click();
+    assert.deepEqual(
+      [...d.querySelectorAll('#board, #divider, #dock')].map((pane) => pane.id),
+      ['dock', 'divider', 'board']
+    );
+    assert.equal(composerValue(p), 'unfinished reply');
+    assert.equal(p.saved()?.dockWidth, width);
+
+    drag(p, 420);
+    assert.equal(d.getElementById('dock')?.style.width, '420px');
+    const saved = p.saved();
+    assert.equal(saved?.dockSide, 'left');
+    assert.equal(saved?.dockWidth, 420);
+    const reopened = openPanel(t, saved).window.document;
+    assert.deepEqual(
+      [...reopened.querySelectorAll('#board, #divider, #dock')].map((pane) => pane.id),
+      ['dock', 'divider', 'board']
+    );
+    assert.equal(reopened.getElementById('dock')?.style.width, '420px');
+  });
+
+  it('hangs the workflow rail off whichever dock edge faces the board', (t) => {
+    const rail = (saved: PanelState) => {
+      const w = openPanel(t, saved).window;
+      const drawer = w.document.getElementById('workflowoverviewdrawer');
+      assert.ok(drawer);
+      return w.getComputedStyle(drawer);
+    };
+    assert.equal(rail({ dockWidth: 480 }).right, '100%');
+    const left = rail({ dockWidth: 480, dockSide: 'left' });
+    assert.equal(left.left, '100%');
+    assert.equal(left.right, 'auto');
   });
 
   it('tells the host the width once, at the end of the drag', (t) => {
@@ -433,7 +494,7 @@ describe('the dock', () => {
   /**
    * The thread's own cost, which is the length-dependent half: a width change
    * repins the thread, the scroll off that write walks every turn in it, and a
-   * drag does that every frame. See `dockDrag` in `chat.ts` for the reading.
+   * drag does that every frame. See `dockDrag` in `chat_scroll.ts` for the reading.
    */
   it('leaves the thread unread until the drag ends', (t) => {
     const turn = (text: string): ExchangeView => ({

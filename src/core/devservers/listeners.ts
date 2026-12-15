@@ -28,9 +28,8 @@
  *
  * The `cwd` came back as `/Users/…/acme-web/apps/web`, which is
  * `RunningServer.cwd` verbatim, and is how a swept record of ours is recognised.
- * It exists on macOS only. The servers line needs none of it: `sockets` is the
- * first reading alone, and `sessionListeners` proves a listener is a session's
- * from the process table, on either OS.
+ * It exists on macOS only. Directory evidence places a chip. Only process
+ * ancestry proves ownership, on either OS.
  *
  * **Nothing here is cached, and nothing here is paced** — the caller decides how
  * often it wants to pay. `runs.ts` reads sockets off the poll's critical path,
@@ -86,23 +85,19 @@ export async function processCwds(pids: readonly number[]): Promise<Map<number, 
  * bound", which is `free()`'s question and is asked of the socket layer instead.
  */
 export async function listeners(): Promise<Map<number, Listener>> {
-  const byPort: Map<number, Listener> = await sockets();
-  if (byPort.size === 0) {
-    return byPort;
-  }
+  const byPort = await sockets();
+  const found = await withDirectories([...byPort.values()]);
+  return new Map(found.map((listener) => [listener.port, listener]));
+}
 
-  // One spawn for every pid rather than one each: `-p` takes a list. The
-  // machine-wide reading does not bound that list, which is why the second
-  // reading is measured per pid (12ms for 16 of them) rather than assumed small.
-  const pids = [...new Set([...byPort.values()].map((listener) => listener.pid))];
-  const dirs = await processCwds(pids);
-  for (const [port, listener] of byPort) {
-    const cwd = dirs.get(listener.pid);
-    if (cwd !== undefined) {
-      byPort.set(port, { ...listener, cwd });
-    }
-  }
-  return byPort;
+/** Preserve native starts pinned before the slower directory read. */
+export async function withDirectories<T extends Socket>(found: T[]): Promise<(T & Listener)[]> {
+  if (!found.length) return [];
+  const dirs = await processCwds([...new Set(found.map(({ pid }) => pid))]);
+  return found.map((socket) => {
+    const cwd = dirs.get(socket.pid);
+    return cwd === undefined ? socket : { ...socket, cwd };
+  });
 }
 
 /** The first half of `listeners`, for a caller with no use for a directory. */
@@ -125,17 +120,22 @@ export async function sockets(): Promise<Map<number, Socket>> {
  * the reading lands. A socket names a pid and nothing else, so a later table
  * would otherwise lend it the identity of whatever took that number next.
  */
-export type PinnedSocket = Socket & { startedAt: number };
+export type PinnedSocket = Listener & { startedAt: number };
 
-export function pinned(found: Iterable<Socket>, table: ProcessTable): PinnedSocket[] {
+export function pinned(found: Iterable<Listener>, table: ProcessTable): PinnedSocket[] {
   return [...found].flatMap((socket) => {
     const startedAt = table.starts.get(socket.pid);
     return startedAt === undefined ? [] : [{ ...socket, startedAt }];
   });
 }
 
-/** A listener an owned session is running, placed in that session's directory. */
-export type SessionListener = PinnedSocket & { cwd: string; session: string };
+/** A listener an owned session is running, with its owner's fallback directory. */
+export type SessionListener = PinnedSocket & {
+  cwd: string;
+  sessionCwd: string;
+  sessionPid: number;
+  session: string;
+};
 
 type SessionFacts = Pick<Session, 'pid' | 'startedAt' | 'cwd' | 'name' | 'source' | 'background'>;
 
@@ -162,7 +162,15 @@ export function sessionListeners(
   return found.flatMap((socket) => {
     const session = owner.get(socket.pid);
     if (!session || table.starts.get(socket.pid) !== socket.startedAt) return [];
-    return [{ ...socket, cwd: session.cwd, session: session.name }];
+    return [
+      {
+        ...socket,
+        cwd: socket.cwd ?? session.cwd,
+        sessionCwd: session.cwd,
+        sessionPid: session.pid,
+        session: session.name
+      }
+    ];
   });
 }
 

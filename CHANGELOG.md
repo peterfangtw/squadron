@@ -9,6 +9,20 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.47
+
+- Dev servers appear under the worktree they run in, while the session that started them still shows the command indicator.
+- Squadron warns you when it cannot verify a server stop or when the port stays occupied after stopping.
+
+## 0.6.46
+
+- The Codex model picker now includes Astra 6.3 and shows its 258,400-token context window.
+
+## 0.6.45
+
+- Settings → Appearance has a **Chat position** switch to place chat on the left or right of your sessions. Squadron remembers the side and the width you dragged it to.
+- Chat can now be dragged much wider, leaving a single column of session cards beside it. Cards, running servers and the servers sheet fit that narrow column.
+
 ## 0.6.44
 
 - Security updates for Remote's Slack connection and for how chat renders messages.

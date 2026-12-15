@@ -2881,7 +2881,8 @@ type WebviewMessage =
     };
 
 /** Survives the panel being hidden; nothing here is worth losing sleep over. */
-type PanelState = { dockWidth?: number };
+type PanelState = { dockWidth?: number; dockSide?: DockSide };
+type DockSide = 'left' | 'right';
 
 interface WebviewApi {
   postMessage(message: WebviewMessage): void;

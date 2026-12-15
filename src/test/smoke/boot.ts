@@ -1081,21 +1081,11 @@ async function launch(settings: Record<string, unknown>): Promise<void> {
     console.log(`smoke host ${pid} page closed at ${new Date().toISOString()}`);
   });
   watchConsole(page);
-  // The host restores whatever bounds the machine last left it — and one
-  // scenario reads layout against absolute widths. `panel.smoke`'s nav ladder
-  // proves a container step only when two rungs straddle it. The shell stays
-  // open, so the rungs are the board at the dock's 280px floor, at its 36%
-  // width, and at its half-panel ceiling. That span straddles the 480px step
-  // on this pin. The 600–900px steps used to be reached by a shut dock, whose
-  // board was the whole panel (~880px at 1536, the workbench keeping ~656px
-  // of chrome). They are out of reach while the ceiling is half the panel,
-  // and widening the window does not bring them back on a 1456px work area.
-  // Unpinned, the board was 784 and the ladder lost a step. The ask is cut to
-  // the primary display's work area: macOS lets a wider window overhang the
-  // right edge (the dock was drawn off-screen on a 1470x956 display) and
-  // shoves a taller one back on every launch. A work area down to 1456 wide
-  // still leaves the 480px step inside the span. Set in the main process:
-  // the window is the host's, not the page's.
+  // The nav ladder needs a reading on each side of the 480px breakpoint.
+  // A work area down to 1456px still lets the dock's 280px stop leave enough
+  // room on the board to reach the wide side of that step. Clamp to the
+  // primary display: macOS allows a wider window to overhang its right edge.
+  // The workbench owns the bounds, so set them in Electron's main process.
   //
   // Typed here rather than from `electron`: the package is the host binary's,
   // not a dependency of ours, so Playwright's `typeof import('electron')`

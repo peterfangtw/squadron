@@ -71,11 +71,9 @@ export function boardShape(groups: GroupView[]): string {
  * browser, not recomputed from the 290px rule, so the two cannot drift:
  * `gridTemplateColumns` computes to the used track list, one length per
  * column, and `auto-fill` keeps its empty tracks. Anything else (jsdom lays
- * nothing out and returns the `repeat(...)` as written) falls back to 2, which
- * the grid's `min(290px, 50% - 5px)` makes a floor: a board too narrow for
- * 290px columns still fits two. Reading low only makes a box narrower. Reading
- * high would have the grid invent implicit columns and resize every loose card
- * in the group.
+ * nothing out and returns the template as written) uses two columns in the
+ * headless harness. A count above the rendered tracks would create implicit
+ * columns and resize every loose card in the group.
  */
 function readColumns(): number {
   const grid = cards.querySelector('.grid.ruler');

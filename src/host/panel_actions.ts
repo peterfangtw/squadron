@@ -42,8 +42,8 @@ export type PanelActions = {
    * `runners` is: it belongs to a panel's lifetime, so it is disposed with one
    * and can be arranged by a test. **Not** because a module cache would leak
    * across windows — each window is its own extension host, so it would not.
-   * What that does mean is that N open windows each pay the reading: one
-   * spawn per window per `LISTENERS_MS`, which is the known cost of putting
+   * What that does mean is that N open windows each pay the reading: up to two
+   * spawns per window per `LISTENERS_MS`, which is the known cost of putting
    * it here rather than in a file every window shares.
    */
   listeners?: { startedAt: number; foundAt: number; inflight: boolean; found: PinnedSocket[] };

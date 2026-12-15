@@ -44,7 +44,8 @@ import {
   pinned,
   sessionListeners,
   sockets,
-  stoppable
+  stoppable,
+  withDirectories
 } from '../core/devservers/listeners';
 import { closeTree, snapshotTree } from '../core/control';
 import { scanProcesses } from '../core/scan';
@@ -180,8 +181,8 @@ function heardListeners(panel: PanelActions): PinnedSocket[] {
     // Machine-wide: the board holds several repos and cannot name one block, and
     // the unbounded reading is the cheaper of the two anyway.
     void sockets()
-      .then(async (read) => ({ read, table: await scanProcesses() }))
-      .then(({ read, table }) => {
+      .then(async (read) => withDirectories(pinned(read.values(), await scanProcesses())))
+      .then((found) => {
         // Abandoned as wedged: a successor was started under a newer stamp, and
         // this answer is at least `LISTENERS_WEDGE_MS` old. The header says why
         // an old answer here is worse than none.
@@ -192,7 +193,7 @@ function heardListeners(panel: PanelActions): PinnedSocket[] {
         // refuses to tell "nothing is bound" from "the reading failed", and
         // keeping the last map on a failure would draw a chip for a server that
         // has stopped.
-        cache.found = pinned(read.values(), table);
+        cache.found = found;
         cache.foundAt = performance.now();
       })
       // For the `then` above and nothing else: `lsof()` answers with a string
@@ -895,9 +896,6 @@ async function unheard(panel: PanelActions, port: number | undefined): Promise<v
  * termination on Windows, where it cannot and the reader's press is the consent.
  * A server that sits through SIGTERM is a server still on the port, which is a
  * true chip.
- *
- * Nothing here is reported back. A refusal leaves the chip's `stopping` mark to
- * time out and the ✕ to come back.
  */
 export async function killListener(
   panel: PanelActions,
@@ -913,6 +911,13 @@ export async function killListener(
       ? stoppable(heard, { pid, startedAt, command }, panel.sessions, table)
       : undefined;
   if (!target || !closeTree(target.pid, snapshotTree(target.pid, table), table, target.startedAt)) {
+    if (Number.isInteger(port) && port > 0 && port < EPHEMERAL_FLOOR && !(await free(port))) {
+      void vscode.window.showWarningMessage(
+        target
+          ? `Couldn’t stop the server on port ${port}.`
+          : `Port ${port} is in use. Couldn’t verify the session’s server, so nothing was stopped.`
+      );
+    }
     void panel.refresh();
     return;
   }
@@ -936,7 +941,11 @@ export async function killListener(
   // chip for the seven seconds until the next reading put it straight back —
   // the panel saying the port is free of a port that is not.
   const cache = panel.listeners;
-  if (released && cache) {
+  if (!released) {
+    void vscode.window.showWarningMessage(
+      `Port ${port} is still in use four seconds after the stop request.`
+    );
+  } else if (cache) {
     cache.found = cache.found.filter((heard) => heard.pid !== pid);
   }
   void panel.refresh();

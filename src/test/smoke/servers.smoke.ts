@@ -9,6 +9,7 @@ import {
   AMBIG_BRANCH,
   BRANCH,
   homeDir,
+  holdingHostState,
   MONO_BRANCH,
   openPanel,
   panel,
@@ -25,6 +26,7 @@ import {
   waitForServerUp
 } from './kit';
 import { testPlatform, writeJson } from '../helpers';
+import * as fixtures from '../harness';
 import * as platform from '../../core/platform';
 import { scanProcesses } from '../../core/scan';
 
@@ -104,6 +106,100 @@ async function stopSessionServer(chip: Locator) {
 
 section('a dev server, in the real IDE', () => {
   before(openPanel);
+
+  step('keeps the Servers button, running chips and picker inside the compact board', async () => {
+    const board = panel().locator('#board');
+    const original = await board.getAttribute('style');
+    const sendState = (data: PanelMessage): Promise<void> =>
+      board
+        .evaluate(
+          (_, message) => window.dispatchEvent(new MessageEvent('message', { data: message })),
+          data
+        )
+        .then(() => undefined);
+    const cwd = '/Users/me/src/acme-web';
+    const branch = 'feat/rework-the-checkout-session';
+    await holdingHostState(async () => {
+      try {
+        await board.evaluate((node) => {
+          node.style.flex = 'none';
+          node.style.width = '304px';
+        });
+        await sendState(
+          fixtures.stateMessage([
+            fixtures.groupView({
+              cwd,
+              label: '~/src/customer-experience-platform',
+              app: 'packages/admin-dashboard',
+              servers: [
+                {
+                  tree: cwd,
+                  cwd,
+                  branch,
+                  runnerId: 'dev',
+                  label: 'npm run dev',
+                  app: 'internal-reconciliation-service',
+                  status: 'up',
+                  port: 3011,
+                  url: 'http://localhost:3011'
+                }
+              ]
+            })
+          ])
+        );
+
+        const door = board.getByRole('button', { name: 'Servers, 1 worktree' });
+        const chip = board.locator('.servers .srv');
+        const within = (locator: Locator, parent: string): Promise<boolean> =>
+          locator.evaluate((node, selector) => {
+            const box = node.getBoundingClientRect();
+            const bounds = node.closest(selector)!.getBoundingClientRect();
+            return box.left >= bounds.left && box.right <= bounds.right;
+          }, parent);
+        assert.ok(await within(door, 'h2'), 'the Servers button spills out of the heading');
+        assert.ok(await within(chip, '.servers'), 'the running server chip spills out of its row');
+        assert.ok(await within(chip.locator('.p'), '.servers'), 'the chip hides the port');
+        assert.ok(await within(chip.locator('.x'), '.servers'), 'the chip hides the Stop control');
+
+        await door.click();
+        const sheet = board.locator('#runsheet');
+        await sheet.waitFor();
+        assert.ok(await within(sheet, '#board'), 'the picker spills out of the board');
+        await sendState(
+          fixtures.portsMsg({
+            cwd,
+            branch,
+            ports: [{ port: 3000, free: true }],
+            starts: [
+              { cwd, runnerId: 'preview', label: 'npm run preview:checkout', key: 'preview' }
+            ]
+          })
+        );
+        const pickPort = sheet.locator('.spick');
+        const startName = sheet.locator('.sstart .nm b', { hasText: 'npm run preview:checkout' });
+        assert.ok(
+          await startName.evaluate((node) => node.scrollWidth <= node.clientWidth),
+          'the port and Run controls truncate the start name'
+        );
+        await pickPort.click();
+        const tile = sheet.locator('.rtile');
+        await tile.waitFor();
+        assert.ok(await within(tile, '#runsheet'), 'the port tile spills out of the picker');
+        assert.ok(
+          await within(sheet.locator('.sact.go'), '#runsheet'),
+          'Run spills out of the picker'
+        );
+        await closeServers();
+        assert.ok(await door.evaluate((node) => node === document.activeElement));
+      } finally {
+        await board.evaluate((node, value) => {
+          if (value === null) node.removeAttribute('style');
+          else node.setAttribute('style', value);
+        }, original);
+      }
+    });
+    await board.locator(`.sdoor:not([data-group="${cwd}"])`).first().waitFor();
+  });
 
   /**
    * The board's geometry, which is the whole reason it replaced a menu: every

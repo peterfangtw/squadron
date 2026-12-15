@@ -50,9 +50,23 @@ describe('sessionListeners', () => {
 
   it('takes a child and a grandchild, placed in the session', () => {
     assert.deepEqual(sessionListeners(pinnedTo(20), [session], table()), [
-      { port: 3000, pid: 20, startedAt: NATIVE + 1, cwd: session.cwd, session: 'Fix login' }
+      {
+        port: 3000,
+        pid: 20,
+        startedAt: NATIVE + 1,
+        cwd: session.cwd,
+        sessionCwd: session.cwd,
+        sessionPid: 10,
+        session: 'Fix login'
+      }
     ]);
     assert.equal(sessionListeners(pinnedTo(30), [session], table()).length, 1);
+  });
+
+  it('keeps the listener directory and session identity separate after a shell exec', () => {
+    const cwd = session.cwd + '/.worktrees/side/apps/web';
+    const found = pinned([{ port: 3000, pid: 20, cwd }], table());
+    assert.equal(sessionListeners(found, [session], table())[0]?.cwd, cwd);
   });
 
   it('never takes the root, or a process below no session', () => {

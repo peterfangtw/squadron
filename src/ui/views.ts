@@ -1208,6 +1208,21 @@ export function buildGroups(
   const home = workspaceRoot === undefined ? undefined : platform.paths.key(workspaceRoot);
   const isHome = (cwd: string) => platform.paths.key(cwd) === home;
 
+  // Other windows' claims can supply trees without a heading in this window.
+  const drawable = {
+    ...servers,
+    trees: new Map([...servers.trees].filter(([root]) => byCwd.has(platform.paths.key(root))))
+  };
+  // A shell can exec a server. Count visible servers on the card only, leaving
+  // the session's command signal for waits and keep-awake unchanged.
+  const owners = new Set<number>();
+  const rowsByGroup = new Map<PathKey, ServerRowView[]>();
+  for (const [key, { cwd }] of byCwd) {
+    const { rows, owners: pids } = serverRows(cwd, drawable);
+    rowsByGroup.set(key, rows);
+    for (const pid of pids) owners.add(pid);
+  }
+
   return (
     [...byCwd]
       .map(([key, { cwd, sessions: group }]) => {
@@ -1215,10 +1230,14 @@ export function buildGroups(
         return {
           ...pathHeading(cwd),
           cwd,
-          sessions: group.map((s) => toCard(s, lineage.get(s.pid))),
+          sessions: group.map((s) => {
+            const card = toCard(s, lineage.get(s.pid));
+            if (owners.has(s.pid)) card.hasCommand = true;
+            return card;
+          }),
           families,
           slots: orderSlots(group, families, arrangements.get(key), startedAt),
-          servers: serverRows(cwd, servers)
+          servers: rowsByGroup.get(key) ?? []
         };
       })
       // Sort by this window's folder then path, so session churn does not move headings.

@@ -371,6 +371,12 @@ export const css = /* css */ `
     /* Three across: at five a tile has no room for a port beside its Stop. */
     .rgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
+  @container rsheet (max-width: 300px) {
+    .sstart { grid-template-columns: 12px minmax(0, 1fr) auto; row-gap: 4px; }
+    .sstart .nm { grid-column: 2 / -1; }
+    .sstart .port { grid-column: 2; }
+    .sstart .acts { justify-self: end; }
+  }
 
   /* What the composer keeps: one row naming the question, opening the layer,
      and closing it again on a second click. Constant height whatever the ask

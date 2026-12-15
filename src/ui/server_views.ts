@@ -35,8 +35,8 @@ export type ServerContext = {
    *  a directory that resolved to something is not ambiguous. */
   candidates: Map<string, string[]>;
   /**
-   * The listeners this window's owned sessions are running, each placed in its
-   * session's directory (`sessionListeners`, `core/devservers/listeners`). Which
+   * The listeners this window's owned sessions are running, with a session directory
+   * as fallback (`sessionListeners`, `core/devservers/listeners`). Which
    * tree that is happens here rather than host-side, for the rows' sake.
    */
   sessionServers: SessionListener[];
@@ -67,7 +67,10 @@ export const EPHEMERAL_FLOOR = 49152;
  * Keep the remembered port for Run; unrunnable says there is nothing to start
  * rather than hiding a worktree.
  */
-export function serverRows(repoRoot: string, servers: ServerContext): ServerRowView[] {
+export function serverRows(
+  repoRoot: string,
+  servers: ServerContext
+): { rows: ServerRowView[]; owners: Set<number> } {
   const remembered = atRepo(servers.remembered, repoRoot) ?? {};
   const rows: ServerRowView[] = [];
   for (const tree of atRepo(servers.trees, repoRoot) ?? []) {
@@ -132,13 +135,13 @@ export function serverRows(repoRoot: string, servers: ServerContext): ServerRowV
     });
   }
 
-  sessionRows(repoRoot, servers, rows);
+  const owners = sessionRows(repoRoot, servers, rows);
 
   // Put records and session servers first; status alone misses session servers.
   // Keep each half stable so chips do not move under the pointer.
   const live = (row: ServerRowView) =>
     Number(row.status !== undefined || row.listener !== undefined);
-  return rows.sort((a, b) => live(b) - live(a));
+  return { rows: rows.sort((a, b) => live(b) - live(a)), owners };
 }
 
 /**
@@ -193,7 +196,8 @@ function liveHalf(live: RunningServer): Partial<ServerRowView> {
 }
 
 /** Fill existing rows with session servers, to avoid two chips on one branch. */
-function sessionRows(repoRoot: string, servers: ServerContext, rows: ServerRowView[]): void {
+function sessionRows(repoRoot: string, servers: ServerContext, rows: ServerRowView[]): Set<number> {
+  const owners = new Set<number>();
   // One process is one server. Measured 2026-08-11: `workerd` serves
   // `apps/support-worker` on 8787 and binds 9229 for its V8 inspector — same
   // pid, same cwd, both plausible. Without this the inspector draws a second
@@ -209,7 +213,7 @@ function sessionRows(repoRoot: string, servers: ServerContext, rows: ServerRowVi
   }
 
   for (const heard of [...lowest.values()].sort((a, b) => a.port - b.port)) {
-    const cwd = placeOf(heard.cwd, servers);
+    const cwd = placeOf(heard.cwd, servers) ?? placeOf(heard.sessionCwd, servers);
     const repo = cwd === undefined ? undefined : repoOfTree(cwd, servers);
     if (cwd === undefined || repo === undefined || !samePath(repo, repoRoot)) {
       continue;
@@ -223,6 +227,7 @@ function sessionRows(repoRoot: string, servers: ServerContext, rows: ServerRowVi
       continue;
     }
 
+    owners.add(heard.sessionPid);
     const half = {
       port: heard.port,
       url: 'http://localhost:' + heard.port,
@@ -262,18 +267,15 @@ function sessionRows(repoRoot: string, servers: ServerContext, rows: ServerRowVi
       ...half
     });
   }
+  return owners;
 }
 
-/**
- * Where a session's directory draws its server. `repoOfTree` takes a directory
- * below a tree only when that tree declares workspaces; a session started in a
- * plain repo's subdirectory has no such row, so its tree takes the chip.
- */
+// A nested worktree can drop the outer checkout's workspace declaration.
 function placeOf(cwd: string, servers: ServerContext): string | undefined {
-  if (repoOfTree(cwd, servers) !== undefined) return cwd;
   let best: string | undefined;
   for (const trees of servers.trees.values()) {
     for (const tree of trees) {
+      if (samePath(tree.path, cwd)) return tree.path;
       if (
         platform.paths.contains(path.resolve(tree.path), path.resolve(cwd)) &&
         (best === undefined || tree.path.length > best.length)
@@ -282,7 +284,7 @@ function placeOf(cwd: string, servers: ServerContext): string | undefined {
       }
     }
   }
-  return best;
+  return best !== undefined && servers.workspaces.has(best) ? cwd : best;
 }
 
 /**

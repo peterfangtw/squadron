@@ -64,6 +64,20 @@ export const css = /* css */ `
   #settings .dual-config .val { width: 100%; justify-content: space-between; color: var(--av-input-fg); }
   #settings .mrow .val .into { border: 3.5px solid transparent; border-top-color: currentColor; border-bottom: none; }
   #settings .settings-note { margin-top: 24px; padding: 14px 16px; border-radius: 5px; background: var(--av-bg); color: var(--av-muted); }
+  #settings .chat-position { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 24px; }
+  #settings .chat-position-options { display: grid; grid-template-columns: 1fr 1fr;
+    background: var(--av-input-bg); color: var(--av-input-fg);
+    border: 1px solid var(--av-input-border); border-radius: 4px; }
+  #settings .chat-position-options label { position: relative; }
+  #settings .chat-position-options label + label { border-left: 1px solid var(--av-input-border); }
+  #settings .chat-position-options input { position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; opacity: 0; cursor: pointer; }
+  #settings .chat-position-options label span { display: grid; place-items: center;
+    min-height: 26px; padding: 0 10px; border-radius: 3px; }
+  #settings .chat-position-options label:hover span { background: var(--av-hover); }
+  #settings .chat-position-options input:checked + span { background: color-mix(in srgb, var(--av-focus) 18%, var(--av-input-bg));
+    box-shadow: inset 0 -2px var(--av-focus); font-weight: 600; }
+  #settings .chat-position-options input:focus-visible + span { outline: 1px solid var(--av-focus); outline-offset: -2px; }
   #settings .swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 0; margin-top: 20px; }
   #settings .theme-band { margin: 18px 0 0; padding: 0; font-size: var(--av-fs-sm); font-weight: 400; line-height: 1.4; letter-spacing: .08em; text-transform: uppercase; color: var(--av-fg-3); }
   #settings .theme-groups .swatches { margin-top: 8px; }

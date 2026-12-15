@@ -20,7 +20,13 @@ export const css = /* css */ `
   /* The ticket sheet alone leaves the dock live, so the rail can be opened while
      it is up, and the rail outranks it then. Only for that long: a standing rank
      over 32 would paint over #ask, and showAsk closes this sheet first. */
-  #board:has(> #ticket-detail:not([hidden])) ~ #dock #workflowoverviewdrawer { z-index: 33; }
+  body:has(> #board > #ticket-detail:not([hidden])) #workflowoverviewdrawer { z-index: 33; }
+  /* Chat on the left: the board is on the other side, so the drawer hangs off
+     the dock's right edge instead, mirrored. */
+  body[data-dock-side="left"] #workflowoverviewdrawer {
+    right: auto; left: 100%;
+    border-right: 1px solid var(--av-menu-border); border-left: none;
+    border-radius: 0 8px 8px 0; box-shadow: 10px 0 30px rgba(0, 0, 0, .5); }
   @media (prefers-reduced-motion: no-preference) {
     /* Slides both ways (taskhub H37). The hidden attribute is the open flag
        every other rule here reads, and the webview sets it the instant the
@@ -33,9 +39,11 @@ export const css = /* css */ `
     #workflowoverviewdrawer { transition: opacity 160ms cubic-bezier(.2,.7,.25,1),
                              transform 160ms cubic-bezier(.2,.7,.25,1),
                              display 160ms allow-discrete; }
-    #workflowoverviewdrawer[hidden] { opacity: 0; transform: translateX(8px); }
+    #workflowoverviewdrawer { --slide-from: 8px; }
+    body[data-dock-side="left"] #workflowoverviewdrawer { --slide-from: -8px; }
+    #workflowoverviewdrawer[hidden] { opacity: 0; transform: translateX(var(--slide-from)); }
     @starting-style {
-      #workflowoverviewdrawer:not([hidden]) { opacity: 0; transform: translateX(8px); }
+      #workflowoverviewdrawer:not([hidden]) { opacity: 0; transform: translateX(var(--slide-from)); }
     }
   }
 

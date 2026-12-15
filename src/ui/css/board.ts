@@ -12,7 +12,7 @@ export const css = /* css */ `
      card inside a container is sized like a loose one, and a family of one is a
      box around one card rather than around a card and an empty slot.
      --span is min(members, columns), set by family(); the column count is the
-     board's one measured number, and 2 is its floor. The default of 1 is what a
+     board's measured column count. The default of 1 is what a
      box gets if the property ever goes missing: too narrow, never too wide, and
      a span past the explicit grid would have the grid invent implicit columns
      and resize every loose card in the group.
@@ -205,6 +205,14 @@ export const css = /* css */ `
                    color: var(--av-fg-2); }
   .srv .s { font-size: var(--av-fs-sm); color: var(--av-fg-3); }
   .srv .s.bad { color: var(--av-red); }
+  @container (max-width: 480px) {
+    .repo h2:has(> .sdoor) { flex-wrap: wrap; overflow-wrap: anywhere; }
+    .sdoor { flex: none; min-height: 24px; }
+    .servers .srv { max-width: 100%; }
+    .srv .cbody { min-width: 0; }
+    .srv .p, .srv .x { flex: none; }
+    .srv .s { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
   /* The destructive act, and the only one that is not where the pointer was
      already going. Revealed on the chip it belongs to and no other, so a line
      of six branches carries one ✕ at a time and none at rest. Focus reveals it

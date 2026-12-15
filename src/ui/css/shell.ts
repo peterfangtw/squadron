@@ -38,14 +38,18 @@ export const css = /* css */ `
      (31). Keeping the band outside layout lets content meet the border.
      Its board half takes the last 5px of clipped tickets and any scrollbar
      at that edge; presses there resize rather than open a ticket or scroll. */
-  #divider { width: 1px; flex: none; cursor: col-resize; position: relative; z-index: 4;
+  #divider, #dock { --divider-width: 1px; }
+  #divider { width: var(--divider-width); flex: none; cursor: col-resize; position: relative; z-index: 4;
              background: color-mix(in srgb, var(--av-border), var(--av-fg) 15%); }
   #divider::before { content: ''; position: absolute; inset: 0 -5px; }
   #divider:hover, #divider.dragging { background: var(--av-focus); }
   /* The drag writes a pixel width; max-width also clamps it after a window
      resize. Keep z-index auto: a stacking context here would trap the drawer
      under the board's overlays. Paint containment would clip its outward box. */
-  #dock { flex: none; max-width: 50%; display: flex; flex-direction: column; min-width: 0;
+  #dock { --board-floor: 304px; --dock-floor: 280px;
+          flex: none; display: flex; flex-direction: column; min-width: 0;
+          max-width: max(calc(100% - var(--divider-width) - var(--board-floor)),
+                         min(var(--dock-floor), (100% - var(--divider-width)) / 2));
           position: relative; background: var(--av-lift); }
   :root { view-transition-name: none; }
 
@@ -61,10 +65,11 @@ export const css = /* css */ `
        margin: 0 0 10px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
   h2 .app { text-transform: none; letter-spacing: 0; font-weight: 400;
             color: var(--av-fg-3); }
-  /* 290px wide where there is room, and never wider than half the board minus
-     the gap — so the grid keeps two columns however narrow the board gets, and a
-     card's title wraps to the ellipsis sooner instead of the row dropping to
-     one. The percentage is of the grid, which is why the gap comes out of it. */
   .grid { display: grid; gap: 10px;
           grid-template-columns: repeat(auto-fill, minmax(min(290px, 50% - 5px), 1fr)); }
+
+  @container (max-width: 480px) {
+    #cards .grid { grid-template-columns: minmax(0, 1fr); }
+    #cards .fam { grid-column: auto; }
+  }
 `;

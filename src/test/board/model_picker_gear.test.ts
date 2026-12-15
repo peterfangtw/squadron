@@ -71,7 +71,7 @@ describe('the default model row', () => {
   });
 
   it('resolves an unset value on a Codex-only board', (t) => {
-    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('codex')] }), 'Sol 6.2 (475k)');
+    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('codex')] }), 'Astra 6.3 (258k)');
   });
 
   /** With no list there is nothing to resolve against, and the row will not

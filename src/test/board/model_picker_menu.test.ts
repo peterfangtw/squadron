@@ -717,11 +717,11 @@ describe('the brand mark on a model row', () => {
 });
 
 describe('the model flyout over the Codex catalog shape', () => {
-  it('shows Astra and Sol 6.2 first and keeps their earlier releases in Older', (t) => {
+  it('shows Astra 6.3 first and keeps earlier Codex releases in Older', (t) => {
     const fly = drill(openPanel(t), { models: [...catalogFor('codex')] });
-    assert.deepEqual(visible(fly), ['Sol 6.2', 'Astra 6.2', 'Terra 6.1', 'Luna 6']);
+    assert.deepEqual(visible(fly), ['Astra 6.3', 'Sol 6.2', 'Astra 6.2', 'Terra 6.1', 'Luna 6']);
     fold(fly).click();
-    assert.deepEqual(visible(fly).slice(4), [
+    assert.deepEqual(visible(fly).slice(5), [
       'Sol 6.1',
       'Astra 6',
       'Sol 6',
@@ -767,6 +767,7 @@ describe('the model flyout over the Codex catalog shape', () => {
   }
 
   for (const [name, model, label, window] of [
+    ['Astra 6.3', 'gpt-6.3-astra', '258k', 258_400],
     ['Sol 6.2', 'gpt-6.2-sol', '475k', 475_000],
     ['Astra 6.2', 'gpt-6.2-astra', '258k', 258_400],
     ['Sol 6.1', 'gpt-6.1-sol', '475k', 475_000],

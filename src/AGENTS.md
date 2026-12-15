@@ -1691,8 +1691,12 @@ src/
     visibility.ts whether anyone can see the panel — the host's `visible`
                  and the document's — shared by the beat, the warm cue and
                  the mascot
-    main.ts      the bundle's entry: the divider, the layer stack's mount, and
-                 the message wiring
+    layout.ts    the dock's place in the panel: its side, its width, the
+                 divider drag and the panel state remembering both. Moves the
+                 panes and sets `body[data-dock-side]` for CSS hung off the
+                 dock's board-facing edge
+    main.ts      the bundle's entry: the dock layout's and the layer stack's
+                 mounts, and the message wiring
     protocol.d.ts  the wire format, ambient so both halves check against it.
                  `open` and `resume` carry `LaunchTarget` as `target`
   test/          see src/test/AGENTS.md

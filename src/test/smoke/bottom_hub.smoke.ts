@@ -10,7 +10,7 @@ boot.section('responsive bottom hub, in the real IDE', () => {
     const more = boot.panel().locator('#bottomhub-more');
     const stack = boot.panel().locator('#bottomhub-overflow');
     try {
-      for (const width of [240, 280, 320, 360, 480]) {
+      for (const width of [240, 280, 304, 320, 360, 480]) {
         await board.evaluate(async (node, size) => {
           const element = node as HTMLElement;
           element.style.flex = 'none';

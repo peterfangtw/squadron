@@ -3,6 +3,7 @@ import * as controls from './board_settings';
 import * as dom from './dom';
 import * as kit from './kit';
 import * as layers from './layers';
+import * as layout from './layout';
 import * as onboarding from './onboarding';
 import * as state from './state';
 import * as icons from '../ui/icons';
@@ -278,7 +279,8 @@ function pageBody(category: Category): HTMLElement[] {
       ];
     case 'appearance':
       return [
-        ...lead('Appearance', 'Follow your editor’s theme, or choose a Squadron preset.'),
+        dom.el('h1', null, 'Appearance'),
+        chatPosition(),
         dom.el('h2', null, 'Theme'),
         dom.el('p', 'settings-detail', 'Kept for the folder this window opened.'),
         controls.themeSwatches()
@@ -290,6 +292,32 @@ function pageBody(category: Category): HTMLElement[] {
     case 'about':
       return about();
   }
+}
+
+function chatPosition(): HTMLElement {
+  const row = dom.el('div', 'chat-position');
+  const title = dom.el('span', null, 'Chat position');
+  title.id = 'chat-position-label';
+  const options = dom.el('div', 'chat-position-options');
+  options.setAttribute('role', 'radiogroup');
+  options.setAttribute('aria-labelledby', title.id);
+  for (const [side, text] of [
+    ['left', 'Left'],
+    ['right', 'Right']
+  ] as const) {
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'chat-position';
+    input.value = side;
+    input.checked = layout.dockSide() === side;
+    input.dataset.focusKey = `chat-position:${side}`;
+    input.onchange = () => layout.setDockSide(side);
+    const label = dom.el('label');
+    label.append(input, dom.el('span', null, text));
+    options.append(label);
+  }
+  row.append(title, options);
+  return row;
 }
 
 function suspendForAuth(): void {

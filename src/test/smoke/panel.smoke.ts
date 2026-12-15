@@ -32,12 +32,11 @@ type ShellRead = {
 };
 
 /**
- * The three widths `main.ts` allows. The floor is a constant; the initial
- * width and the ceiling are fractions of the webview, and the same clamp
- * applies to a saved width on the next open.
+ * The three widths `layout.ts` allows. On the desktop the dock can
+ * grow until 304px remains for the board and 1px for the divider.
  */
 function dockPolicy(inner: number): { initial: number; floor: number; ceiling: number } {
-  const ceiling = Math.round(inner * 0.5);
+  const ceiling = inner - 305;
   return {
     initial: Math.max(280, Math.min(Math.round(inner * 0.36), ceiling)),
     floor: 280,
@@ -135,7 +134,7 @@ section('the panel arriving, in the real IDE', () => {
    * jsdom writes `style.width` and never lays the column out, and it never
    * reloads the webview, so a saved width and a host workspace folder are
    * both invisible there. The clamp is the production one: 36% on a fresh
-   * open, 280px when the pointer overshoots right, half the webview when it
+   * open, 280px when the pointer overshoots right, 304px of board when it
    * overshoots left, and the dragged width again after the webview reloads.
    * The last reload puts 36% back for the rest of this file. A later section
    * opens its own panel.
@@ -193,7 +192,11 @@ section('the panel arriving, in the real IDE', () => {
     assert.equal(floored.dock, policy.floor, 'the dock passed its 280px floor');
     await dragDivider(nav.x + 8);
     const capped = await readShell();
-    assert.equal(capped.dock, dockPolicy(capped.inner).ceiling, 'the dock passed half the panel');
+    assert.equal(
+      capped.dock,
+      dockPolicy(capped.inner).ceiling,
+      'the drag did not stop at the compact board'
+    );
     assert.ok(capped.board < floored.board, 'the ceiling did not narrow the board');
 
     await reloadWebview();
@@ -212,6 +215,55 @@ section('the panel arriving, in the real IDE', () => {
       'the barrel was left at the ceiling'
     );
     assert.equal(await panel().locator('#chat-close, #thread .dshut').count(), 0);
+  });
+
+  step('moves the Workflows backdrop and resize handle with the session list', async () => {
+    const before = await readShell();
+    const settings = settingsMenu();
+    const chooseSide = async (side: DockSide): Promise<void> => {
+      await panel().getByRole('button', { name: 'Squadron settings' }).click();
+      await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
+      const positions = settings.getByRole('radiogroup', { name: 'Chat position' });
+      const left = positions.getByRole('radio', { name: 'Left' });
+      const right = positions.getByRole('radio', { name: 'Right' });
+      if (side === 'left') await left.click();
+      else {
+        assert.ok(await left.isChecked(), 'the saved position is selected after reload');
+        await left.press('ArrowRight');
+      }
+      assert.ok(await (side === 'left' ? left : right).isChecked());
+      await settings.locator('.settings-close').click();
+    };
+    const boxes = async () => {
+      const [chat, divider, board] = await Promise.all(
+        ['#dock', '#divider', '#board'].map((id) => panel().locator(id).boundingBox())
+      );
+      assert.ok(chat && divider && board);
+      return { chat, divider, board };
+    };
+
+    await chooseSide('left');
+    const { chat, divider, board } = await boxes();
+    assert.equal(chat.x + chat.width, divider.x);
+    assert.equal(divider.x + divider.width, board.x);
+    assert.equal(chat.width, before.dock);
+
+    await openWorkflowSheet();
+    assert.deepEqual(await panel().locator('#bottomdrawer-scrim').boundingBox(), board);
+    await panel().locator('#bottomdrawer-close').click();
+    await panel().locator('#bottomdrawer').waitFor({ state: 'hidden' });
+    await dragDivider(chat.x + before.dock + 24);
+    assert.equal((await readShell()).dock, before.dock + 24);
+
+    await reloadWebview();
+    const reopened = await boxes();
+    assert.equal(reopened.chat.width, chat.width + 24);
+    assert.equal(reopened.chat.x + reopened.chat.width, reopened.divider.x);
+    await chooseSide('right');
+    const restored = await boxes();
+    assert.equal(restored.board.x + restored.board.width, restored.divider.x);
+    assert.equal(restored.divider.x + restored.divider.width, restored.chat.x);
+    await moveDock(before.dock);
   });
 
   step('discovers skill folders for every CLI before the first prompt', async () => {
@@ -510,6 +562,70 @@ section('the panel arriving, in the real IDE', () => {
     assert.equal(restored.dock, before, 'the status case left the board narrow');
   });
 
+  step('reflows the compact board as a widened dock follows the viewport', async () => {
+    const frame = ctx.page
+      .frameLocator('iframe.webview.ready')
+      .last()
+      .locator('iframe#active-frame');
+    const originalStyle = await frame.getAttribute('style');
+    const original = await readShell();
+    const resize = async (width: number): Promise<void> => {
+      await frame.evaluate((node, width) => {
+        node.style.setProperty('width', width + 'px', 'important');
+      }, width);
+    };
+    try {
+      await resize(960);
+      // Request more than the ceiling through the real divider listener.
+      await moveDock(960);
+      for (const [inner, board, dock] of [
+        [960, 304, 655],
+        [700, 304, 395],
+        [585, 304, 280],
+        [580, 299, 280],
+        [560, 280, 280],
+        [420, 210, 210],
+        [960, 304, 655]
+      ] as const) {
+        await resize(inner);
+        assert.deepEqual(await readShell(), { inner, board, dock, divider: 1 });
+        const stack = await panel()
+          .locator('#cards .repo > .grid')
+          .filter({ has: panel().locator('.card.add') })
+          .evaluate((grid) => {
+            const cards = [...grid.querySelectorAll(':scope > .card')].map((card) =>
+              card.getBoundingClientRect()
+            );
+            return {
+              hasSessionAndAdd: cards.length >= 2,
+              aligned: cards.every(
+                (card) => card.left === cards[0]?.left && card.width === cards[0]?.width
+              ),
+              stacked: cards.every(
+                (card, index) => !index || card.top > (cards[index - 1]?.bottom ?? Infinity)
+              )
+            };
+          });
+        assert.deepEqual(
+          stack,
+          { hasSessionAndAdd: true, aligned: true, stacked: true },
+          `at ${inner}px`
+        );
+      }
+      await moveDock(280);
+      const tracks = await panel()
+        .locator('#cards .grid.ruler')
+        .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+      assert.equal(tracks, 2, 'a wide board has room for two columns again');
+    } finally {
+      await frame.evaluate((node, style) => {
+        if (style === null) node.removeAttribute('style');
+        else node.setAttribute('style', style);
+      }, originalStyle);
+      await moveDock(original.dock);
+    }
+  });
+
   /**
    * The nav bar's responsive steps, and the bug they exist for.
    *
@@ -524,21 +640,10 @@ section('the panel arriving, in the real IDE', () => {
    *
    * Also the divider's first coverage of any kind.
    *
-   * **A ladder, not one narrow reading.** The first version of this dragged
-   * straight to the ceiling and asserted every step at or above the width it
-   * landed on — and passed with the 900px step deliberately broken. At the
-   * ceiling this window gives a ~460px board, where the 480px step has already
-   * taken the whole dial away: `.mach .k` has no box whatever its own step
-   * says, and four of the assertions were reading the same one step. A step is
-   * only tested by a pair of widths that straddle it, so this reads the bar at
-   * three and requires each claim to be a before *and* an after.
-   *
-   * What the ladder can reach is bounded by the shell. The dock no longer
-   * shuts, so the board runs from the 280px floor to the half-panel ceiling,
-   * not from the whole panel. On the pinned desktop window that span straddles
-   * the 480px step. The wider steps needed the shut dock and are reported as
-   * unreached; the 380px step was already below the floor. A shut dock is not
-   * brought back to reach them.
+   * Each check needs a reading on either side of its breakpoint: a single
+   * reading at the ceiling once passed with the 900px step deliberately
+   * broken. Widths come from the current split, the dock floor, and the
+   * compact board stop.
    */
   step('sheds nav bar readouts as the divider narrows the board, and never spills', async () => {
     /** The bar, as the six steps can be seen from outside: what still has a box.
@@ -573,7 +678,7 @@ section('the panel arriving, in the real IDE', () => {
 
     try {
       // Right, until the dock's 280px floor stops it, then left until its
-      // half-panel ceiling does. Both are clamped in `main.ts`, so the pointer
+      // compact board stops it. Both are clamped in `layout.ts`, so the pointer
       // only has to overshoot. The third rung is the width this case started
       // at, between those two on a desktop window.
       await dragDivider(dockBox.x + dockBox.width - 2);
@@ -589,7 +694,7 @@ section('the panel arriving, in the real IDE', () => {
       assert.equal(
         capped.dock,
         dockPolicy(capped.inner).ceiling,
-        'the ladder missed the half-panel ceiling'
+        'the ladder missed the compact board'
       );
       const narrow = await readBar();
 

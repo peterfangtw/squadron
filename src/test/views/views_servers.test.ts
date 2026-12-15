@@ -1,4 +1,5 @@
 import * as assert from 'node:assert/strict';
+import * as path from 'node:path';
 import { describe, it } from 'node:test';
 import type { SessionListener } from '../../core/devservers/listeners';
 import { RunningServer } from '../../core/model';
@@ -283,7 +284,25 @@ describe('the servers section', () => {
       command: 'node',
       cwd: '/work/app',
       session: 'Fix login',
+      sessionPid: 1,
+      sessionCwd: over.cwd ?? '/work/app',
       ...over
+    });
+
+    it('keeps cmd on the owner of a visible server after the shell exits', () => {
+      const owner = session({ pid: 1, name: 'Fix login' });
+      const peer = session({ pid: 2, name: owner.name });
+      const cards = (port: number) =>
+        buildGroups(
+          [owner, peer],
+          undefined,
+          new Map(),
+          new Map(),
+          context({ sessionServers: [heard({ port, sessionPid: owner.pid })] })
+        )[0]?.sessions.map((card) => card.hasCommand);
+      assert.deepEqual(cards(3000), [true, false]);
+      assert.deepEqual(cards(49270), [false, false]);
+      assert.equal(owner.hasCommand, false);
     });
 
     const devhost = { id: 'devhost', label: 'extension dev host', command: 'code', portless: true };
@@ -367,6 +386,50 @@ describe('the servers section', () => {
         startedAt: 1234,
         session: 'Fix login'
       });
+    });
+
+    it('places a server in its worktree even when the owner stayed in the checkout', () => {
+      const cwd = '/work/app/.claude/worktrees/wt/apps/web';
+      const rows = rowsOf(
+        context({
+          sessionServers: [heard({ cwd, sessionCwd: '/work/app' })],
+          workspaces: new Set(['/work/app', '/work/app/.claude/worktrees/wt'])
+        })
+      );
+      const live = rows.find((row) => row.listener);
+      assert.equal(live?.branch, 'side');
+      assert.equal(live?.app, path.join('apps', 'web'));
+    });
+
+    it('prefers a nested plain worktree over its outer workspace', () => {
+      const cwd = '/work/app/.claude/worktrees/wt/apps/web';
+      const rows = rowsOf(
+        context({
+          sessionServers: [heard({ cwd, sessionCwd: '/work/app' })],
+          workspaces: new Set(['/work/app'])
+        })
+      );
+      const live = rows.find((row) => row.listener);
+      assert.equal(live?.branch, 'side');
+      assert.equal(live?.app, undefined);
+    });
+
+    it('keeps the server on the owner when only another window has the listener repo', () => {
+      const servers = context({
+        sessionServers: [heard({ cwd: '/other', sessionCwd: '/work/app' })]
+      });
+      servers.trees.set('/other', [{ path: '/other', branch: 'other' }]);
+      const groups = buildGroups([session({ pid: 1 })], undefined, new Map(), new Map(), servers);
+      assert.equal(groups.length, 1);
+      assert.equal(groups[0]?.servers?.find((row) => row.listener)?.branch, 'main');
+      assert.equal(groups[0]?.sessions[0]?.hasCommand, true);
+    });
+
+    it('keeps the stop control when the listener directory is outside the known trees', () => {
+      const rows = rowsOf(
+        context({ sessionServers: [heard({ cwd: '/tmp', sessionCwd: '/work/app' })] })
+      );
+      assert.equal(rows.find((row) => row.listener)?.branch, 'main');
     });
 
     it('takes the tree of a session started in a plain repo’s subdirectory', () => {

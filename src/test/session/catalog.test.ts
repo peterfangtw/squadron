@@ -594,6 +594,7 @@ const GROK_TODAY: readonly Snapshot[] = [
 ];
 
 const CODEX_TODAY: readonly Snapshot[] = [
+  ['gpt-6.3-astra', 258_400, 'Astra 6.3', ['gpt-6.3-astra']],
   ['gpt-6.2-sol', 475_000, 'Sol 6.2', ['gpt-6.2-sol']],
   ['gpt-6.2-astra', 258_400, 'Astra 6.2', ['gpt-6.2-astra']],
   ['gpt-6.1-sol', 475_000, 'Sol 6.1', ['gpt-6.1-sol'], true],

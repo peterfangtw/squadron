@@ -401,7 +401,7 @@ boot.section(
         assert.equal(run.phase, 'started');
         assert.equal(run.receiver?.pid, Number(pid));
         assert.equal(run.child?.startedAt, run.receiver?.osStartedAt);
-        assert.equal(run.cwd, run.receiver?.cwd);
+        assert.equal(platform.paths.key(run.cwd), platform.paths.key(run.receiver.cwd));
         assert.ok(run.promptAdmittedAt);
         assert.equal(run.doneAt, undefined);
         await boot.panel().locator('#bottomdrawer-close').click();
@@ -455,6 +455,8 @@ boot.section(
       async () => {
         await boot.panel().locator('#bottomdrawer-close').click();
         await kit.signCodex('in');
+        await kit.openDraft();
+        await kit.pickDraftModel('Codex Test');
         const record = await saved();
         assert.ok(record);
         const definition = record.routines[run.routineId];
@@ -470,8 +472,13 @@ boot.section(
           record
         );
         await boot.panel().locator('.routines-tab').click();
+        // The Run request uses the revision loaded into the editor after the external write.
+        await boot
+          .panel()
+          .locator('.routine-input .model[data-tip="Model for this routine"] .nm')
+          .filter({ hasText: /^Codex Test$/ })
+          .waitFor();
         const button = boot.panel().locator('[data-routine-run]');
-        await button.waitFor();
         const hold = path.join(boot.homeDir(), '.codex', 'fake-resume-start.hold');
         await fs.writeFile(hold, '');
         const beforeStart = await kit.pids();
