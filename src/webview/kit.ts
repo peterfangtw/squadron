@@ -10,7 +10,7 @@
  */
 
 import morphdom from 'morphdom';
-import { placeAnchored, placeFlyout } from '../ui/place';
+import { clampAxis, placeAnchored, placeFlyout } from '../ui/place';
 import { LAYER_INSET, dot, el, imeKey, typingIn } from './dom';
 import * as layers from './layers';
 
@@ -127,6 +127,7 @@ type OpenMenu = {
   /** What opened it, and what the focus goes back to when it closes. */
   trigger: HTMLElement;
   close: () => void;
+  pendingPaints?: Set<() => void>;
   /** Its place on the panel's layer stack: one entry per menu, so a flyout
    *  is above its parent and Escape takes one level. */
   layer: layers.Handle;
@@ -156,6 +157,8 @@ function closeTopMenu(): void {
   const top = openMenus.pop();
   top?.close();
   top?.layer.pop();
+  // A picker closes before it emits the choice against its captured options.
+  if (top?.pendingPaints) for (const paint of top.pendingPaints) queueMicrotask(paint);
 }
 
 /**
@@ -164,8 +167,11 @@ function closeTopMenu(): void {
  * freeze this bar. Check every stack entry because an innermost-only check
  * would let a poll rebuild the bar under both menus.
  */
-export function heldOpen(root: HTMLElement): boolean {
-  return openMenus.some((open) => root.contains(open.wrap));
+export function heldOpen(root: HTMLElement, repaint?: () => void): boolean {
+  const held = openMenus.find((open) => root.contains(open.wrap));
+  if (!held) return false;
+  if (repaint) (held.pendingPaints ??= new Set()).add(repaint);
+  return true;
 }
 
 /**
@@ -417,6 +423,8 @@ export function awaiting(button: HTMLButtonElement, sent: string | undefined, at
   if (sent === at) button.textContent = 'Sending…';
 }
 
+export type MenuAlign = 'start' | 'end' | 'clamp';
+
 /**
  * Place an open menu against the trigger it hangs off. The edge it anchors to
  * is the caller's — `end` for a control at the right-hand end of a bar.
@@ -426,12 +434,7 @@ export function awaiting(button: HTMLButtonElement, sent: string | undefined, at
  * zero-width open frame still hangs (accounts rationale) — transport, not a
  * second policy. See H58 / `TASK_done_popover_placement.md`.
  */
-function anchorMenu(
-  wrap: HTMLElement,
-  menu: HTMLElement,
-  align: 'start' | 'end',
-  fixed = false
-): void {
+function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixed = false): void {
   // Trigger is a tighter anchor than wrap when the wrap once held a portalled
   // menu or other siblings; prefer the control the reader pressed when present.
   const trigger = wrap.querySelector<HTMLElement>('[aria-haspopup]');
@@ -465,7 +468,7 @@ function anchorMenu(
         width: bounds?.width ?? document.documentElement.clientWidth,
         height: bounds?.height ?? document.documentElement.clientHeight
       },
-      preferAlign: align,
+      preferAlign: align === 'clamp' ? 'start' : align,
       // gap 5 and margin 6 (LAYER_INSET) are placeAnchored defaults matching
       // the historical fixed-menu branch.
       gap: 5,
@@ -475,6 +478,13 @@ function anchorMenu(
     menu.style.right = 'auto';
     menu.style.top = at.top + (bounds?.top ?? 0) + 'px';
     menu.style.maxHeight = at.maxHeight === undefined ? '' : at.maxHeight + 'px';
+    return;
+  }
+  // A trigger in either dock position can be closer than one menu width to an edge.
+  if (align === 'clamp') {
+    const left = clampAxis(anchor.left, width, document.documentElement.clientWidth, LAYER_INSET);
+    menu.style.left = left - wrap.getBoundingClientRect().left + 'px';
+    menu.style.right = 'auto';
     return;
   }
   // Absolute menus live inside `.fwrap`. `end` is CSS `right: 0` against the
@@ -609,7 +619,7 @@ function wireMenu(o: {
 export function opensMenu(
   wrap: HTMLElement,
   trigger: HTMLElement,
-  align: 'start' | 'end',
+  align: MenuAlign,
   fill: (menu: HTMLElement) => void,
   /**
    * Take the menu out of its ancestors' overflow, at the cost of a placement

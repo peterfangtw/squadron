@@ -71,6 +71,7 @@ export async function openSession(
      *  labelled like a spawn's and gives way to the CLI's own title as readily.
      *  Never `--name`: see `core/naming.ts`. */
     placeholder?: string;
+    familySource?: FamilySource;
     /** The surface waiting for this start, carried back on the reveal. */
     draftId?: string;
   }
@@ -118,6 +119,7 @@ async function startPanelSession(ask: Parameters<typeof openSession>[1]): Promis
   }
   const started = await startOwned({
     attemptId,
+    familySource: ask.familySource,
     cwd: allocation?.cwd ?? ask.cwd,
     ...(ask.target === undefined ? {} : { target: ask.target }),
     placeholder: ask.placeholder

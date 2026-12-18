@@ -80,6 +80,7 @@ export type Draft = ComposeState & {
   /** One launch attempt, not the draft's storage identity. */
   id: string;
   cwd: string;
+  familySource?: FamilySource;
   pick?: LaunchTarget;
   sending: boolean;
   reason?: string;
@@ -110,6 +111,7 @@ type ChatRecord = ComposeState & {
   cwd: string;
   /** Launch-attempt id while unbound; reminted on each start. Not a send id. */
   id: string;
+  familySource?: FamilySource;
   pick?: LaunchTarget;
   unresolvedPick?: boolean;
   sending: boolean;
@@ -302,7 +304,11 @@ const empty = (state: ComposeState): boolean =>
  * too (`host/session_io.ts`), so the id is released either way.
  */
 const disposable = (draft: ChatRecord): boolean =>
-  empty(draft) && !draft.held && !draft.sending && draft.filePicks.size === 0;
+  !draft.familySource &&
+  empty(draft) &&
+  !draft.held &&
+  !draft.sending &&
+  draft.filePicks.size === 0;
 
 const sendingLive = (record: ComposeState, input: SendInput): boolean =>
   record.workflowId === input.workflowId && sameDoc(record.doc, input.doc);
@@ -644,7 +650,7 @@ export class ChatState {
     return changed;
   }
 
-  openDraft(cwd: string, starter?: ComposeDoc): Readonly<Draft> {
+  openDraft(cwd: string, starter?: ComposeDoc, source?: FamilySource): Readonly<Draft> {
     if (this.activeIdentity?.kind === 'draft') this.closeDraft();
     let draft = this.drafts.get(cwd);
     if (!draft) {
@@ -652,10 +658,18 @@ export class ChatState {
         id: this.next('draft'),
         cwd,
         sending: false,
-        ...(starter && { doc: snapshot(starter) }),
         ...sessionFields()
       };
       this.drafts.set(cwd, draft);
+    }
+    const selected = draft.familySource;
+    const conflict =
+      source &&
+      selected &&
+      (source.pid !== selected.pid || source.startedAt !== selected.startedAt);
+    if (!draft.sending && !conflict) {
+      if (source) draft.familySource = { pid: source.pid, startedAt: source.startedAt };
+      if (starter && !draft.held && (!draft.doc || blank(draft.doc))) draft.doc = snapshot(starter);
     }
     this.leaveActive();
     this.activeIdentity = { kind: 'draft', cwd };
@@ -923,6 +937,13 @@ export class ChatState {
     this.sessions.get(pid)?.failed.delete(operationId);
   }
 
+  chooseFamily(cwd: string, source?: FamilySource): void {
+    const draft = this.drafts.get(cwd);
+    if (!draft || draft.sending || this.openInFlight(cwd)) return;
+    draft.familySource = source && { pid: source.pid, startedAt: source.startedAt };
+    draft.reason = undefined;
+  }
+
   setDraftPick(cwd: string, pick: LaunchTarget): void {
     const draft = this.drafts.get(cwd);
     if (!draft) return;
@@ -1121,6 +1142,7 @@ export class ChatState {
       draft.revealed = existing.revealed;
       this.mergeLiveCompose(draft, existing);
     }
+    delete draft.familySource;
     draft.identity = owner;
     return draft as BoundRecord;
   }
@@ -1157,6 +1179,7 @@ export class ChatState {
       ...this.composeOf(draft),
       id: draft.id,
       cwd: draft.cwd,
+      ...(draft.familySource && { familySource: draft.familySource }),
       pick: draft.pick ? { ...draft.pick } : undefined,
       sending: draft.sending,
       reason: draft.reason,

@@ -293,6 +293,8 @@ export const cardView = (
     brand: 'claude' as const,
     canControl: true,
     startedAt: SESSION_STARTED_AT,
+    canJoinFamily: true,
+    familyId: String(fields.pid ?? 101),
     updatedAt: Date.now() - 30_000,
     cacheTtlMs: 60 * 60_000,
     ...(fields.status === 'busy'
@@ -324,19 +326,31 @@ export const modelView = (over: Partial<ModelView> = {}): ModelView => ({
   ...over
 });
 
-export const groupView = (over: Partial<GroupView> = {}): GroupView => ({
-  label: '~/proj',
-  app: 'VS Code',
-  cwd: '/Users/someone/proj',
-  sessions: [cardView()],
-  // Empty rather than absent: a group whose folder is a repository always has at
-  // least its own tree, and a scenario about the section passes rows.
-  servers: [],
-  // No `slots` and no `families`: the common case is a board nobody has
-  // arranged, and defaulting either would put every scenario here on a render
-  // path it has never taken. A scenario about arrangement passes one.
-  ...over
-});
+export const groupView = (
+  over: Omit<Partial<GroupView>, 'families'> & {
+    families?: (FamilyView | { parent: number; members: number[] })[];
+  } = {}
+): GroupView => {
+  const { families, ...fields } = over;
+  return {
+    label: '~/proj',
+    app: 'VS Code',
+    cwd: '/Users/someone/proj',
+    sessions: [cardView()],
+    // Empty rather than absent: a group whose folder is a repository always has at
+    // least its own tree, and a scenario about the section passes rows.
+    servers: [],
+    // No `slots` and no `families`: the common case is a board nobody has
+    // arranged, and defaulting either would put every scenario here on a render
+    // path it has never taken. A scenario about arrangement passes one.
+    ...fields,
+    ...(families && {
+      families: families.map((f) =>
+        'head' in f ? f : { head: f.parent, total: f.members.length, members: f.members }
+      )
+    })
+  };
+};
 
 /**
  * The host's answer to one `openRunPicker`.

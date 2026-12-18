@@ -893,6 +893,8 @@ src/
     message_facts.ts optional correlation facts, bounded native-turn history,
                  terminal attribution and validation at trust boundaries.
                  Merged prompts retain every original token; unknown is not success
+    session_families.ts   owned family admission, per-folder boxes and
+                 eligible peers for End all. Spawn authority stays on lineage.
     session_end.ts shared End execution for panel, Remote and CLI: local close
                  or owner request, per-member outcomes, fresh unhappy-path
                  identity/ownership checks and one bounded owner/uncertain-reply retry. Explicit
@@ -1272,7 +1274,9 @@ src/
     list.ts      `squadron-list`: what is running, as JSONL. The panel's own
                  fold from outside it. It asks no window — everything it reads
                  is on disk, so there is no exit 4 — but `loadBoard` still
-                 needs a live claim, and exits 3 with none
+                 needs a live claim, and exits 3 with none. `--family` joins
+                 current published familyId and windowId, including self across
+                 folders. `--mine` follows spawn lineage alone.
     send.ts      `squadron-send`: one session's message to another. Wraps it
                  so the target's dock can say who sent it, checks the
                  guardrails here as well as in the window, and posts a `send`
@@ -1345,8 +1349,8 @@ src/
                  promotion and an offscreen ticket share, and the capture
                  that numbers its images
     views.ts     sessions + claims -> GroupView/CardView/ThreadView, and the
-                 lineage fold: who a card's live parent and children are, and
-                 which cards a group boxes together as a family. An owned card
+                 lineage fold for live spawn edges. Family boxes use the
+                 window membership index in core/session_families.ts. An owned card
                  may already carry its spawn parent and origin; discovery fills
                  either only when the card does not. A group's server rows come
                  from `server_views.ts`: `serverRows` for the sheet, `repoOfTree`

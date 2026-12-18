@@ -32,9 +32,10 @@ export function ownedDiscoveryKey(
 /** Streaming changes must not starve a board waiting on native lifecycle changes. */
 export function ownedLifecycleKey(sessions: readonly Session[]): string {
   return JSON.stringify(
-    sessions.map(({ pid, startedAt, closing, endStuck, endFailure }) => [
+    sessions.map(({ pid, startedAt, familyId, closing, endStuck, endFailure }) => [
       pid,
       startedAt,
+      familyId,
       closing,
       endStuck,
       endFailure

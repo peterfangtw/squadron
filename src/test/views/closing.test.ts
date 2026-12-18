@@ -275,149 +275,53 @@ describe('closePlan', () => {
     assert.doesNotMatch(plan.detail, /unknown/i);
   });
 
-  it('offers cascade choices when children are still running', () => {
-    const parent = session({
-      pid: 1,
-      sessionId: 'p',
-      name: 'orch',
-      status: 'busy'
-    });
-    const child = session({
-      pid: 2,
-      sessionId: 'c',
-      name: 'peer',
-      status: 'idle',
-      parentSessionId: 'p'
-    });
-    const board = [parent, child];
-    const plan = closePlan(parent, board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    assert.equal(plan.message, 'End this session?');
-    assert.match(plan.detail, /^orch — busy\n\n1 session below it is still running/);
-    assert.match(plan.detail, /peer — idle/);
-    // Every member is a direct child, so the orphan clause is true and said.
-    assert.match(plan.detail, /nothing left on the board to say what started them/);
-    assert.deepEqual(plan.buttons, ['End all 2', 'End just this one']);
-    assert.deepEqual(plan.cascadeFor['End just this one'], []);
-    assert.deepEqual(
-      plan.cascadeFor['End all 2']?.map((s) => s.pid),
-      [2]
-    );
-  });
-
-  it('cascades the whole descent, not one hop', () => {
-    const board = [
-      session({ pid: 1, sessionId: 'p', name: 'orch', status: 'busy' }),
-      session({ pid: 2, sessionId: 'c', name: 'peer', parentSessionId: 'p' }),
-      session({ pid: 3, sessionId: 'g', name: 'helper', parentSessionId: 'c' })
-    ];
-    const plan = closePlan(board[0], board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    assert.match(plan.detail, /2 sessions below it are still running/);
-    assert.deepEqual(plan.buttons, ['End all 3', 'End just this one']);
-    assert.deepEqual(
-      plan.cascadeFor['End all 3']?.map((s) => s.pid),
-      [2, 3]
-    );
-  });
-
-  it('does not claim a grandchild is orphaned when its own parent survives', () => {
-    // `End just this one` leaves the middle session running, so the deepest
-    // card still has something on the board saying what started it.
-    const board = [
-      session({ pid: 1, sessionId: 'p', name: 'orch', status: 'busy' }),
-      session({ pid: 2, sessionId: 'c', name: 'peer', parentSessionId: 'p' }),
-      session({ pid: 3, sessionId: 'g', name: 'helper', parentSessionId: 'c' })
-    ];
-    const plan = closePlan(board[0], board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    assert.match(plan.detail, /Ending just this one leaves them running/);
-    assert.doesNotMatch(plan.detail, /nothing left on the board to say what started them/);
-  });
-
-  it('counts past three instead of naming them, and the button still counts all', () => {
-    const board = [
-      session({ pid: 1, sessionId: 'p', name: 'orch', status: 'busy' }),
-      session({ pid: 2, sessionId: 'a', name: 'one', status: 'busy', parentSessionId: 'p' }),
-      session({ pid: 3, sessionId: 'b', name: 'two', status: 'busy', parentSessionId: 'p' }),
-      session({ pid: 4, sessionId: 'c', name: 'three', status: 'idle', parentSessionId: 'a' }),
+  it('offers the same survivors from every member across folders without extending CLI authority', () => {
+    const family = [2, 3, 4, 5].map((pid) =>
       session({
-        pid: 5,
-        sessionId: 'd',
-        name: 'four',
-        status: 'waiting',
-        waitingFor: 'permission prompt',
-        parentSessionId: 'a'
+        pid,
+        startedAt: pid,
+        sessionId: String(pid),
+        name: 'work ' + pid,
+        familyId: 'shared',
+        cwd: pid === 5 ? '/lib' : '/app',
+        status: pid === 4 ? 'busy' : 'idle'
       })
-    ];
-    const plan = closePlan(board[0], board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    assert.match(plan.detail, /4 sessions below it are still running/);
-    assert.match(plan.detail, /2 busy, 1 waiting, 1 idle/);
-    // Past three nothing is named — that is the trade the counts buy.
-    assert.doesNotMatch(plan.detail, /three/);
-    assert.deepEqual(plan.buttons, ['End all 5', 'End just this one']);
-    assert.equal(plan.cascadeFor['End all 5']?.length, 4);
-  });
-
-  it('accounts for every session the button promises to end', () => {
-    // The one invariant the counted form rests on: what the buckets add up to is
-    // what the cascade holds, and the button is that plus the card itself. A
-    // detail built from a filtered list would pass both of the assertions above
-    // and fail this one.
+    );
     const board = [
-      session({ pid: 1, sessionId: 'p', name: 'orch', status: 'busy' }),
-      ...['busy', 'idle', 'waiting', 'unknown', 'idle'].map((status, i) =>
-        session({
-          pid: i + 2,
-          sessionId: `s${i}`,
-          name: `s${i}`,
-          status: status as Session['status'],
-          parentSessionId: 'p'
-        })
-      )
+      ...family,
+      session({ pid: 6, parentSessionId: '2', familyId: 'other' }),
+      session({ pid: 7, closing: true, familyId: 'shared' }),
+      session({ pid: 8, endStuck: true, familyId: 'shared' })
     ];
-    const plan = closePlan(board[0], board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    const counts = plan.detail.split('\n').find((line) => /^\d+ \w+(, \d+ \w+)*$/.test(line));
-    const counted = (counts ?? '')
-      .split(', ')
-      .reduce((sum, part) => sum + Number(part.split(' ')[0]), 0);
-    assert.equal(counted, 5);
-    assert.deepEqual(plan.buttons[0], `End all ${counted + 1}`);
-    assert.equal(plan.cascadeFor[`End all ${counted + 1}`]?.length, counted);
-  });
-
-  it('still says what is orphaned when four direct children are only counted', () => {
-    // Counts and the orphan clause in the same modal: nothing deeper than one
-    // hop here, so the clause is true and must survive the summarising.
-    const board = [
-      session({ pid: 1, sessionId: 'p', name: 'orch', status: 'busy' }),
-      ...[2, 3, 4, 5].map((pid) =>
-        session({ pid, sessionId: `s${pid}`, name: `s${pid}`, parentSessionId: 'p' })
-      )
-    ];
-    const plan = closePlan(board[0], board, inputs());
-    assert.equal(plan.kind, 'confirm');
-    if (plan.kind !== 'confirm') return;
-    assert.match(plan.detail, /4 sessions below it are still running/);
-    assert.match(plan.detail, /4 idle/);
-    assert.match(plan.detail, /nothing left on the board to say what started them/);
+    for (const member of family) {
+      const plan = closePlan(member, board, inputs());
+      assert.equal(plan.kind, 'confirm');
+      if (plan.kind !== 'confirm') return;
+      assert.deepEqual(plan.buttons, ['End all 4', 'End just this one']);
+      assert.deepEqual(plan.cascadeFor['End just this one'], []);
+      assert.deepEqual(
+        plan.cascadeFor['End all 4'],
+        family.filter((s) => s !== member)
+      );
+      assert.match(plan.detail, /work 4 — busy.*\nwork/);
+      assert.match(plan.detail, /work 5 — idle · \/lib/);
+    }
+    assert.deepEqual(
+      closeDescendants(2, board).map((s) => s.pid),
+      [6]
+    );
   });
 
   it('cascade confirm wins over the used-session confirm — one modal only', () => {
     const parent = session({
+      familyId: 'same',
       pid: 1,
       sessionId: 'p',
       name: 'orch',
       status: 'idle'
     });
     const child = session({
+      familyId: 'same',
       pid: 2,
       sessionId: 'c',
       name: 'peer',
@@ -461,8 +365,8 @@ describe('closePlan', () => {
   });
 
   it('wants no count for a cascade, whose detail names sessions instead', () => {
-    const parent = session({ pid: 1, sessionId: 'p' });
-    const child = session({ pid: 2, sessionId: 'c', parentSessionId: 'p' });
+    const parent = session({ familyId: 'same', pid: 1, sessionId: 'p' });
+    const child = session({ familyId: 'same', pid: 2, sessionId: 'c', parentSessionId: 'p' });
     const plan = closePlan(parent, [parent, child], inputs());
     assert.equal(plan.kind, 'confirm');
     if (plan.kind !== 'confirm') return;

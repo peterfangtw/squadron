@@ -23,7 +23,7 @@ import type { ConversationRecord } from './store';
 export type Lapse = {
   record: ConversationRecord;
   root: Watched;
-  /** The live descent End's confirm would count (D21), ended with the root. */
+  /** The live spawn descent, ended with the root. */
   members: SessionAddr[];
   at: number;
   /** The root's own lifetime: how long a refused end waits to be tried again. */

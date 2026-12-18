@@ -3,10 +3,18 @@ const js = require('@eslint/js');
 const tseslint = require('typescript-eslint');
 const skipReason = require('./scripts/eslint-skip-reason.cjs');
 const portability = require('./scripts/eslint-portability.cjs');
+const controls = require('./scripts/eslint-shared-controls.cjs');
 const mentions = require('./scripts/eslint-mention-pills.cjs');
 
 // One plugin object: flat config refuses a name bound to two different ones.
-const squadron = { rules: { 'skip-reason': skipReason, ...portability.rules, ...mentions.rules } };
+const squadron = {
+  rules: {
+    'shared-controls': controls,
+    'skip-reason': skipReason,
+    ...portability.rules,
+    ...mentions.rules
+  }
+};
 
 // A found Program comes from resolution; fixtures alone may name one.
 const namedProgram = {
@@ -91,6 +99,12 @@ module.exports = tseslint.config(
       // no comment saying so is not.
       'no-empty': ['error', { allowEmptyCatch: false }]
     }
+  },
+  {
+    files: ['src/webview/**/*.ts', 'src/ui/**/*.ts'],
+    ignores: ['src/ui/css/**'],
+    plugins: { squadron },
+    rules: { 'squadron/shared-controls': 'error' }
   },
   {
     files: ['src/webview/**/*.ts'],

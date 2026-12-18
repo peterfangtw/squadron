@@ -435,6 +435,7 @@ export function startDraft(draft: Readonly<Draft>, snapshot: SendInput): void {
   const target = draft.pick === undefined ? undefined : stated(draft.pick);
   vscode.postMessage({
     type: 'open',
+    ...(draft.familySource && { familySource: draft.familySource }),
     cwd,
     ...(target === undefined ? {} : { target }),
     ...(placeholder === undefined ? {} : { placeholder }),

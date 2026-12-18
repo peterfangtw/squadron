@@ -4,6 +4,7 @@ import { listPlan, listRows, parseArgs, windowLabels, type Row } from '../../cli
 import type { WaitRecord } from '../../core/coordination/wait';
 import type { PendingRequest } from '../../core/live';
 import { Session, WindowClaim } from '../../core/model';
+import { foldTwins } from '../../ui/views';
 import type { PublishedLive } from '../../core/published';
 
 const session = (over: Partial<Session> = {}): Session => ({
@@ -200,6 +201,103 @@ describe('listPlan', () => {
   it('says nothing is below a caller with no children', () => {
     const alone = [session({ pid: 1, sessionId: 'me' })];
     assert.deepEqual(rows(listPlan({ mine: '' }, alone, 'me')), []);
+  });
+});
+
+describe('current family visibility', () => {
+  const windows = new Map([
+    ['w1', 'same'],
+    ['w2', 'same']
+  ]);
+  const caller = session({ familyId: 'one', startedAt: 100_000 });
+  const peer = session({ pid: 101, sessionId: 'peer', familyId: 'one', cwd: '/other' });
+  const child = session({
+    pid: 102,
+    sessionId: 'child',
+    familyId: 'two',
+    parentSessionId: caller.sessionId
+  });
+  const filter = { family: '' };
+  function records(sessions: Session[]): Map<number, PublishedLive> {
+    return new Map(
+      sessions.map((s) => [s.pid, { schema: 1, session: s, pending: [], queued: [] }])
+    );
+  }
+
+  it('takes one bare filter and rejects mixed filters in either order', () => {
+    assert.deepEqual(parseArgs(['--family']), filter);
+    assert.equal(parseArgs(['--family', '--mine']), undefined);
+    assert.equal(parseArgs(['--mine', '--family']), undefined);
+    assert.equal(parseArgs(['--family', 'one']), undefined);
+  });
+
+  it('follows fresh publications across folders without changing descent or joining another window', () => {
+    const other = session({ pid: 103, sessionId: 'other', familyId: 'one', windowId: 'w2' });
+    const sessions = [caller, peer, child, other];
+    const twins = sessions.map(({ pid, startedAt }) =>
+      session({ pid, startedAt, source: undefined, windowId: undefined, sessionId: undefined })
+    );
+    const published = records(sessions);
+    function read(opts: Parameters<typeof listPlan>[0]) {
+      return rows(
+        listPlan(opts, foldTwins([], twins, published), caller.sessionId, [], windows, published)
+      ).map((r) => [r.pid, r.familyId, r.parentSessionId]);
+    }
+    const descent = [[102, 'two', caller.sessionId]];
+    assert.deepEqual(read(filter), [
+      [100, 'one', undefined],
+      [101, 'one', undefined]
+    ]);
+    assert.deepEqual(read({ mine: '' }), descent);
+    published.set(caller.pid, {
+      schema: 1,
+      session: { ...caller, familyId: 'two' },
+      pending: [],
+      queued: []
+    });
+    assert.deepEqual(read(filter), [[100, 'two', undefined], ...descent]);
+    assert.deepEqual(read({ mine: '' }), descent);
+    assert.equal(read({}).length, 4);
+  });
+
+  it('refuses missing, unknown or ambiguous callers and includes a singleton', () => {
+    const published = records([caller]);
+    for (const id of [undefined, '', 'missing'])
+      assert.equal(refusal(listPlan(filter, [caller], id, [], windows, published)).code, 2);
+    const resumed = { ...peer, sessionId: caller.sessionId };
+    assert.equal(
+      refusal(listPlan(filter, [caller, resumed], caller.sessionId, [], windows, published)).code,
+      2
+    );
+    assert.deepEqual(
+      rows(listPlan(filter, [caller], caller.sessionId, [], windows, published)).map((r) => r.pid),
+      [caller.pid]
+    );
+  });
+
+  it('omits unavailable membership and refuses to use it as a filter', () => {
+    const live = { schema: 1 as const, session: caller, pending: [], queued: [] };
+    const cases: PublishedLive[] = [
+      { ...live, exit: { code: 0, signal: null } },
+      { ...live, stopping: { members: [] } },
+      ...[
+        { startedAt: 1 },
+        { familyId: undefined },
+        { familyId: ' ' },
+        { background: true as const },
+        { windowId: 'gone' }
+      ].map((change) => ({ ...live, session: { ...caller, ...change } }))
+    ];
+    for (const record of [undefined, ...cases]) {
+      const published = new Map<number, PublishedLive>();
+      if (record) published.set(caller.pid, record);
+      const board = foldTwins([], [session({ startedAt: caller.startedAt })], published);
+      assert.equal(listRows(board, [], windows, published)[0]?.familyId, undefined);
+      assert.equal(
+        refusal(listPlan(filter, board, caller.sessionId, [], windows, published)).code,
+        2
+      );
+    }
   });
 });
 

@@ -719,13 +719,38 @@ section('the composer is one editor, in the real IDE', () => {
       await recordedTurn(owned, request);
       const option = panel().getByRole('button', { name: draft });
       await option.waitFor({ timeout: 30_000 });
-      const button = await option.boundingBox();
-      const editor = await composer().boundingBox();
-      assert.ok(button && editor && button.y + button.height <= editor.y && button.height >= 24);
+      const dock = panel().locator('#dock');
+      const held = await dock.evaluate((node) => (node as HTMLElement).style.width);
+      try {
+        for (const width of [320, 584]) {
+          await dock.evaluate((node, px) => {
+            (node as HTMLElement).style.width = px + 'px';
+          }, width);
+          const button = await option.boundingBox();
+          const editor = await composer().boundingBox();
+          const writing = await panel().locator('#composer .compose-writing').boundingBox();
+          assert.ok(button && editor && writing && button.height >= 24);
+          assert.ok(
+            button.x >= writing.x && button.x + button.width <= writing.x + writing.width + 0.5
+          );
+          const beside =
+            button.x >= editor.x + editor.width &&
+            Math.abs(button.y + button.height / 2 - editor.y - editor.height / 2) <= 1;
+          assert.ok(
+            beside || (width === 320 && button.y >= editor.y + editor.height),
+            'suggestion should sit beside the empty editor or wrap below it when narrow'
+          );
+        }
+      } finally {
+        await dock.evaluate((node, was) => {
+          (node as HTMLElement).style.width = was;
+        }, held);
+      }
 
       const chatLabel = await panel().locator('#chat-head span.name').textContent();
       const unfinished = 'Keep this draft.';
       await composer().fill(unfinished);
+      await option.waitFor({ state: 'hidden' });
       const agents = panel().locator('#bottomhub .agents-tab');
       if (!(await agents.isVisible())) await panel().locator('#bottomhub-more').click();
       await agents.click();

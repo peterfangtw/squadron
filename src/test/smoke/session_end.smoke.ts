@@ -386,7 +386,7 @@ section(
         await childCard.locator(`[data-key="${child}:close"]`).click();
         const confirm = panel()
           .locator('#cscrim')
-          .getByRole('button', { name: 'End session', exact: true });
+          .getByRole('button', { name: 'End just this one', exact: true });
         await confirm.waitFor({ timeout: 30_000 });
         await confirm.click();
         await childCard.and(panel().locator('.closing')).waitFor({ timeout: 2_500 });
@@ -402,6 +402,56 @@ section(
         assert.ok(left, 'the anchor left its family');
         assert.ok(left.includes(anchor) && left.includes(peer));
         assert.equal(left.includes(child), false);
+
+        before = await pids();
+        await startFromDraft('independent session');
+        const unrelated = await waitForNewPid(before);
+        started.push(unrelated);
+        await anchorCard.click();
+        const groupWith = async (pid: string): Promise<void> => {
+          await panel().locator('#join-family .fpill').click();
+          await panel()
+            .locator('body > .pmenu:not([hidden]) .mitem')
+            .filter({ hasText: `(#${pid})` })
+            .click();
+          await panel()
+            .locator('#join-family .fpill .nm')
+            .filter({ hasText: `(#${pid})` })
+            .waitFor();
+        };
+        await groupWith(unrelated);
+        assert.deepEqual(new Set(await familyPids(anchor)), new Set([anchor, unrelated]));
+        assert.equal(await familyPids(peer), undefined);
+        await panel().getByRole('button', { name: 'Leave session group' }).click();
+        await panel()
+          .locator('#join-family .fpill .nm')
+          .filter({ hasText: 'Group sessions' })
+          .waitFor();
+        assert.equal(await familyPids(anchor), undefined);
+        await groupWith(peer);
+        assert.deepEqual(new Set(await familyPids(anchor)), new Set([anchor, peer]));
+        before = await pids();
+        await panel().getByRole('button', { name: 'Handoff', exact: true }).click();
+        const grouping = panel().locator('#join-family .fpill .nm');
+        await grouping.waitFor();
+        assert.ok((await grouping.textContent())?.includes(`(#${anchor})`));
+        await send('handoff without a mention');
+        const joined = await waitForNewPid(before);
+        started.push(joined);
+        const joinedCard = panel().locator(`#cards .card[data-pid="${joined}"]`);
+        await joinedCard.and(panel().locator('.idle')).waitFor({ timeout: 30000 });
+        await anchorCard.locator(`[data-key="${anchor}:close"]`).click();
+        await confirm.click();
+        await anchorCard.waitFor({ state: 'detached' });
+        assert.deepEqual(new Set(await familyPids(joined)), new Set([peer, joined]));
+        await joinedCard.locator(`[data-key="${joined}:close"]`).click();
+        const modal = panel().locator('#cscrim');
+        await modal.getByRole('button', { name: 'End all 2', exact: true }).waitFor();
+        assert.equal(await modal.locator('button:focus').textContent(), 'Cancel');
+        await modal.getByRole('button', { name: 'End all 2', exact: true }).click();
+        await joinedCard.waitFor({ state: 'detached' });
+        await panel().locator(`#cards .card[data-pid="${peer}"]`).waitFor({ state: 'detached' });
+        assert.ok((await pids()).has(unrelated));
       } finally {
         await Promise.all(planted.map((pid) => fs.rm(claudeTwinFile(pid), { force: true })));
         for (const pid of started.reverse()) await endCard(pid);

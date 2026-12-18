@@ -114,7 +114,7 @@ function slots(g: GroupView, sessions: CardView[], families: FamilyView[]): Boar
   const boxed = new Set(families.flatMap((f) => f.members));
   const derived: BoardSlot[] = [
     ...sessions.filter((s) => !boxed.has(s.pid)).map((s) => ({ id: s.pid, card: s })),
-    ...families.map((f) => ({ id: f.parent, fam: f }))
+    ...families.map((f) => ({ id: f.head, fam: f }))
   ];
   const order = filter === 'all' ? g.slots : undefined;
   if (!order) return derived;
@@ -210,9 +210,9 @@ function paint(): void {
     // against it.
     grid.dataset.cwd = g.cwd;
     // A filter dissolves the boxes: a box showing one of three members says
-    // something false about the family. A family whose parent is not on the
+    // something false about the family. A family whose head is not on the
     // board dissolves too: nothing heads it, and its members are loose cards.
-    const families = (filter === 'all' ? (g.families ?? []) : []).filter((f) => findCard(f.parent));
+    const families = (filter === 'all' ? (g.families ?? []) : []).filter((f) => findCard(f.head));
     for (const s of slots(g, sessions, families)) {
       const node = s.fam ? family(s.fam, sessions) : card(s.card);
       if (!node) continue;

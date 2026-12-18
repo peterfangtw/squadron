@@ -11,16 +11,18 @@ export function composeInputMarkup({
              docs/mockups/composer-formatting.html draws it: marks, blocks,
              code. One tab stop; the arrows walk it. -->
         <div id="formatbar" class="formatbar compose-formatbar" role="toolbar" aria-label="Text formatting">${formatting.formatControls()}</div>
-        <!-- Workflow slot: exclusive Attach | armed chip | live observe (.wflow). -->
-        <div id="wattach" class="compose-workflow"></div>
-        <!-- The hint is outside the editor so formatting never applies to it.
-             The box's emptiness gates its following sibling. -->
-        <div class="inputwrap">
-          <div id="input" class="empty compose-editor" placeholder="Message this session…"></div>
-          <div class="hintghost" aria-hidden="true">
-            <span class="hintlabel">Message this session…</span>
-            <div class="hintkeys">${icon('enter', 12)}<span> send · &#8679;&#8629; newline</span></div>
+        ${prefix ? '<div id="wattach" class="compose-workflow"></div>' : ''}
+        <div class="compose-writing">
+          <!-- The hint is outside the editor so formatting never applies to it.
+               The box's emptiness gates its following sibling. -->
+          <div class="inputwrap">
+            <div id="input" class="empty compose-editor" placeholder="Message this session…"></div>
+            <div class="hintghost" aria-hidden="true">
+              <span class="hintlabel">Message this session…</span>
+              <div class="hintkeys">${icon('enter', 12)}<span> send · &#8679;&#8629; newline</span></div>
+            </div>
           </div>
+          ${prefix ? '' : '<div id="reply-suggestions" role="group" aria-label="Suggested replies" hidden></div>'}
         </div>
         <!-- The controls, and the button they sit beside. What is left on this
              row is state: the instruction moved to the ghost line above, but a

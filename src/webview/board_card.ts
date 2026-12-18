@@ -97,12 +97,7 @@ function tickScrambles(): boolean {
 }
 
 /**
- * One card, drawn the same whether it is loose or inside a family container:
- * what a card spawned is the container header's to say, and nothing on the
- * strip repeats it.
- *
- * Four sections: header, two-line title, specs, and footer. The header wraps
- * actions together when the card cannot fit them beside its status.
+ * One card, drawn the same whether loose or grouped.
  */
 export function card(s: CardView): HTMLElement {
   const { word, tally } = reading(s);
@@ -304,19 +299,14 @@ export function footer(s: CardView): HTMLElement {
 /** One waiting predicate keeps the waiting pills, family count and ask action consistent. */
 export const blocked = (s: CardView): boolean => s.status === 'waiting';
 
-/**
- * A card and the group holding it, by pid — the whole of how any lineage
- * surface turns a pid into something to say. The waiting stack walks the same flat
- * list; this returns the group too, because the family header names the one a
- * parent is under.
- *
- * A pid that finds nothing is the contract's central case, not an error: a
- * closed parent, a `/clear`ed one, a swept edge and a session nothing spawned
- * are one absence, and the caller's answer to all four is to render nothing.
- */
-export function findCard(pid: number): { card: CardView; group: GroupView } | undefined {
+export function findCard(
+  pid: number,
+  startedAt?: number
+): { card: CardView; group: GroupView } | undefined {
   for (const group of ui.state.groups) {
-    const found = group.sessions.find((s) => s.pid === pid);
+    const found = group.sessions.find(
+      (s) => s.pid === pid && (startedAt === undefined || s.startedAt === startedAt)
+    );
     if (found) return { card: found, group };
   }
   return undefined;
@@ -335,8 +325,7 @@ export function mode(specs: HTMLElement, s: CardView): HTMLElement {
 
 /**
  * A family, as a box in the group's grid holding a grid of its own: the
- * parent's card first when it belongs here, then its children in spawn order —
- * the order `members` already arrived in.
+ * local cards arrive in start order.
  *
  * A rectangle: `--span` columns of the group's grid by as many rows as the
  * members need. As wide as it has cards and no wider, which the box's own grid
@@ -357,7 +346,7 @@ export function mode(specs: HTMLElement, s: CardView): HTMLElement {
  */
 export function family(f: FamilyView, sessions: CardView[]): HTMLElement | undefined {
   const members = f.members.flatMap((pid) => sessions.filter((s) => s.pid === pid));
-  const head = findCard(f.parent);
+  const head = findCard(f.head);
   if (!members.length || !head) return undefined;
 
   const box = el('div', 'fam');
@@ -367,7 +356,7 @@ export function family(f: FamilyView, sessions: CardView[]): HTMLElement | undef
   const grid = el('div', 'grid');
   for (const s of members) {
     const node = card(s);
-    if (s.pid === f.parent) node.classList.add('is-parent');
+    if (s.pid === f.head) node.classList.add('is-parent');
     grid.append(node);
   }
   box.append(grid);
@@ -382,10 +371,6 @@ export function family(f: FamilyView, sessions: CardView[]): HTMLElement | undef
  * when it is somewhere else to go; the head's own card, when it is in this box,
  * is right underneath.
  *
- * The head is the origin's card while the origin is running and the eldest
- * member after it has closed (`ui/views.ts`), so this line can name a session
- * that spawned nothing — `all` floors at what is on screen for that reason, and
- * a box then reads its own size rather than a count only an origin has.
  */
 export function familyHead(
   f: FamilyView,
@@ -394,8 +379,7 @@ export function familyHead(
 ): HTMLElement {
   const row = el('div', 'fam-head');
   row.append(el('span', 'g', '↳'));
-  const mine = f.members.includes(f.parent);
-  if (!mine) row.append(el('span', 'k', 'from'));
+  const mine = f.members.includes(f.head);
 
   const who = el(mine ? 'span' : 'button', 'who', head.card.name);
   who.dataset.tip = head.card.fullCwd;
@@ -403,17 +387,15 @@ export function familyHead(
     who.dataset.act = 'select';
     who.dataset.pid = String(head.card.pid);
     // Keyed with the rest of the acting nodes: the boxes are ordered by their
-    // earliest member and reorder as families form, so the parent this names
-    // has to be the parent it named when the press began.
+    // earliest member and reorder as families form, so the head this names
+    // has to be the head it named when the press began.
     who.dataset.key = 'who:' + head.card.pid;
   }
   row.append(who);
   if (!mine) row.append(el('span', 'where', 'in ' + head.group.label));
 
-  const here = members.filter((s) => s.pid !== f.parent).length;
-  // Floor the count at visible children so it never claims less than the reader sees.
-  const all = Math.max(head.card.children?.length ?? 0, here);
-  const n = el('span', 'n', here < all ? `${here} here of ${all}` : `${all} spawned`);
+  const here = members.length;
+  const n = el('span', 'n', here < f.total ? `${here} here of ${f.total}` : `${f.total} sessions`);
   const stuck = members.filter(blocked).length;
   if (stuck) n.append(el('span', 'warn', ` · ${stuck} waiting`));
   row.append(n);

@@ -70,7 +70,7 @@ describe('an arranged board', () => {
             cardView({ pid: 3, name: 'boss', children: [7] }),
             cardView({ pid: 7, name: 'peer7', parent: 3 })
           ],
-          families: [{ parent: 3, members: [3, 7] }],
+          families: [{ head: 3, total: 2, members: [3, 7] }],
           slots: [3, 1]
         })
       ])
@@ -93,7 +93,7 @@ describe('an arranged board', () => {
             cardView({ pid: 3, name: 'boss', children: [7] }),
             cardView({ pid: 7, name: 'peer7', parent: 3 })
           ],
-          families: [{ parent: 3, members: [3, 7] }]
+          families: [{ head: 3, total: 2, members: [3, 7] }]
         })
       ])
     );

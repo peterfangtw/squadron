@@ -434,6 +434,7 @@ export type Session = {
    *  leaves no waypoint. Absent for anything not spawned by Squadron, and for
    *  anything spawned before this field existed. */
   originSessionId?: string;
+  familyId?: string;
 
   /** Where the cwd sits in git, from `git.ts` — all absent outside a repo, and
    *  absent again once that checkout goes away under the running session.

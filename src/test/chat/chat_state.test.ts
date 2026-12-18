@@ -979,3 +979,22 @@ describe('ChatState with the editor document', () => {
     assert.equal(chats.compose()?.doc, undefined);
   });
 });
+
+it('keeps a source-only draft, protects a conflicting handoff and freezes admission', () => {
+  const chats = new ChatState();
+  const a = { pid: 1, startedAt: 1 },
+    b = { pid: 2, startedAt: 2 };
+  chats.openDraft('/app', undefined, a);
+  chats.deactivate();
+  const conflict = chats.openDraft('/app', box('mention B'), b);
+  assert.deepEqual(conflict.familySource, a);
+  assert.equal(conflict.doc, undefined);
+  chats.chooseFamily('/app', b);
+  const id = chats.beginDraftStart('/app', 1);
+  assert.ok(id);
+  chats.chooseFamily('/app', a);
+  assert.deepEqual(chats.activeDraft()?.familySource, b);
+  chats.failDraftStart(id, 'stopped');
+  chats.chooseFamily('/app', a);
+  assert.deepEqual(chats.activeDraft()?.familySource, a);
+});

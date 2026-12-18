@@ -68,6 +68,12 @@ default, and while it's off every session command that acts (message, start,
 end, rename, warm, wait, step, Remote files) refuses. Listing sessions and
 models still works.
 
+Run `squadron-list --family` from a session to see its current family,
+including itself, across folders in the same window. Use `--mine` for spawn
+descendants. Listing reports `familyId` and `parentSessionId` (the actual
+spawn parent) when known. Regrouping changes neither ancestry nor
+permission to end a session.
+
 Enabling it also installs three skills for your CLIs: `squadron` for session
 commands, `squadron-workflow-builder` for creating reusable workflows, and
 `squadron-heavy-runs`, which has sessions take turns on test suites and builds

@@ -5,6 +5,7 @@
  * Server rows are `server_views.ts`. Grouping still asks that module which
  * repo a directory belongs to, and which rows that group shows.
  */
+import { sessionFamilies, canJoinFamily } from '../core/session_families';
 import * as path from 'path';
 import * as sessionTarget from '../core/session_target';
 import * as cacheTtl from '../core/cache_ttl';
@@ -178,12 +179,6 @@ export function onBoard(sessions: readonly Session[]): Session[] {
 /**
  * A live half, wearing what only its discovered twin can say about it.
  *
- * One list, called from both folds, because the two used to keep different
- * halves of it and the difference was invisible: the local fold kept `effort`
- * and `hasCommand`, while the remote one kept everything by spread — so an
- * owned card had a parent in every window except the one driving it, and the
- * family box drew in the watcher and not the owner.
- *
  * What is on the list is what no frame carries. A spawn parent and its fan-out
  * origin may already be on the owned card; the twin fills either only when
  * the card does not. The rest are what `discover` reads:
@@ -322,10 +317,9 @@ function promote(
 }
 
 /**
- * Parent and children are live pids; originId is the written fan-out stamp.
- * The stamp survives its origin closing. A stop walks children, not originId.
+ * Live spawn edges only.
  */
-export type Lineage = { parent?: number; children: number[]; originId?: string };
+export type Lineage = { parent?: number; children: number[] };
 
 /**
  * Who spawned whom, over the sessions running right now.
@@ -337,23 +331,6 @@ export type Lineage = { parent?: number; children: number[]; originId?: string }
  * arrive here as the same absence. Nothing downstream may read any of them as
  * "root": this states what the record says and what discovery observed, and
  * nothing between the two.
- *
- * Children are that same map inverted, so one pass produces both directions and
- * they cannot disagree. Sessions are walked in start order, which is what puts
- * every `children` list — and so every family's members — in generation order
- * without anything having to sort them again.
- *
- * `originId` is the fan-out, and it is taken from `originSessionId` exactly as
- * written — not resolved against anything. That is the difference between a
- * family that survives and one that does not: a live pid dies with its process,
- * a stamp does not, so gen3 still says gen1 after gen1 itself has closed and the
- * survivors stay one box. There is no walk to a topmost ancestor and no cycle
- * guard, because nothing here traverses an edge.
- *
- * A session with no stamp has no fan-out. Nothing backfills one from `parent`:
- * every spawn this build writes carries the stamp (`host/sessions.ts` falls back
- * to the parent's own id), so an absent one means a session an older build
- * spawned, and a lone card is the honest answer for it.
  *
  * Only sessions on one end of an edge get an entry, so `get` misses for most of
  * a board: absent and "no relations" are the same answer.
@@ -376,64 +353,8 @@ export function buildLineage(sessions: Session[]): Map<number, Lineage> {
       entry(session.pid).parent = parent;
       entry(parent).children.push(session.pid);
     }
-    // Keep the stamp after its parent closes. An empty stamp is no fan-out.
-    if (session.originSessionId !== undefined && session.originSessionId !== '') {
-      entry(session.pid).originId = session.originSessionId;
-    }
   }
   return lineage;
-}
-
-/**
- * One box per fan-out in this group; cards remain in the flat sessions list.
- * Explicit --parent-session-id or an older build's fallback to the parent can stamp a non-root.
- * Its card heads a box only without its own stamp, or it would draw twice.
- * An absent origin leaves the earliest member as head. Members stay in start order.
- */
-function buildFamilies(
-  group: Session[],
-  lineage: Map<number, Lineage>,
-  pidOf: Map<string, number>
-): FamilyView[] | undefined {
-  const byOrigin = new Map<string, number[]>();
-  const startedAt = new Map<number, number>();
-  const here = new Set(group.map((s) => s.pid));
-  for (const session of [...group].sort((a, b) => a.startedAt - b.startedAt)) {
-    startedAt.set(session.pid, session.startedAt);
-    const originId = lineage.get(session.pid)?.originId;
-    if (originId === undefined) {
-      continue;
-    }
-    byOrigin.set(originId, [...(byOrigin.get(originId) ?? []), session.pid]);
-  }
-  if (!byOrigin.size) {
-    return undefined;
-  }
-  const earliest = (members: number[]): number =>
-    Math.min(...members.map((pid) => startedAt.get(pid) ?? 0));
-  const boxes = [...byOrigin]
-    .map(([originId, spawned]) => {
-      const origin = pidOf.get(originId);
-      const mine =
-        origin !== undefined && here.has(origin) && lineage.get(origin)?.originId === undefined;
-      const members = mine ? [origin, ...spawned] : spawned;
-      return { parent: origin ?? members[0] ?? 0, members, headed: origin !== undefined };
-    })
-    // A lone survivor is loose unless its box names a live origin in another group.
-    .filter((f) => f.headed || f.members.length > 1)
-    .map(({ parent, members }) => ({ parent, members }));
-  // Adopt a head left outside every box, or its pid would name both a loose card
-  // and a box slot and orderSlots would drop the card. A pid keys at most one box.
-  const boxed = new Set(boxes.flatMap((f) => f.members));
-  for (const box of boxes) {
-    if (here.has(box.parent) && !boxed.has(box.parent)) {
-      box.members.unshift(box.parent);
-    }
-  }
-  // Sorted after the adoption, which changes what a box's earliest member is.
-  boxes.sort((a, b) => earliest(a.members) - earliest(b.members) || a.parent - b.parent);
-  // Undefined, not empty: a dissolved last box reads as a group that never had one.
-  return boxes.length ? boxes : undefined;
 }
 
 /**
@@ -444,8 +365,7 @@ function buildFamilies(
  *
  * A slot is a loose card's pid or the pid of the card a family is headed by, and
  * the two cannot collide — a card is drawn in exactly one place, and a head in
- * this group is always inside a box, its own or the one it was adopted into
- * (`buildFamilies`). So this is a
+ * this group is always inside its own box. This is a
  * flat list of pids with nothing tagging which kind each is; the renderer knows,
  * because it has the families.
  *
@@ -473,7 +393,7 @@ function orderSlots(
       .filter((s) => !boxed.has(s.pid))
       .sort((a, b) => a.startedAt - b.startedAt || a.pid - b.pid)
       .map((s) => s.pid),
-    ...(families ?? []).map((f) => f.parent)
+    ...(families ?? []).map((f) => f.head)
   ];
 
   const live = new Set(derived);
@@ -534,6 +454,7 @@ export function toCard(session: Session, lineage?: Lineage): CardView {
 function cardOf(session: Session, lineage?: Lineage): Omit<CardView, 'canInterrupt'> {
   const control = sessionTarget.controlOf(session);
   return {
+    ...(canJoinFamily(session) ? { canJoinFamily: true, familyId: session.familyId } : {}),
     pid: session.pid,
     name: displayName(session),
     fullCwd: session.cwd,
@@ -1163,20 +1084,7 @@ export function buildGroups(
   const lineage = buildLineage(sessions);
   // Include other groups' parents when guarding slots by start time.
   const startedAt = new Map(sessions.map((s) => [s.pid, s.startedAt]));
-  // What turns a stamp back into a card, when the session it names is still
-  // running. Machine-wide, because the card that heads a box can be in another
-  // group — and empty ids are nobody, exactly as in `buildLineage`.
-  //
-  // Oldest wins where two live sessions claim one id, which `claude --resume`
-  // can produce: the elder is the one the fan-out was stamped against, and
-  // last-wins would hand the box to whichever the directory listing named last.
-  const pidOf = new Map<string, number>();
-  for (const s of [...sessions].sort((a, b) => a.startedAt - b.startedAt)) {
-    if (s.sessionId !== '' && !pidOf.has(s.sessionId)) {
-      pidOf.set(s.sessionId, s.pid);
-    }
-  }
-
+  const membership = sessionFamilies(sessions, (s) => platform.paths.key(groupKey(s, scratchRoot)));
   const byCwd = new Map<PathKey, { cwd: string; sessions: Session[] }>();
   const join = (cwd: string): Session[] => {
     const key = platform.paths.key(cwd);
@@ -1226,7 +1134,7 @@ export function buildGroups(
   return (
     [...byCwd]
       .map(([key, { cwd, sessions: group }]) => {
-        const families = buildFamilies(group, lineage, pidOf);
+        const families = membership.boxes(key);
         return {
           ...pathHeading(cwd),
           cwd,

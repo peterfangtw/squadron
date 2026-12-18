@@ -65,21 +65,26 @@ const GUIDES = {
   },
   list: {
     purpose: 'List sessions across this machine, including sessions in other IDE windows.',
-    options: ['--mine  Include only descendants of the caller.', CALLER],
+    options: [
+      '--mine  Include only spawn descendants of the caller.',
+      '--family  Include the caller and current family across folders in its window. Cannot combine with --mine.',
+      CALLER
+    ],
     result: 'One JSON object per session on stdout. An empty result prints nothing.',
     rules: [
       'Uses read-only discovery of files and the native process table. It does not send messages or wake sessions.',
       'Use pid with other verbs. Use sessionId with caller-session-id and parent-session-id.',
+      'When known, familyId identifies the current group and parentSessionId identifies the actual spawn parent. Grouping grants no authority.',
       'Status unknown is not idle. Missing contextPct is not empty context.',
       'Read the stated transcript path. Do not derive a transcript path from cwd.',
       'The window field identifies the owning window when known. A panel shows only its own sessions.'
     ],
     recovery: [
-      'For --mine without caller identity, supply --caller-session-id from a known sessionId.'
+      'For either filter, supply --caller-session-id from a known sessionId. For --family the caller must be unique with a live published family.'
     ],
     exits: {
       0: 'Listed sessions, including an empty result.',
-      2: 'Mine requested without caller identity.',
+      2: 'Caller unavailable, or --family cannot establish unique current membership.',
       3: WINDOW,
       5: FAILURE
     }

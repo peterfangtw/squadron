@@ -28,7 +28,7 @@
  * Exit codes, spawn's table less the two nothing here can reach:
  *   0  printed — including the empty board, which is an answer
  *   1  bad usage — the arguments, and only the arguments
- *   2  refused: `--mine` with no caller to descend from
+ *   2  refused: caller or current family unavailable
  *   3  no live IDE window to read claims from
  *   5  an error nothing here expected
  */
@@ -39,16 +39,17 @@ import { isQuestion, type PendingRequest } from '../core/live';
 import { Session, WindowClaim } from '../core/model';
 import { WaitRecord, readWaits } from '../core/coordination/wait';
 import type { PublishedLive } from '../core/published';
+import { resolveTarget } from '../core/session_target';
 import { closeDescendants } from '../ui/closing';
 import { toCard } from '../ui/views';
 import { Flags, ownSessionId, parseFlags, Renamed, usageFor } from './args';
 import { loadBoard, openRequests } from './board';
 import * as inputFile from './input_file';
 
-const USAGE = 'usage: squadron-list [--mine] [--caller-session-id <sessionId>]';
+const USAGE = 'usage: squadron-list [--mine | --family] [--caller-session-id <sessionId>]';
 
-export const FLAGS = ['caller-session-id', 'mine'] as const;
-const BARE = ['mine'] as const;
+export const FLAGS = ['caller-session-id', 'mine', 'family'] as const;
+const BARE = ['mine', 'family'] as const;
 
 /** `--caller-session-id`: the flag says which of a session's ids it takes. */
 const RENAMED: Renamed<typeof FLAGS> = { caller: 'caller-session-id' };
@@ -56,7 +57,8 @@ const RENAMED: Renamed<typeof FLAGS> = { caller: 'caller-session-id' };
 export type Options = Flags<typeof FLAGS>;
 
 export function parseArgs(argv: readonly string[]): Options | undefined {
-  return parseFlags(argv, FLAGS, BARE);
+  const opts = parseFlags(argv, FLAGS, BARE);
+  return opts?.mine !== undefined && opts.family !== undefined ? undefined : opts;
 }
 
 function die(code: number, message: string): never {
@@ -94,6 +96,8 @@ export type Row = {
    *  that has stopped. */
   completion?: { total: number; completed: number };
   sessionId?: string;
+  familyId?: string;
+  parentSessionId?: string;
   transcript?: string;
   /**
    * Which IDE window is running it.
@@ -262,6 +266,30 @@ function asking(request: PendingRequest): Asking {
   };
 }
 
+function currentFamily(
+  session: Session,
+  windows: ReadonlyMap<string, string>,
+  published: ReadonlyMap<number, PublishedLive>
+): string | undefined {
+  const { familyId, windowId } = session;
+  if (typeof familyId !== 'string' || !familyId.trim() || !windowId || !windows.has(windowId))
+    return undefined;
+  const record = published.get(session.pid);
+  // The fold copies the publication's exact start after matching a discovered twin.
+  if (
+    !record ||
+    record.stopping !== undefined ||
+    record.session.source !== 'owned' ||
+    record.session.pid !== session.pid ||
+    record.session.startedAt !== session.startedAt ||
+    record.session.windowId !== windowId ||
+    record.session.familyId !== familyId ||
+    !resolveTarget(session, { published }).ok
+  )
+    return undefined;
+  return familyId;
+}
+
 function rowOf(
   session: Session,
   waits: readonly WaitRecord[],
@@ -269,6 +297,8 @@ function rowOf(
   published: ReadonlyMap<number, PublishedLive>
 ): Row {
   const card = toCard(session);
+  const familyId = currentFamily(session, windows, published);
+  const parent = session.parentSessionId;
   const failed = waitFailure(session.pid, waits);
   const open = openRequests(session, published).map(asking);
   const label = session.windowId === undefined ? undefined : windows.get(session.windowId);
@@ -285,6 +315,8 @@ function rowOf(
     ...(card.closing ? { closing: true as const } : {}),
     ...(card.completion ? { completion: card.completion } : {}),
     ...(session.sessionId !== undefined ? { sessionId: session.sessionId } : {}),
+    ...(familyId ? { familyId } : {}),
+    ...(typeof parent === 'string' && parent.trim() ? { parentSessionId: parent } : {}),
     ...(session.transcript !== undefined ? { transcript: session.transcript } : {}),
     // The claim's **label**, not the raw `vscode.env.sessionId` behind it: this
     // field exists so an agent and its reader share a coordinate, and a GUID is
@@ -300,9 +332,7 @@ function rowOf(
  * The rows this invocation prints, or why it prints none.
  *
  * `--mine` is the caller's **descent**, not the caller: a session asking what
- * it has running wants its children, and `closeDescendants` is the same
- * function `end` and the panel's *End all* use, so the three can never
- * disagree about what is below a card.
+ * it has running wants its children. CLI End uses the same descent.
  *
  * A caller that cannot be identified is refused rather than shown everything —
  * `--mine` that quietly means `--all` is the answer most likely to be acted on
@@ -318,19 +348,31 @@ export function listPlan(
 ): { ok: true; rows: Row[] } | { ok: false; code: 1 | 2; reason: string } {
   // `!== undefined`, never truthiness: a bare flag is stored as the empty
   // string (`cli/args.ts`), so `!opts.mine` is a `--mine` that never fires.
-  if (opts.mine === undefined) {
+  if (opts.mine === undefined && opts.family === undefined) {
     return { ok: true, rows: listRows(sessions, waits, windows, published) };
   }
-  if (callerId === undefined || callerId === '') {
+  if (!callerId?.trim()) {
     return {
       ok: false,
       code: 2,
       reason: 'cannot tell which session is asking; pass --caller-session-id <sessionId>'
     };
   }
-  const caller = sessions.find((s) => s.sessionId === callerId);
+  const matches = sessions.filter((s) => s.sessionId === callerId);
+  const caller = matches[0];
   if (!caller) {
     return { ok: false, code: 2, reason: `no session on the board is ${callerId}` };
+  }
+  if (opts.family !== undefined) {
+    if (matches.length !== 1)
+      return { ok: false, code: 2, reason: 'multiple sessions share the caller session ID' };
+    const familyId = currentFamily(caller, windows, published);
+    if (!familyId)
+      return { ok: false, code: 2, reason: 'the caller has no current published family' };
+    const members = sessions.filter(
+      (s) => s.windowId === caller.windowId && currentFamily(s, windows, published) === familyId
+    );
+    return { ok: true, rows: listRows(members, waits, windows, published) };
   }
   return {
     ok: true,

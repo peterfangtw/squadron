@@ -1,3 +1,4 @@
+import { familyForMove, familyForStart } from '../core/session_families';
 import * as routines from '../core/routines/routines';
 import * as routineStart from '../core/routines/start';
 import * as routineLifetime from '../core/routines/lifetime';
@@ -83,6 +84,7 @@ import { recordedActivityAt } from '../core/record';
 
 /** One live child, and the few things about it that no frame states. */
 type Entry = {
+  familyId?: string;
   ready?: true;
   lifetime: SessionLifetime;
   usageGeneration: string;
@@ -131,6 +133,7 @@ type Entry = {
   publishTimer?: NodeJS.Timeout;
   /** Hold last published status so changes jump the debounce without a stat per delta. */
   lastStatus?: Session['status'];
+  lastFamilyId?: string | null;
   /** The child's own exit, seen. `state.exit` is not that: it latches on the
    *  first of exit, spawn error and a stdin write error, and the last one
    *  arrives after `close()` while the process still runs. */
@@ -383,6 +386,7 @@ function publish(entry: Entry, required = false): Promise<boolean> {
   if (entry.incoming && session.cwd === entry.launchCwd)
     session.cwd = entry.incoming.receiverIdentity.cwd;
   entry.lastStatus = session.status;
+  entry.lastFamilyId = session.familyId;
   return publishLive(
     {
       ...entry.incoming?.snapshot(),
@@ -401,7 +405,10 @@ function publish(entry: Entry, required = false): Promise<boolean> {
       exit: state.exit
     },
     required
-  );
+  ).then((written) => {
+    if (!written && entry.lastFamilyId === session.familyId) entry.lastFamilyId = null;
+    return written;
+  });
 }
 
 function publishStopping(entry: Entry): Promise<boolean> {
@@ -443,6 +450,7 @@ function liveOf(entry: Entry): LiveState {
 function factsOf(entry: Entry): OwnedFacts {
   return {
     ...entry,
+    familyId: entry.ready && !entry.gone ? entry.familyId : undefined,
     warm: warmChoice.effectiveWarm(
       entry.warm,
       vscode.workspace.getConfiguration('squadron').get<boolean>('warmCache.enabled', false)
@@ -586,6 +594,7 @@ function stopPublishing(entry: Entry, why: string): Promise<void> {
  * would be the worst kind of surprise.
  */
 export type StartOptions = {
+  familySource?: FamilySource;
   cwd: string;
   incoming?: { files: RemoteFilesStart; admitted: () => Promise<boolean> };
   prompt?: string;
@@ -641,6 +650,8 @@ export async function startOwned(start: StartOptions): Promise<StartResult> {
         start.placeholder,
         start.name,
         start.correlation,
+        start.familySource?.pid,
+        start.familySource?.startedAt,
         start.parentSessionId,
         start.originSessionId,
         start.workflow?.id,
@@ -679,6 +690,7 @@ export async function startOwned(start: StartOptions): Promise<StartResult> {
     .run(() => performStart(start, record))
     .then((result) => {
       if (!result.ok && record.entry) {
+        delete record.entry.familyId;
         if (record.promptReleased) {
           record.entry.ready = true;
           void publish(record.entry);
@@ -728,7 +740,43 @@ export async function startOwned(start: StartOptions): Promise<StartResult> {
   return record.result;
 }
 
+export function changeFamily(member: FamilyMember, source: FamilyMember | null): void {
+  const familyId = familyForMove(member, source, familyCandidates(), randomUUID);
+  if (!familyId) return;
+  const entry = entries.get(member.pid);
+  if (!entry) return;
+  entry.familyId = familyId;
+  void publish(entry);
+  announce();
+}
+
+export function* familyCandidates(): Generator<
+  Pick<Session, 'pid' | 'startedAt' | 'familyId' | 'sessionId'>
+> {
+  for (const entry of entries.values()) {
+    if (!entry.ready || entry.gone || stoppingEntries.has(entry) || ending.has(entry)) continue;
+    yield {
+      pid: entry.pid,
+      startedAt: entry.startedAt,
+      sessionId: entry.session.state.sessionId ?? '',
+      familyId: entry.familyId
+    };
+  }
+}
+
 async function performStart(start: StartOptions, record: StartRecord): Promise<AttemptResult> {
+  const familyId = familyForStart(
+    randomUUID(),
+    start.familySource,
+    start.parentSessionId,
+    familyCandidates()
+  );
+  if (!familyId)
+    return {
+      ok: false,
+      cause: 'startup',
+      reason: 'The selected session is unavailable. Clear the grouping or choose another session.'
+    };
   const attempt = record.attempt;
 
   const config = vscode.workspace.getConfiguration('squadron');
@@ -1079,6 +1127,7 @@ async function performStart(start: StartOptions, record: StartRecord): Promise<A
     log
   });
   const entry: Entry = {
+    familyId,
     lifetime,
     usageGeneration,
     execution: capture.runtime,
@@ -1640,10 +1689,10 @@ export function ownedSessions(windowId: string): Session[] {
   const out: Session[] = [];
   for (const entry of entries.values()) {
     if (!entry.ready) continue;
-    out.push({
-      ...toSession(liveOf(entry), factsOf(entry), windowId),
-      usageGeneration: entry.usageGeneration
-    });
+    const session = toSession(liveOf(entry), factsOf(entry), windowId);
+    // Regrouping an idle session produces no CLI frame to trigger publication.
+    if (entry.lastFamilyId !== session.familyId) void publish(entry);
+    out.push({ ...session, usageGeneration: entry.usageGeneration });
   }
   return out;
 }
@@ -1787,7 +1836,11 @@ export function endingSessions(): Session[] {
  * card on Warm's sheet behind a switch the closed pipe refuses.
  */
 function park(entry: Entry): void {
-  const card = toSession({ ...liveOf(entry), pending: [] }, factsOf(entry), vscode.env.sessionId);
+  const card = toSession(
+    { ...liveOf(entry), pending: [] },
+    { ...factsOf(entry), familyId: entry.familyId },
+    vscode.env.sessionId
+  );
   delete card.warm;
   delete card.warming;
   delete card.warmPort;

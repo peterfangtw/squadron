@@ -36,7 +36,104 @@ import {
 } from '../harness';
 import { panelStylesheet } from '../../ui/document';
 
+function groupWith(p: Panel, pid: number): void {
+  const doc = p.window.document;
+  doc.querySelector<HTMLElement>('#join-family .fpill')?.click();
+  const row = [...doc.querySelectorAll<HTMLElement>('body > .pmenu:not([hidden]) .mitem')].find(
+    (item) => item.textContent?.includes(`(#${pid})`)
+  );
+  assert.ok(row);
+  row.click();
+}
+
 describe('the composer', () => {
+  it('joins, switches and leaves across folders without sending the live draft', (t) => {
+    const thread = threadView();
+    const p = openThread(t, thread);
+    const doc = p.window.document;
+    const show = (familyId: string) =>
+      p.push(
+        stateMessage(
+          [
+            groupView({ sessions: [{ ...thread, familyId }] }),
+            groupView({
+              cwd: '/other',
+              label: 'other',
+              sessions: [
+                cardView({ pid: 204, familyId: 'a' }),
+                cardView({ pid: 205, familyId: 'b' })
+              ]
+            })
+          ],
+          { thread }
+        )
+      );
+    const member = (pid: number, familyId: string) => ({
+      pid,
+      startedAt: thread.startedAt,
+      familyId
+    });
+    show('solo');
+    typeIn(p, 'Unsent');
+    const trigger = doc.querySelector<HTMLButtonElement>('#join-family .fpill');
+    assert.ok(trigger);
+    assert.equal(trigger.querySelector('.nm')?.textContent, 'Group sessions');
+    groupWith(p, 204);
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'changeFamily',
+      member: member(thread.pid, 'solo'),
+      source: member(204, 'a')
+    });
+    show('a');
+    assert.match(trigger.textContent ?? '', /204.*other/);
+    groupWith(p, 205);
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'changeFamily',
+      member: member(thread.pid, 'a'),
+      source: member(205, 'b')
+    });
+    show('b');
+    doc.querySelector<HTMLElement>('#join-family .icon')?.click();
+    assert.deepEqual(p.posted.at(-1), {
+      type: 'changeFamily',
+      member: member(thread.pid, 'b'),
+      source: null
+    });
+    show('fresh');
+    assert.equal(trigger.querySelector('.nm')?.textContent, 'Group sessions');
+    assert.equal(composerValue(p), 'Unsent');
+  });
+
+  it('rejects a live pick when the destination moved under the open menu', (t) => {
+    const thread = threadView();
+    const p = openThread(t, thread);
+    const show = (familyId: string) =>
+      p.push(
+        stateMessage([groupView({ sessions: [thread, cardView({ pid: 204, familyId })] })], {
+          thread
+        })
+      );
+    show('before');
+    const doc = p.window.document;
+    doc.querySelector<HTMLElement>('#join-family .fpill')?.click();
+    const row = doc.querySelector<HTMLElement>('body > .pmenu:not([hidden]) .mitem');
+    assert.ok(row);
+    show('after');
+    row.click();
+    assert.ok(!p.posted.some((m) => m.type === 'changeFamily'));
+    assert.equal(doc.querySelector('#join-family .fpill .nm')?.textContent, 'Group sessions');
+  });
+
+  it('keeps Group sessions visible and disabled on an ineligible session', (t) => {
+    const thread = threadView({ canJoinFamily: false });
+    const p = openThread(t, thread);
+    p.push(stateMessage([groupView({ sessions: [thread, cardView({ pid: 204 })] })], { thread }));
+    assert.equal(
+      p.window.document.querySelector<HTMLButtonElement>('#join-family .fpill')?.disabled,
+      true
+    );
+  });
+
   it('opens a fresh handoff draft with an editable source reference', (t) => {
     const source = threadView({
       fullCwd: '/Users/me/src/squadron',
@@ -63,6 +160,8 @@ describe('the composer', () => {
     doc.querySelector<HTMLButtonElement>('#send')?.click();
     const opened = p.posted.find((message) => message.type === 'open');
     assert.equal(opened?.cwd, source.fullCwd);
+    assert.equal(opened?.familySource?.pid, source.pid);
+    assert.equal(opened?.familySource?.startedAt, source.startedAt);
     assert.equal(
       p.posted.some(({ type }) => type === 'send' || type === 'resume'),
       false
@@ -75,6 +174,233 @@ describe('the composer', () => {
 
     doc.querySelector<HTMLElement>(`.card[data-pid="${source.pid}"]`)?.click();
     assert.equal(composerValue(p), 'Keep my unsent source message.');
+  });
+
+  for (const join of [true, false]) {
+    it(`keeps the mention when ${join ? 'switching families across folders' : 'clearing family membership'}`, (t) => {
+      const source = threadView({ fullCwd: '/app', ref: '@squadron[1][/app/a.jsonl]' });
+      const other = cardView({ pid: 204, startedAt: 7000, fullCwd: '/lib' });
+      const p = openThread(t, source);
+      const home = groupView({ cwd: '/app', sessions: [source] });
+      p.push(
+        stateMessage([home, groupView({ cwd: '/lib', label: 'lib', sessions: [other] })], {
+          thread: source
+        })
+      );
+      const doc = p.window.document;
+      doc.querySelector<HTMLButtonElement>('#chat-handoff')?.click();
+      if (join) groupWith(p, 204);
+      else doc.querySelector<HTMLButtonElement>('[aria-label="Clear session grouping"]')?.click();
+      assert.ok(composerValue(p).includes(source.ref!));
+      doc.querySelector<HTMLButtonElement>('#send')?.click();
+      assert.equal(lastOpen(p).familySource?.pid, join ? 204 : undefined);
+      answerOpen(p, 23);
+      assert.ok(p.posted.find((m) => m.type === 'send')?.text.includes(source.ref!));
+    });
+  }
+
+  it('blocks a reused source pid until the choice is cleared without losing text', (t) => {
+    const source = threadView({ fullCwd: '/app', ref: undefined });
+    const p = openThread(t, source);
+    p.push(stateMessage([groupView({ cwd: '/app', sessions: [source] })], { thread: source }));
+    const doc = p.window.document;
+    doc.querySelector<HTMLButtonElement>('#chat-handoff')?.click();
+    typeIn(p, 'Keep this draft');
+    p.push(
+      stateMessage([
+        groupView({ cwd: '/app', sessions: [{ ...source, startedAt: source.startedAt + 1 }] })
+      ])
+    );
+    assert.equal(doc.querySelector<HTMLButtonElement>('#send')?.disabled, true);
+    assert.match(doc.querySelector('#join-family')?.textContent ?? '', /unavailable/i);
+    doc.querySelector<HTMLButtonElement>('[aria-label="Clear session grouping"]')?.click();
+    assert.equal(composerValue(p), 'Keep this draft');
+    doc.querySelector<HTMLButtonElement>('#send')?.click();
+    assert.equal(lastOpen(p).familySource, undefined);
+  });
+
+  for (const [cwd, fullCwd] of [
+    ['/scratch', '/scratch/abc'],
+    ['/repo', '/repo/.worktrees/topic']
+  ] as const) {
+    it(`keeps the draft and group without offering a switch on Handoff from ${fullCwd}`, (t) => {
+      const source = threadView({ fullCwd, ref: '@squadron[101][/tmp/source.jsonl]' });
+      const other = cardView({ pid: 204, fullCwd: cwd });
+      const p = openThread(t, source);
+      const state = stateMessage([groupView({ cwd, sessions: [source, other] })], {
+        thread: source,
+        defaultCwd: '/home'
+      });
+      p.push(state);
+      newDraft(p, cwd);
+      const doc = p.window.document;
+      groupWith(p, 204);
+      const text = cwd === '/scratch' ? '' : 'existing text';
+      if (text) typeIn(p, text);
+      doc.querySelector<HTMLElement>(`.card[data-pid="${source.pid}"]`)?.click();
+      p.push(state);
+      doc.querySelector<HTMLElement>('#chat-handoff')?.click();
+      assert.match(doc.querySelector('#join-family .fpill')?.textContent ?? '', /\(#204\)/);
+      assert.equal(composerValue(p), text);
+      assert.doesNotMatch(doc.querySelector('#join-family')!.textContent, /Switch to/);
+      if (!text) typeIn(p, 'ready');
+      enter(p);
+      assert.equal(lastOpen(p).cwd, cwd);
+      assert.deepEqual(lastOpen(p).familySource, { pid: other.pid, startedAt: other.startedAt });
+    });
+  }
+
+  it('keeps an ineligible Handoff reference without selecting a family', (t) => {
+    const source = threadView({
+      fullCwd: '/app',
+      ref: '@squadron[101][/app/source.jsonl]',
+      canJoinFamily: false
+    });
+    const p = openThread(t, source);
+    p.push(stateMessage([groupView({ cwd: '/app', sessions: [source] })], { thread: source }));
+    p.window.document.querySelector<HTMLElement>('#chat-handoff')?.click();
+    assert.ok(composerValue(p).includes(source.ref!));
+    enter(p);
+    assert.equal(lastOpen(p).familySource, undefined);
+  });
+
+  it('keeps keyboard focus on Group sessions while refreshing a renamed option', (t) => {
+    const p = openPanel(t);
+    const state = (name: string) => stateMessage([groupView({ sessions: [cardView({ name })] })]);
+    p.push(state('before'));
+    newDraft(p);
+    const doc = p.window.document;
+    const trigger = doc.querySelector<HTMLButtonElement>('#join-family .fpill');
+    assert.ok(trigger);
+    assert.equal(trigger.querySelector('.nm')?.textContent, 'Group sessions');
+    trigger.focus();
+    p.push(state('after'));
+    assert.ok(doc.activeElement === trigger);
+    trigger.click();
+    assert.match(
+      doc.querySelector('body > .pmenu:not([hidden]) .mitem')?.textContent ?? '',
+      /after/
+    );
+  });
+
+  it('keeps the session id visible first and closes the open menu on keyboard clear', (t) => {
+    const p = openPanel(t);
+    const source = cardView({ name: 'Long session name '.repeat(12) });
+    p.push(stateMessage([groupView({ sessions: [source] })]));
+    newDraft(p);
+    const doc = p.window.document;
+    groupWith(p, source.pid);
+    const trigger = doc.querySelector<HTMLButtonElement>('#join-family .fpill');
+    assert.ok(trigger);
+    assert.ok(trigger.textContent?.startsWith(`(#${source.pid})`));
+    trigger.click();
+    const clear = doc.querySelector<HTMLButtonElement>('[aria-label="Clear session grouping"]');
+    assert.ok(clear);
+    clear.focus();
+    clear.click();
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(trigger.querySelector('.nm')?.textContent, 'Group sessions');
+    assert.ok(doc.activeElement === trigger);
+  });
+
+  it('keeps the clear button under a press while session names refresh', (t) => {
+    const p = openPanel(t);
+    const state = (name: string) =>
+      stateMessage([groupView({ sessions: [cardView({ pid: 204, name })] })]);
+    p.push(state('before'));
+    newDraft(p);
+    groupWith(p, 204);
+    const doc = p.window.document;
+    const clear = doc.querySelector<HTMLButtonElement>('[aria-label="Clear session grouping"]');
+    assert.ok(clear);
+    clear.focus();
+    p.push(state('after'));
+    assert.ok(doc.activeElement === clear);
+    clear.click();
+    assert.equal(doc.querySelector('#join-family .fpill .nm')?.textContent, 'Group sessions');
+  });
+
+  it('shows a lost selection as soon as the menu closes without another state push', async (t) => {
+    const p = openPanel(t);
+    const source = cardView({ name: 'Ended session' });
+    p.push(stateMessage([groupView({ sessions: [source] })]));
+    newDraft(p);
+    typeIn(p, 'Keep this draft');
+    groupWith(p, source.pid);
+    const doc = p.window.document;
+    const trigger = doc.querySelector<HTMLButtonElement>('#join-family .fpill');
+    assert.ok(trigger);
+    trigger.click();
+    p.push(stateMessage([groupView({ sessions: [] })]));
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    trigger.click();
+    await Promise.resolve();
+    assert.match(trigger.textContent ?? '', /Unavailable/);
+    assert.equal(doc.querySelector<HTMLButtonElement>('#send')?.disabled, true);
+    trigger.click();
+    assert.equal(
+      doc.querySelector('body > .pmenu:not([hidden]) .mitem')?.getAttribute('aria-disabled'),
+      'true'
+    );
+    doc.querySelector<HTMLElement>('body > .pmenu:not([hidden]) .fclear')?.click();
+    assert.equal(trigger.disabled, true);
+    assert.ok(doc.getElementById('input')?.contains(doc.activeElement));
+    enter(p);
+    assert.equal(lastOpen(p).familySource, undefined);
+  });
+
+  it('keeps the original session identity when a pid is reused under an open picker', (t) => {
+    const p = openPanel(t);
+    const state = (startedAt: number) =>
+      stateMessage([groupView({ sessions: [cardView({ startedAt })] })]);
+    p.push(state(1000));
+    newDraft(p);
+    typeIn(p, 'Keep this draft');
+    const doc = p.window.document;
+    doc.querySelector<HTMLElement>('#join-family .fpill')?.click();
+    p.push(state(2000));
+    const row = doc.querySelector<HTMLElement>('body > .pmenu:not([hidden]) .mitem');
+    assert.ok(row);
+    row.click();
+    assert.match(doc.querySelector('#join-family .unavailable')?.textContent ?? '', /unavailable/i);
+    assert.equal(doc.querySelector<HTMLButtonElement>('#send')?.disabled, true);
+  });
+
+  it('retries a held message after a stale family refusal without losing workflow or file', (t) => {
+    const source = threadView({ fullCwd: '/app' });
+    const workflows = [workflowView({ id: 'verify', label: 'Verify changes' })];
+    const p = openThread(t, source);
+    p.push(
+      stateMessage([groupView({ cwd: '/app', sessions: [source] })], { thread: source, workflows })
+    );
+    const doc = p.window.document;
+    doc.querySelector<HTMLElement>('#chat-handoff')?.click();
+    typeIn(p, 'verify ');
+    attachWorkflow(p, 'Verify changes');
+    doc.querySelector<HTMLElement>('#fattach')?.click();
+    answerFilePick(p, ['/tmp/sample.ts']);
+    enter(p);
+    const first = lastOpen(p);
+    assert.ok(first.draftId && first.familySource);
+    p.push({
+      type: 'openResult',
+      draftId: first.draftId,
+      outcome: 'stopped',
+      notice: 'Selected session unavailable'
+    });
+    p.push(stateMessage([groupView({ cwd: '/app', sessions: [] })], { workflows }));
+    doc.querySelector<HTMLElement>('[data-act="retry-held"]')?.click();
+    assert.equal(p.posted.filter((m) => m.type === 'open').length, 1);
+    doc.querySelector<HTMLElement>('[aria-label="Clear session grouping"]')?.click();
+    doc.querySelector<HTMLElement>('[data-act="retry-held"]')?.click();
+    const retry = lastOpen(p);
+    assert.notEqual(retry.draftId, first.draftId);
+    assert.deepEqual(retry.target, first.target);
+    assert.equal(retry.familySource, undefined);
+    answerOpen(p, 23);
+    const sent = p.posted.find((m) => m.type === 'send');
+    assert.equal(sent?.workflowId, 'verify');
+    assert.match(sent.text, /verify.*sample\.ts/);
   });
 
   it('reopens an existing handoff draft with its prompt intact', (t) => {
@@ -91,6 +417,28 @@ describe('the composer', () => {
     p.push(state);
     doc.querySelector<HTMLButtonElement>('#composer [aria-label="Handoff"]')?.click();
     assert.equal(composerValue(p), 'An unrelated draft');
+  });
+
+  it('places the pickers before formatting and replies beside the empty rich editor', (t) => {
+    const p = openThread(
+      t,
+      threadView({
+        replySuggestions: { completion: 'latest', options: ['Proceed', 'Explain'] }
+      })
+    );
+    const doc = p.window.document;
+    assert.ok(doc.querySelector('#composer > .compose-selectors > #join-family + #wattach'));
+    assert.ok(doc.querySelector('.compose-selectors + .shell > #formatbar'));
+    const replies = doc.querySelector<HTMLElement>(
+      '.inputwrap:has(#input .ProseMirror) + #reply-suggestions'
+    );
+    assert.ok(replies && !replies.hidden);
+    assert.equal(doc.querySelector('.hintlabel')?.textContent, 'Reply…');
+    typeIn(p, 'Custom');
+    assert.ok(replies.hidden);
+    assert.equal(composerValue(p), 'Custom');
+    typeIn(p, '');
+    assert.equal(replies.hidden, false);
   });
 
   it('inserts a suggestion as a draft and sends only on explicit submit', (t) => {

@@ -19,6 +19,7 @@ import {
   setBox,
   stashBox
 } from './composer';
+import { findCard } from './board_card';
 import { repaintBoard } from './board_repaint';
 import { clearReplay, renderQuestion } from './question';
 import { closeMentionMenu } from './mentions';
@@ -104,7 +105,11 @@ export function select(pid: number, startedAt?: number, redraw = false): void {
  * own — a `select` with pid 0 is what a close already posts, and `panel.ts`
  * maps it to no selection.
  */
-export function showDraft(cwd: string | undefined, starter?: ComposeDoc): void {
+export function showDraft(
+  cwd: string | undefined,
+  starter?: ComposeDoc,
+  source?: FamilySource
+): void {
   if (cwd === undefined) return;
   // The guard, not the class: `pointer-events` is styling, and one spawn per
   // group in flight is the invariant. It applies to opening the surface as well
@@ -126,7 +131,7 @@ export function showDraft(cwd: string | undefined, starter?: ComposeDoc): void {
   // it. After `clearReplay`, which is what a record would otherwise be redrawn
   // from here.
   // The record only — what goes in the box is `renderDraft`'s, through `setBox`.
-  chats.openDraft(cwd, starter);
+  chats.openDraft(cwd, starter, source);
   lockBox(false);
   renderActive();
   renderMention();
@@ -138,8 +143,14 @@ export function showDraft(cwd: string | undefined, starter?: ComposeDoc): void {
 
 $('chat-handoff').onclick = () => {
   const source = chats.thread();
-  if (!source?.owned || chats.openInFlight(source.fullCwd)) return;
-  showDraft(source.fullCwd, handoffPrompt(source.ref));
+  if (!source?.owned) return;
+  const current = findCard(source.pid, source.startedAt);
+  if (!current || chats.openInFlight(current.group.cwd)) return;
+  showDraft(
+    current.group.cwd,
+    handoffPrompt(source.ref),
+    current.card.canJoinFamily ? current.card : undefined
+  );
   focusBox();
 };
 

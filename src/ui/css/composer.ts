@@ -1,16 +1,18 @@
 /** Composer, ask layer, resume picker, permission dialogs, inline attach pills. */
 
 export const css = /* css */ `
-#reply-suggestions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
-#reply-suggestions button {
-  max-width: 100%; min-height: 24px; padding: 2px 7px; border-radius: 4px;
-  color: var(--vscode-button-secondaryForeground);
-  background: var(--vscode-button-secondaryBackground);
-  border: 1px solid var(--vscode-button-border, transparent);
-  font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer;
-}
-#reply-suggestions button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-#reply-suggestions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+  #composer .compose-writing { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-height: 29px; }
+  #composer .compose-writing .inputwrap { flex: 1 1 90px; min-width: 0; }
+  .compose-writing:has(#reply-suggestions:not([hidden])) .hintkeys { display: none; }
+  #reply-suggestions:not([hidden]) { display: contents; }
+  #reply-suggestions button {
+    max-width: 100%; min-height: 25px; padding: 2px 9px; border-radius: 999px;
+    color: var(--av-fg); background: var(--av-lift);
+    border: 1px solid color-mix(in srgb, var(--av-fg) 32%, transparent);
+    font: inherit; font-size: var(--av-fs-md); text-align: left; overflow-wrap: anywhere; cursor: pointer;
+  }
+  #reply-suggestions button:hover { background: var(--av-hover); border-color: var(--av-focus); }
+  #reply-suggestions button:focus-visible { outline: 1px solid var(--av-focus); }
 
   /* The composer is one object — a box you type into, with what rides on the
      next send stacked above it — so the rhythm belongs to the container rather
@@ -793,6 +795,45 @@ export const css = /* css */ `
    * and Attach comes back beside it, so the row can hold two and wraps rather
    * than clipping. The × beside the chip and the confirm it opens are below.
    */
+  .compose-selectors { display: flex; align-items: flex-start; gap: 5px; }
+  .compose-selectors:not(:has(> :not(:empty))) { display: none; }
+  #composer .compose-selectors .fpill, #wattach .armed {
+    min-height: 28px; padding: 0 4px; gap: 5px; border-radius: 5px;
+    background: transparent; border: 0; color: var(--av-fg);
+  }
+  #composer .compose-selectors .fpill:is(:hover, [aria-expanded="true"]) { background: var(--av-hover); }
+  #composer .compose-selectors .fpill:disabled { cursor: default; color: var(--av-fg-3); }
+  .compose-selectors svg { color: var(--av-link); flex: none; }
+  .compose-selectors .sarr:empty { display: none; }
+  #join-family:not(:empty) + #wattach:not(:empty) {
+    padding-left: 6px;
+    background: linear-gradient(var(--av-border) 0 0) left 7px / 1px 14px no-repeat;
+  }
+  .compose-selectors #join-family { max-width: 46%; }
+  .compose-selectors #wattach { flex: 1; }
+  #wattach .armed .lead { width: 24px; }
+  #wattach .armed .peek { opacity: 1; }
+  #wattach .armed .peek[aria-expanded="true"] { background: var(--av-hover); }
+  #wattach .wsteps { min-width: 0; overflow-wrap: anywhere; }
+  @container chat (max-width: 500px) {
+    .compose-selectors:has(.wflow, .wask) #join-family { max-width: 134px; }
+  }
+  @container chat (max-width: 380px) {
+    .compose-selectors:has(.wflow, .wask) { flex-wrap: wrap; }
+    .compose-selectors:has(.wflow, .wask) #join-family { max-width: 100%; }
+    #join-family + #wattach:has(.wflow, .wask) { flex-basis: 100%; background: none; padding: 0; }
+    #join-family .fwrap .fpill svg { display: none; }
+    #composer .formatbar { gap: 3px; }
+    #composer .formatgroup { gap: 1px; }
+    #composer .formatgroup + .formatgroup { padding-left: 3px; }
+    #composer .hintlabel { overflow: hidden; text-overflow: ellipsis; }
+  }
+  #wattach, #join-family { min-width: 0; max-width: 100%; }
+  .compose-selectors .fwrap, .compose-selectors .fpill { min-width: 0; max-width: 100%; }
+  #join-family .fwrap { align-items: center; gap: 2px; }
+  #join-family .icon { flex: none; width: 24px; height: 24px; }
+  .compose-selectors .fpill .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #join-family .unavailable { color: var(--vscode-errorForeground); }
   :is(#wattach, .compose-workflow) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   :is(#wattach, .compose-workflow):empty { display: none; }
 

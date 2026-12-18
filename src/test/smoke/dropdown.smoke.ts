@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 import * as boot from './boot';
 import * as kit from './kit';
+import * as fixtures from '../harness';
 
 boot.section('composer dropdown borders, in the real IDE', () => {
   boot.step('shares border styling at rest and while each menu is open', async () => {
@@ -153,5 +154,112 @@ boot.section('composer dropdown borders, in the real IDE', () => {
         .locator('#composer')
         .screenshot({ path: path.join(run, 'composer-quote.png') });
     await kit.clearComposer();
+  });
+
+  boot.step('keeps duplicate session IDs visible and clears across a pending rename', async () => {
+    await boot.holdingHostState(async () => {
+      const panel = boot.panel();
+      const push = async (name: string) => {
+        const sessions = [101, 102].map((pid) => fixtures.cardView({ pid, name }));
+        const state = fixtures.stateMessage([fixtures.groupView({ sessions })]);
+        await panel.locator('body').evaluate((_, data) => {
+          window.dispatchEvent(new MessageEvent('message', { data }));
+        }, state);
+      };
+      await push('Review changes to authentication settings '.repeat(5));
+      await kit.openDraft();
+      const trigger = panel.locator('#join-family .fpill');
+      await trigger.click();
+      const menu = panel.locator('body > .pmenu:not([hidden])');
+      const fits = await menu.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= window.innerWidth;
+      });
+      assert.ok(fits);
+      const rows = menu.locator('.mitem');
+      assert.match(await rows.nth(0).innerText(), /^\(#101\)/);
+      assert.match(await rows.nth(1).innerText(), /^\(#102\)/);
+      await rows.first().click();
+      await trigger.click();
+      await push('Short');
+      await panel.locator('[aria-label="Clear session grouping"]').click({ delay: 50 });
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      assert.equal(await trigger.locator('.nm').textContent(), 'Group sessions');
+    });
+  });
+
+  boot.step('keeps both selectors above the visible formatting toolbar', async () => {
+    const panel = boot.panel();
+    await kit.openDraft();
+    const layout = await panel.locator('#dock').evaluate((dock) => {
+      const saved = dock.style.cssText;
+      try {
+        dock.style.maxWidth = 'none';
+        const box = (selector: string) => dock.querySelector(selector)!.getBoundingClientRect();
+        return [584, 280].map((width) => {
+          dock.style.width = width + 'px';
+          const group = box('#join-family .fpill');
+          const workflow = box('#wattach .fpill');
+          const toolbar = box('#formatbar');
+          const composer = box('#composer');
+          return {
+            width: composer.width,
+            height: composer.height,
+            aligned: group.top === workflow.top && group.right <= workflow.left,
+            visible:
+              toolbar.height > 0 &&
+              toolbar.top >= workflow.bottom &&
+              toolbar.bottom <= box('#input').top,
+            fits: workflow.right <= composer.right && group.left >= composer.left
+          };
+        });
+      } finally {
+        dock.style.cssText = saved;
+      }
+    });
+    assert.deepEqual(
+      layout.map((size) => Math.round(size.width)),
+      [584, 280]
+    );
+    for (const size of layout) {
+      assert.ok(size.aligned && size.visible && size.fits, JSON.stringify(size));
+    }
+    assert.ok(layout[0]!.height <= 175, JSON.stringify(layout));
+  });
+
+  boot.step('keeps a wide workflow menu in view on either side', async () => {
+    const edges = await boot
+      .panel()
+      .locator('#dock')
+      .evaluate((dock) => {
+        const saved = dock.style.cssText;
+        const trigger = dock.querySelector<HTMLButtonElement>('#wattach .fpill')!;
+        const menu = dock.querySelector<HTMLElement>('#wattach .fmenu')!;
+        const menuStyle = menu.style.cssText;
+        try {
+          dock.style.position = 'fixed';
+          dock.style.width = '280px';
+          menu.style.width = '320px';
+          return ['left', 'right'].map((side) => {
+            dock.style.left = side === 'left' ? '0' : 'auto';
+            dock.style.right = side === 'right' ? '0' : 'auto';
+            trigger.click();
+            const rect = menu.getBoundingClientRect();
+            trigger.click();
+            return {
+              side,
+              left: rect.left,
+              right: window.innerWidth - rect.right,
+              width: rect.width
+            };
+          });
+        } finally {
+          menu.style.cssText = menuStyle;
+          dock.style.cssText = saved;
+        }
+      });
+    for (const menu of edges) {
+      assert.ok(menu.width > 0 && menu.left >= 0 && menu.right >= 0, JSON.stringify(menu));
+    }
   });
 });

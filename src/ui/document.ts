@@ -262,7 +262,10 @@ ${panelStylesheet()}
     <div id="composer" class="compose-root">
       <button id="qlaunch" hidden></button>
       <div id="blocked"></div>
-      <div id="reply-suggestions" role="group" aria-label="Suggested replies" hidden></div>
+      <div class="compose-selectors">
+        <div id="join-family" class="compose-workflow"></div>
+        <div id="wattach" class="compose-workflow"></div>
+      </div>
       <!-- One box, not three stacked ones: the attachments, the text and the row
            that sends it share a border, the way the host's own chat composer
            does — .chat-input-container in the workbench stylesheet. The launcher

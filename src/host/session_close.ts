@@ -1,9 +1,11 @@
 /** Extracted from host/panel.ts — session close verbs (H56). */
+import { canJoinFamily, confirmedFamily } from '../core/session_families';
 import * as vscode from 'vscode';
 import { ReapOwner, snapshotTree } from '../core/control';
 import { Session } from '../core/model';
 import { scanProcesses } from '../core/scan';
 import {
+  familyCandidates,
   dropSession,
   ownedSession,
   endSession,
@@ -84,10 +86,6 @@ export async function closeSession(
       if (choice === undefined || plan.cascadeFor[choice] === undefined) {
         return;
       }
-      // Exactly the sessions the dialog accounted for: the whole descent,
-      // named up to three and counted past that. A session whose own parent
-      // is already off the board is in nobody's descent, so it is not here —
-      // it survives as a loose card, visible and recoverable.
       cascade = plan.cascadeFor[choice] ?? [];
       break;
     }
@@ -105,6 +103,15 @@ export async function closeSession(
   // captured. A card that no longer answers to its start time is not ended;
   // it is gone, and the repaint at the end says so.
   if (panel.disposed) return;
+  // An exited single target can still be dismissed. A cascade needs a live initiator.
+  if (cascade.length || (canJoinFamily(session) && !sessionExited(pid, startedAt))) {
+    const confirmed = confirmedFamily(session, cascade, familyCandidates());
+    if (!confirmed) {
+      void panel.refresh();
+      return;
+    }
+    cascade = confirmed;
+  }
   const live = new Map(panel.sessions.map((s) => [s.pid, s.startedAt]));
   if (!sameSessionStart(live.get(pid), session.startedAt)) {
     void panel.refresh();

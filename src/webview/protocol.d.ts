@@ -37,8 +37,14 @@ interface CardReading {
   tally: Tally;
 }
 
+type FamilySource = { pid: number; startedAt: number };
+
+type FamilyMember = FamilySource & { familyId: string };
+
 /** One session, as a card. */
 interface CardView {
+  canJoinFamily?: boolean;
+  familyId?: string;
   pid: number;
   name: string;
   fullCwd: string;
@@ -1315,8 +1321,7 @@ interface GroupView {
   /** How to lay `sessions` out, never what is in it: every card stays in
    *  `sessions` whether or not a family names it, because the nav tally, the
    *  status filter and the waiting pills all read the flat list. Absent or empty
-   *  means the flat grid — a machine that has never spawned anything, and a
-   *  group whose last box has dissolved down to one card. */
+   *  means the flat grid. */
   families?: FamilyView[];
   /** Top-level slots in render order: a loose card's pid, or the pid of the
    *  card a family box is headed by. Absent when this group has no stored
@@ -1328,25 +1333,10 @@ interface GroupView {
   servers?: ServerRowView[];
 }
 
-/**
- * One box in the grid: a whole fan-out, and the members of it that are in *this*
- * group.
- *
- * Grouped by the stamp every spawn carries (`originSessionId`), so a chain of
- * four generations is one box rather than three overlapping ones, and the box
- * outlives the session that started it. `parent` is the card the box is *headed
- * by*: the origin's own card when it is running, and the earliest-started member
- * when the origin has closed — a closed session leaves no card to name a box
- * with. `members` holds the head first when its card belongs here, then the rest
- * by ascending `startedAt`; a box whose head is elsewhere, or is already a member
- * of another box, holds only the members that are here.
- *
- * A box needs two members unless its head is running: the last survivor of a
- * fan-out is a loose card, because a heading naming the only card inside it says
- * nothing the card does not.
- */
+/** Local cards in start order, with a window-wide display head and count. */
 interface FamilyView {
-  parent: number;
+  head: number;
+  total: number;
   members: number[];
 }
 
@@ -2621,6 +2611,7 @@ type WebviewMessage =
    * for `liveCwd ?? cwd` — one message, no fork on which kind of box it is.
    */
   | { type: 'pickFiles'; cwd: string; operationId: string }
+  | { type: 'changeFamily'; member: FamilyMember; source: FamilyMember | null }
   /**
    * Start a session in this directory.
    *
@@ -2644,6 +2635,7 @@ type WebviewMessage =
    */
   | {
       type: 'open';
+      familySource?: FamilySource;
       cwd: string;
       /**
        * The draft's pick, whole. Absent, or a target with no brand, means

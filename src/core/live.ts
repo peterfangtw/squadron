@@ -1185,6 +1185,7 @@ export type OwnedFacts = {
   parentSessionId?: string;
   /** Fan-out origin already resolved at the start. */
   originSessionId?: string;
+  familyId?: string;
 };
 
 /** Omit absent context keys; see toSession's promote note. */
@@ -1285,6 +1286,7 @@ export function toSession(state: LiveState, held: OwnedFacts, windowId: string):
     contextTokens: state.contextPct === undefined ? state.contextTokens : undefined,
     // Spread for promote's sake, as above.
     ...(held.parentSessionId ? { parentSessionId: held.parentSessionId } : {}),
+    ...(held.familyId ? { familyId: held.familyId } : {}),
     ...(held.originSessionId ? { originSessionId: held.originSessionId } : {}),
     permissionMode: state.permissionMode,
     activeTool: quiet ? undefined : state.activeTool,

@@ -5,6 +5,7 @@ import { visible, watchVisibility } from './visibility';
  * and a send captures the document.
  */
 
+import { icon } from '../ui/icons';
 import * as composeInput from './compose_input';
 import { $, ctxLabel, el, imeKey, typingIn } from './dom';
 import { chats, input, panelDrives, ui, vscode } from './state';
@@ -15,10 +16,10 @@ import { effortMenuBody } from './board_settings';
 import { findCard } from './board_card';
 import { endable, openRename, renderActive, startupHolding, submitRename } from './chat';
 import { startDraft } from './board_nav';
-import { dropdownTrigger, heldOpen, opensMenu, paintIfChanged } from './kit';
+import { closeMenu, dropdownTrigger, heldOpen, opensMenu, paintIfChanged } from './kit';
 import { editing, openCreate, openEdit } from './editor';
 import { isOpen, render, toggleDrawer } from './workflow_overview_drawer';
-import { picker } from './picker';
+import { picker, type PickerSpec } from './picker';
 import { resolveModel } from '../core/model_names';
 import { isMidTurn, sameSessionStart } from '../core/model';
 
@@ -199,11 +200,7 @@ export function boxLocked(): boolean {
 export function lockBox(locked: boolean, placeholder?: string): void {
   if (startupHolding()) return;
   input.setAttribute('aria-disabled', String(locked));
-  if (placeholder !== undefined) {
-    input.setAttribute('placeholder', placeholder);
-    const label = document.querySelector('.hintlabel');
-    if (label) label.textContent = placeholder;
-  }
+  if (placeholder !== undefined) input.setAttribute('placeholder', placeholder);
   prose.update({
     readOnly: locked,
     ...(placeholder === undefined ? {} : { label: placeholder })
@@ -439,6 +436,7 @@ function stopAsking(): void {
 export function renderMention(): void {
   if (startupHolding()) return;
   mentionSlot();
+  renderFamilyChoice();
   renderSend();
 }
 
@@ -578,6 +576,7 @@ function mentionSlot(): void {
     // pins and row actions stay on the sheet.
     const trigger = picker({
       label: 'Apply workflow…',
+      align: 'clamp',
       tip: 'Choose a workflow to mention on the next message',
       options: workflows.map((w) => ({
         id: w.id,
@@ -599,16 +598,18 @@ function mentionSlot(): void {
     });
 
     if (!picked) {
+      trigger.button.insertAdjacentHTML('afterbegin', icon('workflow', 15));
       root.replaceChildren(trigger);
       return;
     }
 
     // Armed alone — Attach is the empty-slot control, not a sibling of the chip.
     const chip = el('div', 'wflow armed');
+    chip.dataset.tip = picked.label;
     const owner = chats.active();
     const open = owner ? chats.workflowFolded(owner, picked.id) : false;
     const lead = el('span', 'lead');
-    const peek = el('button', 'peek', open ? '▾' : '▸');
+    const peek = el('button', 'peek');
     peek.dataset.tip = open ? 'Hide the steps' : 'Show the steps';
     peek.setAttribute('aria-label', open ? 'Hide the steps' : 'Show the steps');
     peek.setAttribute('aria-expanded', String(open));
@@ -616,6 +617,7 @@ function mentionSlot(): void {
       if (owner) chats.setWorkflowFold(owner, picked.id, !open);
       renderMention();
     };
+    peek.innerHTML = icon('workflow', 15);
     lead.append(peek);
     const edit = el('button', 'wedit', 'Edit');
     edit.dataset.tip = 'Edit this workflow';
@@ -928,6 +930,9 @@ export function renderReplySuggestions(): void {
   const options = availableReplyOptions();
   const owner = shownKey;
   row.hidden = !options;
+  const label = input.parentElement?.querySelector('.hintlabel');
+  const hint = options ? 'Reply…' : input.getAttribute('placeholder');
+  if (label && label.textContent !== hint) label.textContent = hint;
   paintIfChanged(row, options ? JSON.stringify([owner, options]) : '', () => {
     row.replaceChildren();
     if (!options) return;
@@ -986,21 +991,23 @@ export function renderSend(): void {
 
   const handoff = $('chat-handoff') as HTMLButtonElement;
   handoff.hidden = !mine?.owned;
-  handoff.disabled = !!mine && chats.openInFlight(mine.fullCwd);
+  const group = mine?.owned ? findCard(mine.pid, mine.startedAt)?.group : undefined;
+  handoff.disabled = !group || chats.openInFlight(group.cwd);
   const ghost = document.querySelector<HTMLElement>('.hintkeys span');
   if (ghost) ghost.textContent = ` ${label.toLowerCase()} · ⇧↵ newline`;
   send.classList.toggle('queues', queues);
   document.querySelector<HTMLElement>('.shell')?.classList.toggle('queues', queues);
   const liveRun = !!mine?.workflow;
-  send.disabled = !ctx
-    ? true
-    : !canSubmit(liveCompose(ctx.compose), {
-        held: ctx.held,
-        bound: ctx.bound,
-        liveRun,
-        starting: ctx.starting,
-        canSend: ctx.canSend
-      });
+  send.disabled =
+    !ctx || familyUnavailable()
+      ? true
+      : !canSubmit(liveCompose(ctx.compose), {
+          held: ctx.held,
+          bound: ctx.bound,
+          liveRun,
+          starting: ctx.starting,
+          canSend: ctx.canSend
+        });
   ($('fattach') as HTMLButtonElement).disabled = boxCwd() === undefined || ctx?.canSend === false;
   // Which phrases form a chip is the box's thread's.
   const skills = ctx?.skills ?? [];
@@ -1074,6 +1081,7 @@ function typedRename(
  * refused on the same lines as a keystroke.
  */
 function submit(): void {
+  if (familyUnavailable()) return;
   const ctx = chats.context(ui.state);
   const liveRun = !!ctx?.thread?.workflow;
   if (
@@ -1188,6 +1196,7 @@ export function sendHeld(pid: number, payload: SendInput): void {
 
 /** Retry the visible held snapshot without recapturing live compose. */
 export function retryHeld(): void {
+  if (familyUnavailable()) return;
   const ctx = chats.context(ui.state);
   const snapshot = ctx?.held;
   if (!ctx || !snapshot || ctx.starting) return;
@@ -1212,3 +1221,146 @@ $('send').onclick = () => {
   submit();
   if (($('chat-rename') as HTMLInputElement).hidden) focusBox();
 };
+
+function familyUnavailable(): boolean {
+  const source = chats.activeDraft()?.familySource;
+  if (!source) return false;
+  return !findCard(source.pid, source.startedAt)?.card.canJoinFamily;
+}
+
+const familySpec: PickerSpec = {
+  label: 'Group sessions',
+  floating: true,
+  onChange: ({ value }) => chooseFamily(familyChoices.find((s) => s.id === value[0]))
+};
+const familyPicker = picker(familySpec);
+const familyButton = familyPicker.button;
+familyButton.insertAdjacentHTML('afterbegin', icon('users', 15));
+const clearFamily = el('button', 'icon', '×') as HTMLButtonElement;
+clearFamily.onclick = () => chooseFamily();
+type FamilyChoice = FamilyMember & { id: string; label: string };
+let familyChoices: FamilyChoice[] = [];
+let familyMember: FamilyMember | undefined;
+let familyCwd: string | undefined;
+
+function chooseFamily(source?: FamilyChoice): void {
+  if (heldOpen(familyPicker)) closeMenu();
+  if (familyMember) {
+    // A live choice is an action. Keep the last confirmed label until the board refreshes.
+    familyPicker.refresh();
+    if (currentMember(familyMember) && (!source || currentMember(source))) {
+      vscode.postMessage({
+        type: 'changeFamily',
+        member: familyMember,
+        source: source
+          ? { pid: source.pid, startedAt: source.startedAt, familyId: source.familyId }
+          : null
+      });
+    }
+    familyButton.focus();
+    return;
+  }
+  if (!familyCwd) return;
+  chats.chooseFamily(familyCwd, source);
+  renderActive();
+  renderMention();
+  if (familyButton.disabled) focusBox();
+  else familyButton.focus();
+}
+
+function currentMember(member: FamilyMember): boolean {
+  const card = findCard(member.pid, member.startedAt)?.card;
+  return !!card?.canJoinFamily && card.familyId === member.familyId;
+}
+
+function renderFamilyChoice(): void {
+  const root = $('join-family');
+  const draft = chats.activeDraft();
+  const owner = chats.active();
+  const card = owner?.kind === 'session' ? findCard(owner.pid, owner.startedAt)?.card : undefined;
+  const member =
+    card?.canJoinFamily && card.familyId
+      ? { pid: card.pid, startedAt: card.startedAt, familyId: card.familyId }
+      : undefined;
+  if (heldOpen(root, renderFamilyChoice)) {
+    if (draft && draft.cwd === familyCwd && !draft.sending) return;
+    if (
+      member &&
+      member.pid === familyMember?.pid &&
+      member.startedAt === familyMember.startedAt &&
+      member.familyId === familyMember.familyId
+    )
+      return;
+    closeMenu();
+  }
+  const choices: FamilyChoice[] = [];
+  if (draft || member) {
+    for (const group of ui.state.groups) {
+      for (const s of group.sessions) {
+        if (!s.canJoinFamily || !s.familyId || s.pid === member?.pid) continue;
+        choices.push({
+          id: String(s.pid),
+          pid: s.pid,
+          startedAt: s.startedAt,
+          familyId: s.familyId,
+          label: `(#${s.pid}) ${s.name} · ${group.label}`
+        });
+      }
+    }
+  }
+  const peers = choices.filter((s) => s.familyId === member?.familyId);
+  const selected = draft?.familySource ?? peers[0];
+  paintIfChanged(
+    root,
+    JSON.stringify([boxKey(), member, draft?.sending, selected, choices]),
+    () => {
+      familyMember = member;
+      familyCwd = draft?.cwd;
+      familyChoices = choices;
+      if (!owner) {
+        root.replaceChildren();
+        return;
+      }
+      const unavailable = familyUnavailable();
+      familySpec.options = choices.map((s) =>
+        s.familyId === member?.familyId ? { ...s, disabled: true, sub: 'Current group' } : s
+      );
+      if (unavailable && selected)
+        familySpec.options.push({
+          id: 'missing',
+          label: `Unavailable (#${selected.pid})`,
+          disabled: true
+        });
+      familySpec.value = member
+        ? peers.map((s) => s.id)
+        : selected
+          ? [unavailable ? 'missing' : String(selected.pid)]
+          : [];
+      familySpec.summary = () => `Grouped with ${peers.length} sessions`;
+      familyPicker.refresh();
+      familyButton.disabled = !!draft?.sending || (!selected && !choices.length);
+      familyButton.setAttribute(
+        'aria-label',
+        selected ? `Group sessions, ${familyButton.dataset.tip}` : familySpec.label
+      );
+      if (!familyPicker.parentNode) root.append(familyPicker);
+      // Inside the trigger wrap, a press on × keeps the menu's captured layout until click.
+      if (!selected) clearFamily.remove();
+      else if (!clearFamily.parentNode) familyPicker.append(clearFamily);
+      clearFamily.disabled = !!draft?.sending;
+      clearFamily.setAttribute(
+        'aria-label',
+        member ? 'Leave session group' : 'Clear session grouping'
+      );
+      while (familyPicker.nextSibling) familyPicker.nextSibling.remove();
+      if (unavailable)
+        root.append(
+          el(
+            'span',
+            'unavailable',
+            'Selected session unavailable. Clear the grouping or choose another session to send.'
+          )
+        );
+    }
+  );
+}

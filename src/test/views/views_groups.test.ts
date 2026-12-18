@@ -1,3 +1,4 @@
+import { familyForStart, sessionFamilies } from '../../core/session_families';
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Arrangement, ArrangeSlot } from '../../core/arrange';
@@ -306,48 +307,14 @@ describe('buildLineage', () => {
     assert.deepEqual(lineage.get(1)?.children, [2, 3]);
   });
 
-  it('resolves one fan-out for a whole stamped chain', () => {
-    const lineage = buildLineage([
-      spawned(1),
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1' })
-    ]);
-    assert.deepEqual(
-      [2, 3, 4].map((pid) => lineage.get(pid)?.originId),
-      ['s1', 's1', 's1']
-    );
-  });
-
-  it('keeps the fan-out when the generation in the middle has gone', () => {
-    // The case the stamp exists for: gen3's parent is not on the board at all,
-    // so there is no waypoint back to gen1 to walk.
+  it('retains live edges across a gap without adopting a stamped grandchild', () => {
     const lineage = buildLineage([
       spawned(1),
       spawned(3, { parentSessionId: 's2', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1' })
+      spawned(4, { parentSessionId: 's3' })
     ]);
     assert.equal(lineage.get(3)?.parent, undefined);
-    assert.equal(lineage.get(3)?.originId, 's1');
-    assert.equal(lineage.get(4)?.originId, 's1');
-  });
-
-  // The stamp is the fan-out, so it outlives the session it names: nothing here
-  // asks whether that session is still running, and gen1 closing is the case
-  // that used to drop the whole family.
-  it('keeps the fan-out when the origin itself has closed', () => {
-    const lineage = buildLineage([
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1' })
-    ]);
-    assert.equal(lineage.get(3)?.originId, 's1');
-    assert.equal(lineage.get(4)?.originId, 's1');
-  });
-
-  it('has no fan-out for a session that carries no stamp', () => {
-    const lineage = buildLineage([spawned(1), spawned(2, { parentSessionId: 's1' })]);
-    assert.equal(lineage.get(2)?.originId, undefined);
-    assert.equal(lineage.get(2)?.parent, 1);
+    assert.deepEqual(lineage.get(3)?.children, [4]);
   });
 
   it('has no record at all for a session with neither a stamp nor a live parent', () => {
@@ -375,8 +342,6 @@ describe('buildLineage', () => {
     ]);
     assert.equal(lineage.get(1)?.parent, 2);
     assert.equal(lineage.get(2)?.parent, 1);
-    assert.equal(lineage.get(1)?.originId, undefined);
-    assert.equal(lineage.get(2)?.originId, undefined);
   });
 });
 
@@ -401,197 +366,40 @@ describe('lineage on the groups', () => {
       spawned(2, { cwd: '/work/lib', parentSessionId: 's1', originSessionId: 's1' })
     ]);
     assert.deepEqual(card(built, 1)?.children, [2]);
-    // And the family follows the child, naming a parent whose card is elsewhere.
-    assert.deepEqual(
-      built.map((g) => [g.cwd, g.families]),
-      [
-        ['/work/app', undefined],
-        ['/work/lib', [{ parent: 1, members: [2] }]]
-      ]
-    );
+    assert.ok(built.every((g) => !g.families));
   });
 
-  it('heads a family with the parent’s own card when it is in the group', () => {
-    const built = groups([
-      spawned(1),
+  it('counts the whole family in every folder and replaces a departed head', () => {
+    const members = [1, 2, 3, 4, 5].map((pid) =>
+      spawned(pid, {
+        familyId: 'project',
+        cwd: pid % 2 ? '/app' : '/lib',
+        sessionId: '',
+        brand: pid === 2 ? 'codex' : 'claude'
+      })
+    );
+    const board = groups(members.slice(1).reverse());
+    assert.deepEqual(
+      board.map((g) => g.families),
+      [[{ head: 2, total: 4, members: [3, 5] }], [{ head: 2, total: 4, members: [2, 4] }]]
+    );
+    assert.equal(card(board, 3)?.parent, undefined);
+    assert.ok(card(board, 3)?.canJoinFamily);
+    assert.equal(groups(members.slice(-1))[0]?.families, undefined);
+  });
+
+  it('keeps unrelated stamps, duplicate conversations and cycles out of membership', () => {
+    const board = groups([
+      spawned(1, { familyId: 'a', parentSessionId: 's2' }),
       spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's1', originSessionId: 's1' })
+      spawned(3, { sessionId: 's1', familyId: 'b' }),
+      spawned(4, { familyId: 'a' }),
+      spawned(5, { familyId: 'b' })
     ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 2, 3] }]);
-    // Layout, not membership: every card is still in the flat list the nav
-    // tally, the status filter and the alert bar read.
-    assert.deepEqual(
-      built[0]?.sessions.map((s) => s.pid),
-      [1, 2, 3]
-    );
-  });
-
-  // A chain is one flat box, never a nested one and never three overlapping
-  // ones: four generations are one piece of work, and the box is what says so.
-  it('lays a whole chain out as one family, drawing no card twice', () => {
-    const built = groups([
-      spawned(1),
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1' })
+    assert.deepEqual(board[0]?.families, [
+      { head: 1, total: 2, members: [1, 4] },
+      { head: 3, total: 2, members: [3, 5] }
     ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 2, 3, 4] }]);
-    const drawn = built[0]?.families?.flatMap((f) => f.members) ?? [];
-    assert.deepEqual([...new Set(drawn)], drawn, 'a pid appears in two families');
-  });
-
-  it('holds the box together when the middle generation is dismissed', () => {
-    const built = groups([
-      spawned(1),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1' })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 3, 4] }]);
-  });
-
-  // The case the whole row is about: the box is the stamp, so the session that
-  // started the fan-out closing costs it nothing but its head.
-  it('holds the box together when the origin itself has gone', () => {
-    const built = groups([
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' })
-    ]);
-    // Headed by the eldest survivor, because a closed session has no card to
-    // name the box with and no name left on disk to borrow.
-    assert.deepEqual(built[0]?.families, [{ parent: 2, members: [2, 3] }]);
-  });
-
-  it('holds the box together when the origin and the middle have both gone', () => {
-    const built = groups([
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1', startedAt: 20 }),
-      spawned(4, { parentSessionId: 's3', originSessionId: 's1', startedAt: 40 })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 2, members: [2, 4] }]);
-  });
-
-  // A box of one says nothing a card does not already say, and its heading
-  // would name the only card inside it.
-  it('draws no box for the last survivor of a fan-out', () => {
-    const built = groups([spawned(2, { parentSessionId: 's1', originSessionId: 's1' })]);
-    assert.equal(built[0]?.families, undefined);
-    assert.deepEqual(
-      built[0]?.sessions.map((s) => s.pid),
-      [2]
-    );
-  });
-
-  // The same shape with the origin still running is not the same thing: the
-  // heading names a session in another group, which the card cannot say itself.
-  it('keeps a box of one whose head is in another group', () => {
-    const built = groups([
-      spawned(1, { cwd: '/work/app' }),
-      spawned(2, { cwd: '/work/lib', parentSessionId: 's1', originSessionId: 's1' })
-    ]);
-    assert.deepEqual(
-      built.map((g) => [g.cwd, g.families]),
-      [
-        ['/work/app', undefined],
-        ['/work/lib', [{ parent: 1, members: [2] }]]
-      ]
-    );
-  });
-
-  // An unstamped child is one an older build spawned. It stands alone rather
-  // than being walked back into a family, which is what deleting the walk buys.
-  it('leaves an unstamped child loose, drawing no card twice', () => {
-    const built = groups([
-      spawned(1),
-      spawned(3, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(4, { parentSessionId: 's3' })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 3] }]);
-    const drawn = built[0]?.families?.flatMap((f) => f.members) ?? [];
-    assert.deepEqual([...new Set(drawn)], drawn, 'a pid appears in two families');
-    // Still on the board, still counted — a family is layout, never membership.
-    assert.deepEqual(
-      built[0]?.sessions.map((s) => s.pid),
-      [1, 3, 4]
-    );
-  });
-
-  // `squadron-spawn --parent-session-id <member>` opens a fan-out at that member on
-  // purpose (`cli/spawn.ts:98`), so a stamp is not always a root: gen2 is a
-  // member of gen1's box by its own stamp and the key of gen3's bucket. Heading
-  // both would draw its card twice, which is why a session that carries a stamp
-  // heads nothing.
-  it('draws no card twice when a fan-out is opened at a member', () => {
-    const built = groups([
-      spawned(1),
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's2' })
-    ]);
-    assert.deepEqual(built[0]?.families, [
-      { parent: 1, members: [1, 2] },
-      { parent: 2, members: [3] }
-    ]);
-    const drawn = built[0]?.families?.flatMap((f) => f.members) ?? [];
-    assert.deepEqual([...new Set(drawn)], drawn, 'a pid appears in two families');
-  });
-
-  // Both rules firing at once: gen2 carries a stamp so it heads nothing on its
-  // own account, and the box that stamp named is a survivor of one and was
-  // filtered away — leaving gen2 a loose card and the slot id of gen3's box.
-  it('adopts a head that ended up in no box of its own', () => {
-    const built = groups([
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's2' })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 2, members: [2, 3] }]);
-    // The slot list is what the collision would have cost: one entry per box or
-    // loose card, and every card on the board named exactly once.
-    const drawn = built[0]?.families?.flatMap((f) => f.members) ?? [];
-    assert.deepEqual(drawn, [2, 3]);
-  });
-
-  // Two live sessions can claim one id (`claude --resume`), and the box belongs
-  // to the elder — the one the stamp was written against.
-  it('heads a box with the elder of two sessions claiming one id', () => {
-    const built = groups([
-      spawned(9, { sessionId: 'twin', startedAt: 50 }),
-      spawned(1, { sessionId: 'twin', startedAt: 10 }),
-      spawned(3, { parentSessionId: 'twin', originSessionId: 'twin', startedAt: 60 })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 3] }]);
-  });
-
-  // The ordinary case, and the one the stamp is transitive for: a member that
-  // spawns without naming a parent hands its children the root's id.
-  it('draws no card twice when a member has spawned children of its own', () => {
-    const built = groups([
-      spawned(1),
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(3, { parentSessionId: 's2', originSessionId: 's1' })
-    ]);
-    assert.deepEqual(built[0]?.families, [{ parent: 1, members: [1, 2, 3] }]);
-    const drawn = built[0]?.families?.flatMap((f) => f.members) ?? [];
-    assert.deepEqual([...new Set(drawn)], drawn, 'a pid appears in two families');
-  });
-
-  it('orders the families by their earliest member', () => {
-    const built = groups([
-      spawned(1, { startedAt: 10 }),
-      spawned(2, { startedAt: 40, parentSessionId: 's1', originSessionId: 's1' }),
-      spawned(4, { startedAt: 5 }),
-      spawned(3, { startedAt: 50, parentSessionId: 's4', originSessionId: 's4' })
-    ]);
-    assert.deepEqual(
-      built[0]?.families?.map((f) => f.parent),
-      [4, 1]
-    );
-  });
-
-  it('leaves a board that has never spawned anything exactly as it was', () => {
-    const built = groups([spawned(1), spawned(2)]);
-    assert.equal(built[0]?.families, undefined);
-    assert.deepEqual(
-      built[0]?.sessions.map((s) => s.pid),
-      [1, 2]
-    );
   });
 
   // The dock's half of the same fold, and the seam nothing else covers: the
@@ -686,7 +494,11 @@ describe('the arrangement on the groups', () => {
 
   it('holds a family as one slot, named by the parent it is headed by', () => {
     const groups = built(
-      [spawned(1), spawned(2, { parentSessionId: 's1', originSessionId: 's1' }), spawned(3)],
+      [
+        spawned(1, { familyId: 'shared' }),
+        spawned(2, { parentSessionId: 's1', familyId: 'shared', originSessionId: 's1' }),
+        spawned(3)
+      ],
       stored([
         { pid: 3, startedAt: 3 },
         { pid: 1, startedAt: 1 }
@@ -703,8 +515,18 @@ describe('the arrangement on the groups', () => {
   it('keeps the stored order when a box re-heads itself', () => {
     const groups = built(
       [
-        spawned(2, { startedAt: 2, parentSessionId: 's1', originSessionId: 's1' }),
-        spawned(3, { startedAt: 3, parentSessionId: 's2', originSessionId: 's1' }),
+        spawned(2, {
+          startedAt: 2,
+          parentSessionId: 's1',
+          familyId: 'shared',
+          originSessionId: 's1'
+        }),
+        spawned(3, {
+          startedAt: 3,
+          parentSessionId: 's2',
+          familyId: 'shared',
+          originSessionId: 's1'
+        }),
         spawned(4, { startedAt: 4 })
       ],
       // Arranged while gen1 still headed the box, so the box's slot is pid 1.
@@ -732,8 +554,8 @@ describe('the arrangement on the groups', () => {
   // the nav count, the status filter and the alert bar all read the flat list.
   it('changes no card, only their order', () => {
     const sessions = [
-      spawned(1),
-      spawned(2, { parentSessionId: 's1', originSessionId: 's1' }),
+      spawned(1, { familyId: 'shared' }),
+      spawned(2, { parentSessionId: 's1', familyId: 'shared', originSessionId: 's1' }),
       spawned(3)
     ];
     const plain = built(sessions);
@@ -795,4 +617,32 @@ describe('one directory spelled two ways', () => {
         ]
       );
     }));
+});
+
+describe('family admission', () => {
+  const source = spawned(1, { familyId: 'original', sessionId: 'shared' });
+  const duplicate = spawned(2, { familyId: 'second', sessionId: 'shared' });
+  it('requires an exact choice and a unique spawn parent', () => {
+    assert.equal(familyForStart('fresh', source, undefined, [source, duplicate]), 'original');
+    assert.equal(familyForStart('fresh', undefined, 'shared', [source, duplicate]), 'fresh');
+    assert.equal(familyForStart('fresh', undefined, 'shared', [duplicate]), 'second');
+    assert.equal(familyForStart('fresh', undefined, '', [{ ...source, sessionId: '' }]), 'fresh');
+    assert.equal(
+      familyForStart('fresh', source, undefined, [{ ...source, sessionId: '' }]),
+      'original'
+    );
+  });
+  it('refuses stale, unowned and unavailable sources', () => {
+    for (const change of [
+      { startedAt: 2 },
+      { familyId: undefined },
+      { background: true as const },
+      { closing: true as const },
+      { endStuck: true as const }
+    ]) {
+      const unavailable = { ...source, ...change };
+      assert.equal(familyForStart('fresh', source, undefined, [unavailable]), undefined);
+      assert.deepEqual(sessionFamilies([unavailable, duplicate]).peers(source), []);
+    }
+  });
 });

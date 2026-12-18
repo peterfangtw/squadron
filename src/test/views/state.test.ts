@@ -846,6 +846,7 @@ describe('owned board lifecycle', () => {
     const live = session();
     const states = [
       [live],
+      [{ ...live, familyId: 'changed' }],
       [{ ...live, closing: true as const }],
       [{ ...live, endStuck: true as const }],
       [],

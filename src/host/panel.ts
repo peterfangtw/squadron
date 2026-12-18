@@ -37,6 +37,7 @@ import { warmSettingWrite } from '../core/warm_policy';
 // Import the leaf: claude/models would pull a maintenance tool into the runtime bundle.
 import { modelEfforts, type Model } from '../core/model_names';
 import {
+  changeFamily,
   onOwnedChange,
   onOwnedEnd,
   onOwnedThreadChange,
@@ -780,6 +781,9 @@ export class OverviewPanel {
           void openDiff(msg.path, msg.base);
         } else if (routineActions.isAction(msg)) {
           void routines.act(this, msg);
+        } else if (msg.type === 'changeFamily') {
+          changeFamily(msg.member, msg.source);
+          void this.refresh();
         } else if (msg.type === 'pickFiles') {
           void pickFiles(this, msg.cwd, msg.operationId);
         } else if (msg.type === 'startup') {
@@ -787,7 +791,17 @@ export class OverviewPanel {
         } else if (msg.type === 'open') {
           // Use the message's settled pick. Reading configuration again here would
           // answer a question the draft already settled.
-          const asked = brandForStart(msg.target?.brand);
+          const source = msg.familySource;
+          const asked =
+            source !== undefined &&
+            (!msg.draftId ||
+              !source ||
+              !Number.isSafeInteger(source.pid) ||
+              source.pid <= 0 ||
+              !Number.isFinite(source.startedAt) ||
+              source.startedAt < 0)
+              ? { ok: false as const, reason: 'Invalid family selection.' }
+              : brandForStart(msg.target?.brand);
           if (!asked.ok) {
             // Not showWarningMessage: a draft says this on its own surface.
             if (msg.draftId !== undefined) {
@@ -802,6 +816,7 @@ export class OverviewPanel {
           // Every start belongs to this window. `target` passes through: a field
           // added to LaunchTarget is this message's, not one to copy here.
           void openSession(this, {
+            familySource: source,
             cwd: msg.cwd,
             ...(msg.target === undefined ? {} : { target: msg.target }),
             ...(msg.placeholder === undefined ? {} : { placeholder: msg.placeholder }),

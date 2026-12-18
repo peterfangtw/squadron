@@ -27,7 +27,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss(), peer(7), peer(8)],
-          families: [{ parent: 3, members: [3, 7, 8] }]
+          families: [{ head: 3, total: 3, members: [3, 7, 8] }]
         })
       ])
     );
@@ -60,7 +60,7 @@ describe('the family container', () => {
           cwd: '/e',
           label: '~/report',
           sessions: [peer(8)],
-          families: [{ parent: 3, members: [8] }]
+          families: [{ head: 3, total: 3, members: [8] }]
         })
       ])
     );
@@ -73,7 +73,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss({ children: [7, 8, 9, 10] }), peer(7), peer(8), peer(9), peer(10)],
-          families: [{ parent: 3, members: [3, 7, 8, 9, 10] }]
+          families: [{ head: 3, total: 5, members: [3, 7, 8, 9, 10] }]
         })
       ])
     );
@@ -89,7 +89,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss(), peer(7), peer(8)],
-          families: [{ parent: 3, members: [3, 7, 8] }]
+          families: [{ head: 3, total: 3, members: [3, 7, 8] }]
         })
       ])
     );
@@ -109,7 +109,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss(), peer(7), peer(8)],
-          families: [{ parent: 3, members: [3, 7, 8] }]
+          families: [{ head: 3, total: 3, members: [3, 7, 8] }]
         })
       ])
     );
@@ -118,7 +118,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss({ children: [7, 8, 9] }), peer(7), peer(8), peer(9)],
-          families: [{ parent: 3, members: [3, 7, 8, 9] }]
+          families: [{ head: 3, total: 4, members: [3, 7, 8, 9] }]
         })
       ])
     );
@@ -129,29 +129,32 @@ describe('the family container', () => {
     );
   });
 
-  it('tallies what the parent spawned, and calls out a blocked member', (t) => {
+  it('counts all members, and calls out a blocked member', (t) => {
     const p = openPanel(t);
     p.push(
       stateMessage([
         groupView({
           sessions: [boss(), peer(7, { status: 'waiting' }), peer(8)],
-          families: [{ parent: 3, members: [3, 7, 8] }]
+          families: [{ head: 3, total: 3, members: [3, 7, 8] }]
         })
       ])
     );
-    assert.equal(fam(p)[0]?.querySelector('.fam-head .n')?.textContent, '2 spawned · 1 waiting');
+    assert.equal(fam(p)[0]?.querySelector('.fam-head .n')?.textContent, '3 sessions · 1 waiting');
   });
 
   it('names the same parent in every group the family reaches', (t) => {
     const p = openPanel(t);
     p.push(
       stateMessage([
-        groupView({ sessions: [boss(), peer(7)], families: [{ parent: 3, members: [3, 7] }] }),
+        groupView({
+          sessions: [boss(), peer(7)],
+          families: [{ head: 3, total: 2, members: [3, 7] }]
+        }),
         groupView({
           cwd: '/e',
           label: '~/report',
           sessions: [peer(8)],
-          families: [{ parent: 3, members: [8] }]
+          families: [{ head: 3, total: 3, members: [8] }]
         })
       ])
     );
@@ -162,7 +165,7 @@ describe('the family container', () => {
     const head = boxes[1]?.querySelector('.fam-head');
     assert.equal(head?.querySelector('.who')?.textContent, 'orchestrator-split');
     assert.equal(head?.querySelector('.where')?.textContent, 'in ~/proj');
-    assert.equal(head?.querySelector('.n')?.textContent, '1 here of 2');
+    assert.equal(head?.querySelector('.n')?.textContent, '1 here of 3');
   });
 
   it('selects the parent from a header that names one in another group', (t) => {
@@ -174,7 +177,7 @@ describe('the family container', () => {
           cwd: '/e',
           label: '~/report',
           sessions: [peer(8)],
-          families: [{ parent: 3, members: [8] }]
+          families: [{ head: 3, total: 3, members: [8] }]
         })
       ])
     );
@@ -193,8 +196,8 @@ describe('the family container', () => {
             cardView({ pid: 9, name: 'grandchild', parent: 7 })
           ],
           families: [
-            { parent: 3, members: [3, 7] },
-            { parent: 7, members: [9] }
+            { head: 3, total: 2, members: [3, 7] },
+            { head: 7, total: 2, members: [9] }
           ]
         })
       ])
@@ -211,7 +214,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [cardView({ pid: 1, name: 'unrelated' }), boss({ children: [7] }), peer(7)],
-          families: [{ parent: 3, members: [3, 7] }]
+          families: [{ head: 3, total: 2, members: [3, 7] }]
         })
       ])
     );
@@ -234,7 +237,7 @@ describe('the family container', () => {
       stateMessage([
         groupView({
           sessions: [boss({ children: [7] }), peer(7, { status: 'waiting' })],
-          families: [{ parent: 3, members: [3, 7] }]
+          families: [{ head: 3, total: 2, members: [3, 7] }]
         })
       ])
     );
@@ -256,7 +259,10 @@ describe('the family container', () => {
     const p = openPanel(t);
     p.push(
       stateMessage([
-        groupView({ sessions: [peer(7), peer(8)], families: [{ parent: 404, members: [7, 8] }] })
+        groupView({
+          sessions: [peer(7), peer(8)],
+          families: [{ head: 404, total: 2, members: [7, 8] }]
+        })
       ])
     );
     // Nothing to head the box with, and hiding the members would be worse than

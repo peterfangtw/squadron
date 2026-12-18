@@ -6,7 +6,8 @@ const offer = (requestId = 'end-1'): ConfirmModalMessage => ({
   type: 'confirmModal',
   requestId,
   title: 'End Platform seam?',
-  detail: '2 sessions below it are still running.\n\nTheir transcripts are kept.',
+  detail:
+    'End these family members across all folders in this window?\n\nTheir transcripts are kept.',
   actions: [
     { id: 'all', label: 'End all 3', destructive: true },
     { id: 'one', label: 'End just this one', destructive: true }

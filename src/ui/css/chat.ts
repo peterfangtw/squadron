@@ -69,7 +69,7 @@ export const css = /* css */ `
   #threadwrap:has(> #chat-startup:not([hidden])) #thread { flex: none; overflow: visible; }
   /* The pick is made; a model pill or an Attach changed now would describe a
      start already on its way. */
-  #chat.starting #composer .shell { pointer-events: none; }
+  #chat.starting #composer :is(.shell, .compose-selectors) { pointer-events: none; }
   #chat.starting #send { display: inline-flex; align-items: center; gap: 6px; }
   #chat.starting #send .spinner { width: 10px; height: 10px; }
   /* The press, as motion (\`fly\` in webview/chat.ts). What the script moves

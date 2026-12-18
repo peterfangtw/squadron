@@ -13,7 +13,15 @@
  */
 
 import { el } from './dom';
-import { closeMenu, dropdownTrigger, heldOpen, menuItem, opensMenu, searchBox } from './kit';
+import {
+  closeMenu,
+  dropdownTrigger,
+  heldOpen,
+  menuItem,
+  opensMenu,
+  searchBox,
+  type MenuAlign
+} from './kit';
 
 /** Nothing, or the direction the list is ordered in. */
 export type SortDir = 'asc' | 'desc' | null;
@@ -40,7 +48,7 @@ export type PickerSpec = {
   /** What the pill says when nothing is picked. */
   label: string;
   /** Which edge of the trigger anchors its menu. */
-  align?: 'start' | 'end';
+  align?: MenuAlign;
   /** Escape a scrolling container's clipping box. */
   floating?: boolean;
   /** The filter block. Omit for a pill that only sorts. */
@@ -72,7 +80,11 @@ export type PickerSpec = {
 };
 
 /** The pill, plus the one thing a bar needs to arbitrate between several. */
-export type Picker = HTMLElement & { clearSort: () => void; refresh: () => void };
+export type Picker = HTMLElement & {
+  button: HTMLButtonElement;
+  clearSort: () => void;
+  refresh: () => void;
+};
 
 /** Past this many options, a menu is worth searching without being asked.
  *  Exported for the bottom drawer, which is a list and not a menu and should
@@ -101,6 +113,7 @@ export function picker(spec: PickerSpec): Picker {
   const control = dropdownTrigger(spec.label);
   const wrap = control.wrap as Picker;
   const pill = control.button;
+  wrap.button = pill;
   const arrow = el('span', 'sarr');
   pill.insertBefore(arrow, control.caret);
 

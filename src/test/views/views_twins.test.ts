@@ -276,11 +276,7 @@ describe('foldTwins', () => {
     assert.equal(buildLineage(board).get(7)?.parent, 3);
   });
 
-  it('takes the fan-out off the twin, so the owning window boxes it too', () => {
-    // Same fallback as the parent above: the twin's lineage join, used when
-    // the owned card does not already carry the stamp. Left off, the window
-    // driving the session is the one window that draws it outside the box
-    // every other window draws it inside.
+  it('keeps the spawn stamp without using it for membership', () => {
     const child = session({
       pid: 7,
       parentSessionId: 'gone',
@@ -289,7 +285,7 @@ describe('foldTwins', () => {
     const origin = session({ pid: 3, sessionId: 'origin-sid' });
     const board = foldTwins([owned], [child, origin]);
     assert.equal(board[0]?.originSessionId, 'origin-sid');
-    assert.equal(buildLineage(board).get(7)?.originId, 'origin-sid');
+    assert.equal(board[0]?.familyId, undefined);
   });
 
   it('leaves a session with no twin yet as the frames describe it', () => {
@@ -561,6 +557,7 @@ describe('foldTwins', () => {
  */
 describe('an ending child keeps the family it was spawned into', () => {
   type Spawn = {
+    familyId?: string;
     pid: number;
     startedAt: number;
     sessionId: string;
@@ -577,6 +574,7 @@ describe('an ending child keeps the family it was spawned into', () => {
     return live.toSession(
       state,
       {
+        familyId: facts.familyId,
         pid: facts.pid,
         startedAt: facts.startedAt,
         updatedAt: facts.startedAt,
@@ -588,9 +586,11 @@ describe('an ending child keeps the family it was spawned into', () => {
     );
   }
 
-  const origin = (): Session => ownedFrom({ pid: 1, startedAt: 1_000, sessionId: 'origin-a' });
+  const origin = (): Session =>
+    ownedFrom({ familyId: 'shared', pid: 1, startedAt: 1_000, sessionId: 'origin-a' });
   const bee = (): Session =>
     ownedFrom({
+      familyId: 'shared',
       pid: 2,
       startedAt: 2_000,
       sessionId: 'child-b',
@@ -599,6 +599,7 @@ describe('an ending child keeps the family it was spawned into', () => {
     });
   const cee = (): Session =>
     ownedFrom({
+      familyId: 'shared',
       pid: 3,
       startedAt: 3_000,
       sessionId: 'child-c',
@@ -614,7 +615,7 @@ describe('an ending child keeps the family it was spawned into', () => {
       originSessionId: 'origin-a'
     });
 
-  const boxed = [{ parent: 1, members: [1, 2, 3] }];
+  const boxed = [{ head: 1, total: 3, members: [1, 2, 3] }];
 
   function families(sessions: Session[]) {
     return buildGroups(sessions, '/work/app')[0]?.families;
@@ -671,13 +672,14 @@ describe('an ending child keeps the family it was spawned into', () => {
   it('drops C when it leaves, and a reused pid with no lineage stays loose', () => {
     const replacement = ownedFrom({ pid: 3, startedAt: 9_000, sessionId: 'replacement' });
     const board = foldTwins([origin(), bee(), replacement], []);
-    assert.deepEqual(families(board), [{ parent: 1, members: [1, 2] }]);
+    assert.deepEqual(families(board), [{ head: 1, total: 2, members: [1, 2] }]);
     assert.equal(board.find((s) => s.pid === 3)?.parentSessionId, undefined);
     assert.equal(board.find((s) => s.pid === 3)?.originSessionId, undefined);
   });
 
   it('keeps a later generation on the origin after the middle parent is gone', () => {
     const later = ownedFrom({
+      familyId: 'shared',
       pid: 3,
       startedAt: 3_000,
       sessionId: 'child-c',
@@ -685,7 +687,7 @@ describe('an ending child keeps the family it was spawned into', () => {
       originSessionId: 'origin-a'
     });
     const board = foldTwins([origin(), later], []);
-    assert.deepEqual(families(board), [{ parent: 1, members: [1, 3] }]);
+    assert.deepEqual(families(board), [{ head: 1, total: 2, members: [1, 3] }]);
   });
 
   it('lets a published spawn origin beat a twin that omits one or names another', () => {
@@ -716,8 +718,8 @@ describe('an ending child keeps the family it was spawned into', () => {
     const disagreed = foldTwins([], [anchor, sibling, named], new Map([[3, record(cee())]]));
     assert.equal(quiet.find((s) => s.pid === 3)?.originSessionId, 'origin-a');
     assert.equal(disagreed.find((s) => s.pid === 3)?.originSessionId, 'origin-a');
-    assert.deepEqual(families(quiet), boxed);
-    assert.deepEqual(families(disagreed), boxed);
+    assert.equal(families(quiet), undefined);
+    assert.equal(families(disagreed), undefined);
   });
 
   it('invents no family when neither the spawn nor the twin states lineage', () => {

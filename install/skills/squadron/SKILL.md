@@ -160,15 +160,19 @@ Uses read-only file and process discovery, so it works with the panel closed.
 An empty result prints nothing.
 
 ```sh
-~/.squadron/bin/squadron-list [--mine] [--caller-session-id <sessionId>]
+~/.squadron/bin/squadron-list [--mine | --family] [--caller-session-id <sessionId>]
 ```
 
-- `--mine`: only the sessions below you.
+- `--mine` lists your spawn descendants, even if their grouping changes.
+- `--family` lists you and your current family across folders in your window.
+  Choose one filter. Sharing a family grants no authority to end a session.
 
 | Field | Meaning |
 | ----- | ------- |
 | `pid` | The id every other verb takes. |
 | `sessionId` | What `--caller-session-id` and `--parent-session-id` take. Changes on `/clear`. |
+| `familyId` | Current family in the owning window, when published. Can change while the session runs. |
+| `parentSessionId` | Actual spawn parent when known. Grouping does not assign a parent. |
 | `name`, `cwd` | The card's name and working directory. |
 | `window` | The owning window's label when known; absent does not mean this window. |
 | `status` | The card's status, including `idle`, `busy`, `waiting`, `failed`, and `unknown`; unknown is not idle. |
@@ -183,7 +187,8 @@ An empty result prints nothing.
 `@squadron[<pid>][<transcript>]` in a prompt is a card reference: the pid and
 the transcript, usable as written.
 
-Exits: no 4. 2 = `--mine` with no caller.
+Exits: no 4. 2 = either filter with no caller, or `--family` without
+a unique caller and current published family.
 
 ## models
 

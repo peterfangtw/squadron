@@ -9,6 +9,21 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.6.50
+
+- Choose a session group and workflow side by side above the message box. Suggested replies now sit beside the empty prompt and disappear as you type. Markdown controls stay visible.
+- Handoff no longer suggests switching session groups. You can still change groups manually.
+
+## 0.6.49
+
+- Use **Group sessions** in the composer to join, switch or leave a family while a session is running.
+- Run `squadron-list --family` to see which sessions are in your current family.
+
+## 0.6.48
+
+- Use **Join family** to group a new session with related sessions without sharing a transcript. Handoff keeps your draft and lets you choose the family separately from the session you mention.
+- End a whole family from any member, even across folders in the same window or after the original session closes.
+
 ## 0.6.47
 
 - Dev servers appear under the worktree they run in, while the session that started them still shows the command indicator.
