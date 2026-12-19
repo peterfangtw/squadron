@@ -94,7 +94,7 @@ const FIXED_TIP = 'Set when this session started; only a new session can change 
 // The model rows: a brand at a time, each brand's current models first, then a
 // rule, then the ones its CLI no longer advertises.
 //
-// Shared by the gear's flyout and a card's model menu, which draw the same row
+// Shared by the default picker and a card's model menu, which draw the same row
 // and differ only in what a press does. Twelve Claude rows is past the point
 // where one flat list reads, and `legacy` is the split the catalog already
 // carries — so that is a `.fsep` and not a fold: a legacy model stays one press
@@ -168,7 +168,7 @@ function modelItems(
   const lit = ofPick.find((m) => m.window === ticked?.window) ?? ofPick[0];
 
   /**
-   * Mark brands only when this list has several: gear offers all brands, but a
+   * Mark brands only when this list has several: Agents offers all brands, but a
    * session's composer offers only its own and needs no distinguishing mark.
    * Count the full models list so a mark does not flicker off during search;
    * headings count hits because they name runs that must still exist.
@@ -507,6 +507,26 @@ export function themeSwatches(): HTMLElement {
 }
 
 /**
+ * Include ctxLabel(window) because this row has no pill or card to distinguish
+ * two starts sharing a model name; the shared formatter keeps row and pill equal.
+ * Unknown values read verbatim for Enter an id; no list falls back to default.
+ * A catalog row without a window keeps its bare name, without empty brackets.
+ */
+function defaultModelLabel(pick: Ticked): string {
+  const models = ui.state.models;
+  const sharing = models.filter((m) => m.value === pick.value);
+  const hit = sharing.find((m) => m.window === pick.window) ?? sharing[0];
+  if (!hit) return pick.value || 'default';
+  return hit.window === undefined ? hit.name : `${hit.name} (${ctxLabel(hit.window)})`;
+}
+
+export function defaultsSummary(): string {
+  const pick = startingPick();
+  const model = defaultModelLabel({ value: pick?.model ?? '', window: pick?.window });
+  return pick?.effort ? model + ' · ' + pick.effort : model;
+}
+
+/**
  * This is the default for starts whose own draft pick stays untouched;
  * customising one draft leaves this setting alone.
  * Show unknown ids verbatim because the next start passes exactly that string.
@@ -520,7 +540,7 @@ function modelRow(onPick?: (model: ModelView | undefined) => void): HTMLElement 
   // beside the new label.
   let current: Ticked = { value: ui.state.model, window: ui.state.contextWindow };
   /**
-   * An unset fresh-profile value uses startingPick so gear and draft cannot
+   * An unset fresh-profile value uses startingPick so Agents and draft cannot
    * drift on separate rules. Keep the setting empty: this changes only label
    * and tick, not the model named at launch. The menu cannot write an empty pick.
    */
@@ -528,19 +548,6 @@ function modelRow(onPick?: (model: ModelView | undefined) => void): HTMLElement 
     if (pick.value !== '') return pick;
     const opening = startingPick();
     return opening?.model === undefined ? pick : { value: opening.model, window: opening.window };
-  };
-
-  /**
-   * Include ctxLabel(window) because this row has no pill or card to distinguish
-   * two starts sharing a model name; the shared formatter keeps row and pill equal.
-   * Unknown values read verbatim for Enter an id; no list falls back to default.
-   * A catalog row without a window keeps its bare name, without empty brackets.
-   */
-  const named = (pick: Ticked): string => {
-    const sharing = models.filter((m) => m.value === pick.value);
-    const hit = sharing.find((m) => m.window === pick.window) ?? sharing[0];
-    if (!hit) return pick.value || 'default';
-    return hit.window === undefined ? hit.name : `${hit.name} (${ctxLabel(hit.window)})`;
   };
 
   const set = (model: ModelView, done: (label: string) => void): void => {
@@ -553,7 +560,7 @@ function modelRow(onPick?: (model: ModelView | undefined) => void): HTMLElement 
       model: pick.value,
       ...(pick.window === undefined ? {} : { window: pick.window })
     });
-    done(named(resolved(pick)));
+    done(defaultModelLabel(resolved(pick)));
     onPick?.(model);
   };
 
@@ -563,7 +570,7 @@ function modelRow(onPick?: (model: ModelView | undefined) => void): HTMLElement 
       // Share the switch's first clause: what a start passes. Then answer what a
       // reader with six cards on screen wants to know.
       'What a new session starts on, before its own pill is touched. A session already running keeps the model it is on.',
-    value: named(resolved(current)),
+    value: defaultModelLabel(resolved(current)),
     fill: (menu, done) => {
       // Tick resolved(current) because an unset profile's row already names the
       // starting model; a blank tick would disagree. Keep the stored setting empty.

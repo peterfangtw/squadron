@@ -35,10 +35,6 @@ function edits(): WorkflowEditView[] {
   return (ui.state.workflowEdits ?? []).filter((edit) => !runs.has(edit.id));
 }
 
-export function hasWorkflowRows(): boolean {
-  return (ui.state.workflows?.length ?? 0) > 0 || (ui.state.workflowEdits?.length ?? 0) > 0;
-}
-
 /** Spaces alone do not narrow the list. */
 export function isFiltered(): boolean {
   return filter.trim() !== '';
@@ -114,7 +110,7 @@ export function paintWorkflows(): void {
   // reason to stop drawing the steps the reader is reading.
   paintDetail(list.find((w) => w.id === selected));
   paintFoot();
-  $('bottomdrawer-foot').hidden = false;
+  $('bottomdrawer-foot').hidden = list.length === 0;
 }
 
 /** The search band and its field, together. The band's display beats the
@@ -361,15 +357,4 @@ export function closed(): void {
   filter = '';
   draft = undefined;
   selected = undefined;
-}
-
-/** Nothing to draw: no runnable row and no file open for repair. */
-export function empty(): boolean {
-  return !hasWorkflowRows();
-}
-
-export function emptyWord(): HTMLElement {
-  const create = el('button', 'fpill on', '+ New workflow');
-  create.onclick = () => openCreate();
-  return create;
 }

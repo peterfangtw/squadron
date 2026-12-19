@@ -92,16 +92,15 @@ function saveButton(panel: harness.Panel): HTMLButtonElement {
   return button;
 }
 
-it('labels only the Routines drawer heading as beta when switching modes', (t) => {
+it('keeps the Routines heading free of a beta badge across mode switches', (t) => {
   const panel = viewing(t);
   const doc = panel.window.document;
   const badge = (): HTMLElement | null => doc.querySelector('#bottomdrawer-head .tag');
-  assert.equal(badge()?.textContent, 'beta');
-  assert.equal(badge()?.hidden, false);
+  assert.equal(badge(), null);
   doc.querySelector<HTMLElement>('.warm-tab')!.click();
-  assert.equal(badge()?.hidden, true);
+  assert.equal(badge(), null);
   doc.querySelector<HTMLElement>('.routines-tab')!.click();
-  assert.equal(badge()?.hidden, false);
+  assert.equal(badge(), null);
 });
 
 it('offers running and editing a routine without a skip action', (t) => {
@@ -155,10 +154,7 @@ it('retries a refused Run without requiring an unrelated edit', (t) => {
     action: 'runRoutine',
     result: { kind: 'refused', reason: 'The saved file is unavailable.' }
   });
-  assert.notEqual(
-    panel.window.document.querySelector('.routine-save')?.textContent,
-    'Could not save'
-  );
+  assert.equal(action(panel, 'Edit').disabled, false);
   panel.push({ ...harness.stateMessage([]), routines });
   assert.match(
     panel.window.document.querySelector('.routine-error')?.textContent ?? '',
@@ -188,6 +184,7 @@ it('opens the failed routine after a due-pill refusal so its reason is visible',
 });
 
 it('opens saved routines read-only and saves edits only on Save', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const panel = viewing(t);
   const name = panel.window.document.querySelector<HTMLInputElement>('.routine-name');
   assert.ok(name);
@@ -218,7 +215,9 @@ it('opens saved routines read-only and saves edits only on Save', (t) => {
     panel.window.document.querySelector<HTMLInputElement>('.routine-name')?.value,
     'Updated review'
   );
-  saveButton(panel).click();
+  const control = saveButton(panel);
+  control.click();
+  assert.equal(action(panel, 'Saving…').disabled, true);
   const save = panel.posted.find((message) => message.type === 'saveRoutine');
   assert.ok(save?.type === 'saveRoutine');
   assert.equal(save.draft.name, 'Updated review');
@@ -231,15 +230,25 @@ it('opens saved routines read-only and saves edits only on Save', (t) => {
   });
   assert.equal(
     panel.window.document.querySelector<HTMLInputElement>('.routine-name')?.readOnly,
-    false
+    true
+  );
+  assert.ok(action(panel, '× Failed') === control);
+  assert.equal(control.disabled, true);
+  t.mock.timers.tick(1500);
+  assert.equal(action(panel, 'Run now').disabled, true);
+  assert.equal(
+    panel.window.document.querySelector<HTMLButtonElement>('.routine-enable')?.disabled,
+    true
   );
   assert.match(
     panel.window.document.querySelector('.routine-error')?.textContent ?? '',
     /Disk unavailable/
   );
+  action(panel, 'Edit').click();
   saveButton(panel).click();
   const retry = panel.posted.filter((message) => message.type === 'saveRoutine').at(-1);
   assert.ok(retry?.type === 'saveRoutine');
+  assert.equal(retry.draft.name, 'Updated review');
   panel.push({
     type: 'routineActionResult',
     operationId: retry.operationId,
@@ -250,6 +259,11 @@ it('opens saved routines read-only and saves edits only on Save', (t) => {
     panel.window.document.querySelector<HTMLInputElement>('.routine-name')?.readOnly,
     true
   );
+  assert.ok(action(panel, '✓ Saved') === control);
+  t.mock.timers.tick(1499);
+  panel.push({ ...harness.stateMessage([]), routines });
+  assert.equal(action(panel, '✓ Saved').disabled, true);
+  t.mock.timers.tick(1);
   assert.equal(action(panel, 'Edit').disabled, false);
 });
 
@@ -618,4 +632,26 @@ it('deletes an unsaved draft after confirmation without posting to the host', (t
     panel.posted.some((message) => message.type === 'deleteRoutine'),
     false
   );
+});
+
+it('highlights only due routines and clears the badge when nothing is due', (t) => {
+  const panel = harness.openPanel(t);
+  const stopped: RoutineRowView = { ...row, status: 'Needs attention', due: false };
+  const push = (rows: RoutineRowView[]): void => {
+    panel.push({ ...harness.stateMessage([]), routines: { ...routines, rows } });
+  };
+  push([stopped]);
+  const badge = panel.window.document.querySelector<HTMLElement>('.routines-tab .waiting-count');
+  assert.ok(badge);
+  assert.equal(badge.hidden, true);
+  const other = { ...row, id: '22222222-2222-4222-8222-222222222222' };
+  push([stopped, other]);
+  assert.equal(badge.hidden, false);
+  assert.equal(badge.textContent, '1');
+  push([{ ...stopped, due: true }, other]);
+  assert.equal(badge.textContent, '2');
+  assert.ok(badge.closest('.routines-tab.needs-input'));
+  push([]);
+  assert.equal(badge.closest('.needs-input'), null);
+  assert.equal(badge.hidden, true);
 });

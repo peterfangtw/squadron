@@ -134,7 +134,10 @@ section('deletable examples installed once', () => {
     await reloadWindow();
     await openPanel();
     assert.deepEqual(await fs.readdir(path.join(ctx.home, '.squadron', 'workflows')), []);
-    assert.equal(await panel().locator('#bottomhub .fpill').textContent(), '+ New workflow');
+    assert.equal(await panel().locator('#bottomhub .wmore').textContent(), 'Workflows');
+    await openWorkflowSheet();
+    await panel().locator('#bottomdrawer .wsnew').click();
+    await panel().locator('#wfeditor .welabel').waitFor({ state: 'visible' });
     assert.ok(await fs.stat(path.join(ctx.home, '.squadron', paths.WORKFLOW_EXAMPLES_MARKER_NAME)));
   });
 });

@@ -230,7 +230,7 @@ does (`board_*.test.ts` + `board_helpers.ts`, `dock.test.ts`, `chat_*.test.ts`,
 scenarios are one surface per
 file (`board_card`, `board_nav`, `board_chrome`, `board_actions`, `board_morph`,
 `board_family`, `board_arrange`, `board_servers`, `model_picker_gear` for the
-gear settings, `model_picker_draft` for the draft pill and its seed,
+Agents defaults, `model_picker_draft` for the draft pill and its seed,
 `model_picker_menu` for the model menu and `model_picker_effort` for the effort
 pill); drag/`COPY` helpers that more than one of those reach for live in
 `board_helpers.ts`, and the model picker's shared readers live in
@@ -512,7 +512,7 @@ smoke/
   monorepo.smoke.ts  which app in a monorepo boots — the host half of the sheet
   notices.smoke.ts   status-bar vs toast for routine confirmations
   accounts.smoke.ts  accounts popover, login/sign-out sheets, pipe Log in CTA
-  mcp.smoke.ts       MCP sheet from real Claude + Grok files; login child
+  mcp.smoke.ts       MCP in Agents from real Claude + Grok files; login child
   e2e.ts             the barrel: every scenario in one process
 ```
 

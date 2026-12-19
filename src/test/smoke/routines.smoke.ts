@@ -48,24 +48,11 @@ boot.section(
       await kit.openDraft();
     });
 
-    boot.step('places the beta badge beside the Routines heading', async () => {
+    boot.step('opens Routines without a beta badge', async () => {
       await boot.panel().locator('.routines-tab').click();
       const head = boot.panel().locator('#bottomdrawer-head');
-      const badge = head.locator('.tag');
-      await badge.waitFor({ state: 'visible' });
-      const { titleBox, badgeBox, closeBox } = await head.evaluate((node) => {
-        const box = (selector: string) => {
-          const { x, y, width, height } = node.querySelector(selector)!.getBoundingClientRect();
-          return { x, y, width, height };
-        };
-        return { titleBox: box('.ttl'), badgeBox: box('.tag'), closeBox: box('.x') };
-      });
-      assert.ok(badgeBox.x >= titleBox.x + titleBox.width, 'The badge follows the heading');
-      assert.ok(badgeBox.x + badgeBox.width < closeBox.x, 'The close button stays clear');
-      assert.ok(
-        Math.abs(badgeBox.y + badgeBox.height / 2 - titleBox.y - titleBox.height / 2) <= 1,
-        'The badge and heading share a vertical center'
-      );
+      await head.locator('.ttl').filter({ hasText: 'Routines' }).waitFor();
+      assert.equal(await head.locator('.tag').count(), 0);
       await head.locator('.x').click();
     });
 
@@ -221,8 +208,8 @@ boot.section(
           .click();
         await boot
           .panel()
-          .locator('.routine-save')
-          .filter({ hasText: /^Saved$/ })
+          .locator('.routine-actions button')
+          .filter({ hasText: /^✓ Saved$/ })
           .waitFor({ timeout: 15000 });
         const name = boot.panel().locator('.routine-name');
         assert.equal(await name.evaluate((node) => (node as HTMLInputElement).readOnly), true);
@@ -230,11 +217,22 @@ boot.section(
           await boot.panel().locator('.routine-input .ProseMirror').getAttribute('contenteditable'),
           'false'
         );
-        await boot
-          .panel()
-          .locator('.routine-actions button')
-          .filter({ hasText: /^Edit$/ })
-          .click();
+        const edit = boot.panel().locator('.routine-edit');
+        const editGeometry = () =>
+          edit.evaluate((node) => {
+            const button = node.getBoundingClientRect();
+            const form = node.closest('.routine-editor')!.getBoundingClientRect();
+            return {
+              left: button.left - form.left,
+              top: button.top - form.top,
+              width: button.width
+            };
+          });
+        const editLabel = edit.filter({ hasText: /^Edit$/ });
+        await editLabel.waitFor();
+        const readingBox = await editGeometry();
+        await editLabel.click();
+        assert.deepEqual(await editGeometry(), readingBox, 'Edit keeps the action in place');
         await name.fill('Renamed recurring review');
         await boot.ctx.page.waitForTimeout(1200);
         assert.equal(Object.values((await saved())!.routines)[0]?.name, 'Recurring review smoke');
@@ -244,11 +242,9 @@ boot.section(
           .locator('.routine-actions button')
           .filter({ hasText: /^Save$/ })
           .click();
-        await boot
-          .panel()
-          .locator('.routine-actions button')
-          .filter({ hasText: /^Edit$/ })
-          .waitFor();
+        await edit.filter({ hasText: /^✓ Saved$/ }).waitFor();
+        assert.deepEqual(await editGeometry(), readingBox, 'Saved keeps the action in place');
+        await editLabel.waitFor();
         assert.equal(Object.values((await saved())!.routines)[0]?.name, 'Renamed recurring review');
         assert.equal(await kit.composerValue(), 'Unsent chat beside the recurring work');
         const geometry = await boot
@@ -330,9 +326,17 @@ boot.section(
         await boot.panel().locator('#bottomdrawer-close').click();
         await boot
           .panel()
-          .locator('.routines-tab .num')
+          .locator('.routines-tab.needs-input .waiting-count')
           .filter({ hasText: /^1$/ })
           .waitFor({ timeout: 15000 });
+        const colors = await boot
+          .panel()
+          .locator('.routines-tab .waiting-count')
+          .evaluate((badge) => ({
+            fill: getComputedStyle(badge).backgroundColor,
+            label: getComputedStyle(badge.parentElement!).color
+          }));
+        assert.equal(colors.fill, colors.label);
         assert.deepEqual(await kit.pids(), prior);
       }
     );
@@ -353,17 +357,23 @@ boot.section(
           path.join(boot.homeDir(), '.squadron', 'routines', record.repoKey, 'state.json'),
           record
         );
-        await boot.panel().locator('.routines-tab .num').filter({ hasText: /^0$/ }).waitFor();
+        await boot
+          .panel()
+          .locator('.routines-tab[aria-busy="false"] .waiting-count[hidden]')
+          .waitFor({ state: 'attached' });
         await Promise.all([
           boot.ctx.page.waitForEvent('load', { timeout: 45000 }),
           boot.ctx.page.keyboard.press('Control+Alt+Shift+F4')
         ]);
         await boot.ctx.page.waitForSelector('.monaco-workbench', { timeout: 45000 });
         await boot.openPanel();
-        await boot.panel().locator('.routines-tab .num').filter({ hasText: /^0$/ }).waitFor();
         await boot
           .panel()
-          .locator('.routines-tab .num')
+          .locator('.routines-tab[aria-busy="false"] .waiting-count[hidden]')
+          .waitFor({ state: 'attached' });
+        await boot
+          .panel()
+          .locator('.routines-tab.needs-input .waiting-count')
           .filter({ hasText: /^1$/ })
           .waitFor({ timeout: 30000 });
         assert.deepEqual(await kit.pids(), prior);
@@ -520,6 +530,13 @@ boot.section(
           .waitFor({ timeout: 15000 });
         assert.equal(await boot.panel().locator('.routine-error').innerText(), '');
         await boot.panel().getByRole('button', { name: 'Open session', exact: true }).waitFor();
+        const actions = boot.panel().locator('.routine-actions');
+        const layout = await actions.evaluate((node) => ({
+          width: node.clientWidth,
+          tops: Array.from(node.querySelectorAll('button'), (item) => item.offsetTop)
+        }));
+        assert.equal(layout.tops.length, 4);
+        if (layout.width >= 395) assert.equal(new Set(layout.tops).size, 1);
       }
     );
   },

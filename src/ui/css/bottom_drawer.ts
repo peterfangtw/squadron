@@ -51,7 +51,8 @@ export const css = /* css */ `
      The \`top: auto\` clears .fmenu's viewport-relative percentage pin. */
   .fmenu.floating { position: fixed; top: auto; z-index: 25; box-sizing: border-box; }
   #bottomdrawer { position: absolute; left: 12px; right: 12px; bottom: 0; z-index: 23;
-            max-height: min(62%, 460px); display: flex; flex-direction: column;
+            box-sizing: border-box; height: min(100%, max(360px, 45%));
+            display: flex; flex-direction: column; overflow: hidden;
             border-radius: 12px 12px 0 0;
             border: 1px solid var(--av-menu-border); border-bottom: 0;
             background: var(--av-menu-bg); color: var(--av-menu-fg);
@@ -69,15 +70,10 @@ export const css = /* css */ `
                color: var(--av-fg-3); cursor: pointer; font-size: var(--av-fs-md); line-height: 1; }
   #bottomdrawer-head .x:hover { color: var(--av-fg); }
 
-  /* Two columns, one grid, two scrollers. The list column is a geometry the
-     steps can never reflow: they are drawn beside it rather than inside it, so
-     selecting a row moves nothing the pointer is resting on. Nothing writes a
-     height here — the list is the only column with a say in how tall this is,
-     and \`contain: size\` on .bddetail below is what says so.
-     The tracks are custom properties so a mode resizes a column without a
-     second grid. Workflows and Warm grow the list and stop the detail at 44%. */
+  /* Both columns scroll within the remaining space so changing the detail
+     keeps the list under the pointer. Modes only set the track widths. */
   #bottomdrawer { --bd-list: minmax(0, 1fr); --bd-detail: minmax(0, 44%); }
-  #bottomdrawer-body { min-height: 120px; padding: 6px 6px 8px; position: relative;
+  #bottomdrawer-body { flex: 1; min-height: 0; padding: 6px 6px 8px; position: relative;
             display: grid; grid-template-columns: var(--bd-list) var(--bd-detail);
             gap: 8px; overflow: hidden; }
   /* \`position: relative\` is the drag's, not the layout's: the drop line is
@@ -85,16 +81,7 @@ export const css = /* css */ `
      so the line rides the scroll instead of being repainted on every frame of
      one. */
   #bottomdrawer-body .bdlist { min-height: 0; overflow-y: auto; position: relative; }
-  /* \`contain: size\` is what makes the *list* the only column with a say in how
-     tall the body is. #bottomdrawer is bottom-anchored with a cap and no height, so
-     below that cap its height is its content and it grows from the top edge —
-     and without this a twelve-step selection would lift every row, which is the
-     reflow the steps left the list to avoid, arriving in the other axis. Size
-     containment drops this column's contents out of that measurement; it takes
-     the row's height and scrolls inside it. The min-height above is the other
-     half: on a machine with two workflows the list is 70px, and a detail column
-     that short is not worth reading. */
-  #bottomdrawer-body .bddetail { min-height: 0; contain: size; overflow-y: auto;
+  #bottomdrawer-body .bddetail { min-height: 0; overflow-y: auto;
                       padding: 2px 4px 0 10px;
                       border-left: 1px solid var(--av-border); }
   /* Same tracks as #bottomdrawer-body, so the field ends where the list does. The right
@@ -116,11 +103,6 @@ export const css = /* css */ `
      keep a column. */
   #bottomdrawer.remote { --bd-list: min(260px, 42%); --bd-detail: minmax(0, 1fr); }
 
-  /* Size containment would clip the detail column. Column modes grow the
-     frame up to the shared cap, then scroll. */
-  #bottomdrawer.columns { overflow: hidden; }
-  #bottomdrawer.columns #bottomdrawer-body { flex: 1 1 auto; min-height: 0; }
-  #bottomdrawer.columns .bddetail { contain: none; }
   #bottomdrawer.columns .bdlist { display: flex; flex-direction: column; overflow: hidden; }
   #bottomdrawer.columns .bdlist > .column-head { flex: none; }
   #bottomdrawer.warm .sessions, #bottomdrawer.remote .messengers { flex: 1; min-height: 0; overflow-y: auto; }
@@ -163,15 +145,49 @@ export const css = /* css */ `
                     font-variant-numeric: tabular-nums; white-space: nowrap; }
   #bottomdrawer.awake .awake-cfg-note { margin: 10px 0 0; color: var(--av-fg-2);
                     font-size: var(--av-fs-md); line-height: 1.5; }
-  #bottomdrawer.agents { --bd-list: min(260px, 42%); --bd-detail: minmax(0, 1fr); }
+  #bottomdrawer.agents { --bd-list: min(290px, 32%); --bd-detail: minmax(0, 1fr); }
   #bottomdrawer.agents .bdlist { overflow-y: auto; }
-  #bottomdrawer.agents .bdlist > .mrow,
+  #bottomdrawer.agents .bdlist > .mrow { flex: none; padding: 11px; border-radius: 5px; }
+  #bottomdrawer.agents .bdlist .d { overflow-wrap: anywhere; }
   #bottomdrawer.agents .bddetail > .mrow { flex: none; border-radius: 0; padding: 10px 11px;
                     border-top: 1px solid var(--av-border); }
-  #bottomdrawer.agents .bdlist > .column-head + .mrow { border-top: 0; }
+  #bottomdrawer.agents .dual-config {
+    display: flex; margin: 6px 8px 12px; border: 1px solid var(--av-input-border);
+    border-radius: 6px; background: var(--av-input-bg);
+  }
+  #bottomdrawer.agents .dual-config .mwrap { flex: 2; min-width: 0; }
+  #bottomdrawer.agents .dual-config .mwrap + .mwrap { flex: 1; min-width: 105px; border-left: 1px solid var(--av-input-border); }
+  #bottomdrawer.agents .dual-config .mrow { flex-direction: column; align-items: flex-start; border: none; padding: 10px 12px; gap: 6px; }
+  #bottomdrawer.agents .dual-config .mrow .t { color: var(--av-muted); font-size: var(--av-fs-md); }
+  #bottomdrawer.agents .dual-config .mrow .d { display: none; }
+  #bottomdrawer.agents .dual-config .val { width: 100%; overflow-wrap: anywhere; justify-content: space-between; color: var(--av-input-fg); }
+  #bottomdrawer.agents .dual-config .mrow .val .into { border: 3.5px solid transparent; border-top-color: currentColor; border-bottom: none; }
+  @container board (max-width: 680px) {
+    #bottomdrawer.agents .dual-config { margin-inline: 2px; }
+    #bottomdrawer.agents .dual-config .mrow { padding-inline: 6px; }
+    #bottomdrawer.agents .dual-config .mwrap + .mwrap { min-width: 92px; }
+  }
+  @container board (max-width: 480px) {
+    #bottomdrawer.agents .dual-config { flex-direction: column; }
+    #bottomdrawer.agents .dual-config .mwrap + .mwrap {
+      min-width: 0; border-left: 0; border-top: 1px solid var(--av-input-border);
+    }
+  }
   #bottomdrawer.agents .bddetail > .column-head { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-  #bottomdrawer.agents .bdlist > .reply-settings { border-radius: 5px; }
-  #bottomdrawer.agents .reply-settings:focus-visible { outline: 2px solid var(--av-focus); outline-offset: -2px; }
+  #bottomdrawer.agents .mcpgo .dot { --dot: 6px; display: inline-block;
+    margin: 0 5px 1px 0; background: var(--av-fg-3); }
+  #bottomdrawer.agents .mcpgo.connected .dot { background: var(--av-green); }
+  #bottomdrawer.agents .mcpgo.needs .d { color: var(--av-orange); }
+  #bottomdrawer.agents .mcpgo.needs .dot { background: currentColor; }
+  @container (max-width: 680px) {
+    #bottomdrawer.agents #bottomdrawer-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    #bottomdrawer.agents .bdlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #bottomdrawer.agents .bdlist > .mrow { padding: 5px 8px; min-height: 32px; }
+    #bottomdrawer.agents .bdlist :is(.val, .d) { display: none; }
+    #bottomdrawer.agents .mcpgo.needs .t { color: var(--av-orange); }
+    #bottomdrawer.agents .bddetail { border: 0; border-top: 1px solid var(--av-border); padding: 8px 4px 0; }
+  }
+  #bottomdrawer.agents .bdlist > .mrow:focus-visible { outline: 2px solid var(--av-focus); outline-offset: -2px; }
   .reply-worker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
                   gap: 6px 12px; padding: 10px 11px; min-height: 48px; box-sizing: border-box;
                   border-top: 1px solid var(--av-border); }
@@ -419,15 +435,22 @@ export const css = /* css */ `
   .routine-cadence .num { width: 72px; }
   .routine-cadence .fpill { min-height: 28px; border-radius: 5px; opacity: 1; color: var(--av-fg); background: var(--av-input-bg); }
   .routine-cadence .fpill:disabled { opacity: .6; cursor: default; }
-  .routine-timezone, .routine-status, .routine-save, .routine-last { color: var(--av-fg-3); font-size: var(--av-fs-md); white-space: normal; }
-  .routine-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .routine-actions .routine-save { margin-left: auto; }
-  .routine-actions button, .routine-association button, .routine-error button { min-height: 28px; }
-  .routine-actions [data-routine-run] { color: var(--av-btn-fg, var(--vscode-button-foreground)); background: var(--vscode-button-background); }
+  .routine-timezone, .routine-status, .routine-last { color: var(--av-fg-3); font-size: var(--av-fs-md); white-space: normal; }
+  .routine-status strong { font-weight: 500; color: var(--av-fg); }
+  .routine-status .running::before { content: ''; display: inline-block; width: 6px; height: 6px;
+    background: var(--av-focus); border-radius: 50%; margin: 0 6px 2px 0; }
+  .routine-actions, .routine-controls, .routine-association { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .routine-actions { justify-content: space-between; border-top: 1px solid var(--av-border); padding-top: 12px; }
+  .routine-actions button, .routine-error button { min-height: 28px; white-space: nowrap; }
+  .routine-edit { width: 78px; justify-content: center; }
+  .routine-edit[data-result="saved"] { color: var(--av-green); border-color: currentColor; }
+  .routine-edit[data-result="failed"] { color: var(--av-red); border-color: currentColor; }
+  @media (prefers-reduced-motion: no-preference) {
+    .routine-edit { transition: color 140ms ease-out, border-color 140ms ease-out; }
+  }
   .routine-error { color: var(--av-red); font-size: var(--av-fs-md); display: flex; flex-wrap: wrap; gap: 8px; }
   .routine-error:empty { display: none; }
-  .routine-association { font-size: var(--av-fs-md); }
-  .routine-association button + button { margin-left: 8px; }
+  .routine-history:empty, .routine-association:empty { display: none; }
   .routine-editor [hidden] { display: none; }
   @container board (max-width: 480px) {
     #bottomdrawer.routines { --bd-list: min(160px, 34%); }

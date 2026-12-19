@@ -18,6 +18,7 @@ import { endable, openRename, renderActive, startupHolding, submitRename } from 
 import { startDraft } from './board_nav';
 import { closeMenu, dropdownTrigger, heldOpen, opensMenu, paintIfChanged } from './kit';
 import { editing, openCreate, openEdit } from './editor';
+import { tipRows, type TipRow } from './tip';
 import { isOpen, render, toggleDrawer } from './workflow_overview_drawer';
 import { picker, type PickerSpec } from './picker';
 import { resolveModel } from '../core/model_names';
@@ -417,7 +418,7 @@ function stopAsking(): void {
 }
 
 /**
- * The workflow slot (`#wattach`) holds one of three: Attach, an armed chip, or
+ * The workflow slot (`#wattach`) holds Attach, an armed chip, an applying status, or
  * a live chip. Armed and live share `.wflow` and differ by tint, lead and
  * trail. Live is a run on the selected session. It hides Attach, because a
  * second mention would replace a run an agent is part-way through.
@@ -458,13 +459,14 @@ export function renderMention(): void {
  * the caret after every `render`, and the picker's menu, which `heldOpen`
  * holds.
  */
-function slotSignature(ownedHere: boolean, live: LiveRun): string {
+function slotSignature(ownedHere: boolean, live: LiveRun, applyingId?: string): string {
   const armed = boxWorkflow();
   const owner = chats.active();
   const thread = chats.thread();
   return [
     boxKey(),
     ownedHere ? 'own' : '-',
+    applyingId ?? '',
     // The chip's mode, not `status`: `liveTone` folds busy and unknown into one
     // "Following", and `status` changes more often than any other thread field.
     live ? `${live.label}/${live.step?.label ?? ''}/${liveTone(live, thread?.status).mode}` : '-',
@@ -544,7 +546,7 @@ function mentionSlot(): void {
     stopAsking();
   }
 
-  const sig = slotSignature(ownedHere, live);
+  const sig = slotSignature(ownedHere, live, ctx?.applyingWorkflowId);
 
   if (!ownedHere || ctx === undefined) {
     // One constant rather than a signature: every empty slot is the same empty
@@ -558,7 +560,7 @@ function mentionSlot(): void {
   // draft — so the pid is there whenever this branch is.
   if (holds && pid !== null && thread) {
     paintIfChanged(root, sig, () =>
-      root.replaceChildren(...liveSlot(live, status, pid, thread.startedAt))
+      root.replaceChildren(liveSlot(live, status, pid, thread.startedAt))
     );
     // After the chip, so the caret syncs to a chip in the document, including
     // one this push did not repaint.
@@ -569,6 +571,14 @@ function mentionSlot(): void {
   render();
 
   paintIfChanged(root, sig, () => {
+    const applying = workflows.find((w) => w.id === ctx.applyingWorkflowId);
+    if (applying) {
+      const status = el('div', 'workflow-applying');
+      status.setAttribute('role', 'status');
+      status.append(el('span', 'verb', 'Applying'), el('span', 'nm', applying.label));
+      root.replaceChildren(status);
+      return;
+    }
     const picked = workflows.find((w) => w.id === boxWorkflow());
 
     // A list, not the sheet: a pick happens mid-sentence, and the sheet is a
@@ -681,24 +691,17 @@ export function working(workflow: NonNullable<LiveRun>): boolean {
   return workflow.phase === 'running';
 }
 
-/**
- * The chip and its ×, or the confirm in their place once × is pressed. Both
- * shapes are drawn here, so the confirm always takes the chip's place.
- *
- * A list, because the × is a sibling: `liveChip` is a `<button>`, and the HTML
- * parser breaks a button out of a button, splitting the chip.
- *
- * A stopped run also gets Retry / Continue. It and × are the two answers, so
- * neither is a default.
- */
+/** Keep the drawer trigger and its actions as sibling buttons inside one outline. */
 function liveSlot(
   workflow: NonNullable<LiveRun>,
   status: SessionStatusView | undefined,
   pid: number,
   startedAt: number
-): HTMLElement[] {
+): HTMLElement {
+  const slot = el('div', 'workflow-control');
   if (isConfirming(pid, startedAt)) {
-    return confirmCancel(workflow, pid, startedAt);
+    slot.append(...confirmCancel(workflow, pid, startedAt));
+    return slot;
   }
   // A done run's × asks nothing. The confirm guards a × that reaches the
   // session: it interrupts a working run or abandons a failed one's steps. A
@@ -716,12 +719,13 @@ function liveSlot(
       confirming = { pid, startedAt };
     }
     renderMention();
+    if (!done) document.querySelector<HTMLElement>('#wattach .act.keep')?.focus();
   };
-  const slot: HTMLElement[] = [liveChip(workflow, status)];
+  slot.append(liveChip(workflow, status));
   if (stopped(workflow, status)) {
-    slot.push(retry(workflow, pid, startedAt));
+    slot.append(retry(workflow, pid, startedAt));
   }
-  slot.push(stop);
+  slot.append(stop);
   return slot;
 }
 
@@ -789,14 +793,14 @@ function confirmCancel(
   const step = workflow.step;
   const asking = el('span', 'wask');
   asking.append(
-    el('span', 'q', working(workflow) ? 'Cancel' : 'Dismiss'),
+    el('span', 'q', working(workflow) ? 'Cancel?' : 'Dismiss?'),
     el('span', 'nm', workflow.label)
   );
   if (step) {
     asking.append(el('span', `sname ${step.tone}`, step.label));
   }
-  asking.append(el('span', 'q', '?'));
 
+  asking.dataset.tip = step ? `${workflow.label} · ${step.label}` : workflow.label;
   const yes = el('button', 'act fbtn danger', working(workflow) ? 'Cancel run' : 'Dismiss');
   (yes as HTMLButtonElement).type = 'button';
   yes.setAttribute('aria-label', `Stop ${workflow.label}`);
@@ -806,11 +810,12 @@ function confirmCancel(
     renderMention();
   };
 
-  const no = el('button', 'act fbtn', 'Keep');
+  const no = el('button', 'act fbtn keep', 'Keep');
   (no as HTMLButtonElement).type = 'button';
   no.onclick = () => {
     stopAsking();
     renderMention();
+    document.querySelector<HTMLElement>('#wattach .wcancel')?.focus();
   };
 
   return [asking, yes, no];
@@ -830,6 +835,10 @@ function liveChip(
   chip.setAttribute('aria-expanded', String(isOpen()));
   chip.setAttribute('aria-controls', 'workflowoverviewdrawer');
   chip.dataset.tip = isOpen() ? 'Hide workflow steps' : 'Show workflow steps';
+  const rows: TipRow[] = [['Workflow', workflow.label, '']];
+  if (step) rows.push(['Step', step.label, '']);
+  tipRows(chip, chip.dataset.tip, rows);
+  chip.setAttribute('aria-label', [verb, workflow.label, step?.label].filter(Boolean).join(' · '));
   const lead = el('span', 'lead');
   lead.append(el('span', 'gem'));
   chip.append(

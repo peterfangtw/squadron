@@ -468,9 +468,6 @@ describe('accounts — nav control', () => {
     const mark = block('.acct .bmwrap {');
     assert.match(mark, /grid-row: 1;/);
     assert.doesNotMatch(mark, /span/);
-    const value = block('.smenu.accts .mcpgo .v {');
-    assert.match(value, /font-size: var\(--av-fs-md\)/);
-    assert.doesNotMatch(value, /11px/);
   });
 
   // The chip used to be inline content inside `.em`, which is the clipped box,

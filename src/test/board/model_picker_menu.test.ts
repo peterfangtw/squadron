@@ -25,7 +25,7 @@ import {
   modelRow,
   pick,
   sent,
-  gearFly
+  defaultFly
 } from './model_picker_helpers';
 
 const rows = (fly: HTMLElement): string[] =>
@@ -209,7 +209,7 @@ describe('the model flyout', () => {
    * first current one, and picking that by name is the same start with
    * something to show for it.
    *
-   * The **typed-id footer is the gear's alone.** `idField` belongs to a setting
+   * The **typed-id footer is the default model picker’s alone.** `idField` belongs to a setting
    * somebody types into; this menu is picked from. Reinstating it here is a
    * change of its own, and nothing has asked for it.
    */
@@ -263,7 +263,7 @@ describe('the model flyout', () => {
 
   /**
    * **A pick posts nothing at all**, and that is the whole difference between
-   * this surface and the gear's. The pick is a fact about a message not yet
+   * this surface and the default model picker’s. The pick is a fact about a message not yet
    * sent; it rides the `open` that first send makes, and `squadron.model`
    * goes on saying what the next New opens on.
    *
@@ -651,7 +651,7 @@ describe('finding a model by typing', () => {
    *  editor's root is `contenteditable`, and a caret key there is its own. */
   it('keeps a nested flyout open on a caret key in the composer', (t) => {
     const p = draft(openPanel(t));
-    gearFly(p);
+    defaultFly(p);
     const open = (): Element | null => p.window.document.querySelector('.fmenu.fly:not([hidden])');
     composerTarget(p).focus();
     key(p, 'ArrowLeft');
@@ -794,7 +794,7 @@ describe('the model flyout over the Codex catalog shape', () => {
  * literal written to match would pass whatever the catalogs said.
  */
 /**
- * The gear is start-side, and a start composes its own line.
+ * The default picker is start-side, and a start composes its own line.
  *
  * `fixed` says a *running* session cannot be moved onto a window, because
  * `--settings` was composed at spawn and no env var joins a live process. That
@@ -998,7 +998,7 @@ describe('the flyout over more than one brand', () => {
   });
 
   /** A heading over the only run in a menu is a word that tells a reader
-   *  nothing. This is the gear's flyout; the second surface is asserted in
+   *  nothing. This is the default model picker’s flyout; the second surface is asserted in
    *  `chat_composer.test.ts`, which is the one that can open it. */
   it('heads nothing when every row is one brand', (t) => {
     const p = openPanel(t);
@@ -1023,7 +1023,7 @@ describe('the flyout over more than one brand', () => {
 
 // `describe('an id typed into the flyout')` and `describe('two menus, one
 // stack')` stood here, and both died with the surface they were about. The
-// typed-id field was `idField`, the gear's own footer, and the two-menu stack
+// typed-id field was `idField`, the default model picker’s own footer, and the two-menu stack
 // was this menu having been opened out of *another* menu — the pill opens it
 // directly. `TASK_done_draft_new_session.md` Step 8 retired both.
 //

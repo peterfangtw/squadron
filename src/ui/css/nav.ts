@@ -101,7 +101,8 @@ export const css = /* css */ `
      z-index 25: the menu is a .fmenu, whose 20 loses to the chick (24) because
      #board is not a stacking context. 25 is the portalled menu's rank
      (css/bottom_drawer.ts): over the chick, under the lightbox (26). */
-  .smenu.accts { z-index: 25; width: 316px; max-height: min(70vh, 420px); overflow: auto; }
+  .smenu.accts { z-index: 25; width: 364px; max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 60px); padding: 0; overflow: hidden; border-radius: 12px; box-sizing: border-box; }
 
   .acct {
     display: grid;
@@ -237,19 +238,28 @@ export const css = /* css */ `
   body.vscode-light:not([data-theme]) .bm.ln .on-light,
   body.vscode-high-contrast-light:not([data-theme]) .bm.ln .on-light { display: block; }
 
-  /* MCP footer on the accounts popover. .mfoot is already the settings
-     version-stamp, so this one is named apart. */
-  .smenu.accts .mcpfoot { margin: 4px 2px 2px; }
-  .smenu.accts .mcpgo {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 7px 9px; border-radius: 5px; cursor: pointer;
+  .smenu.accts:not([hidden]) { display: flex; flex-direction: column; }
+  .accounts-head {
+    display: flex; align-items: center; gap: 8px; padding: 11px 14px 11px 16px;
+    border-bottom: 1px solid var(--av-menu-border);
   }
-  .smenu.accts .mcpgo:hover { background: var(--av-list-hover); }
-  .smenu.accts .mcpgo .k {
-    font-size: var(--av-fs-sm); letter-spacing: .08em; text-transform: uppercase; color: var(--av-fg-3);
+  .accounts-head strong { margin-right: auto; font-size: 15px; font-weight: 650; }
+  .accounts-head button {
+    padding: 3px 7px; min-height: 26px; min-width: 26px; border-radius: 5px;
+    background: transparent; border: 0; color: inherit; cursor: pointer;
   }
-  .smenu.accts .mcpgo .v { font-size: var(--av-fs-md); color: var(--av-fg-2); }
-  .smenu.accts .mcpgo.needs .v { color: var(--av-orange); }
+  .accounts-head button:hover { background: var(--av-hover); }
+  .accounts-head button:focus-visible { outline: 2px solid var(--av-focus); }
+  .accounts-close { font-size: 16px; line-height: 1; }
+  .accounts-body { overflow-y: auto; padding: 0 8px; }
+  .accounts-body .acct { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 12px;
+    line-height: normal; margin: 8px 0; position: relative; }
+  .accounts-body .acct + .acct::before {
+    content: ''; position: absolute; inset: -4px 0 auto; border-top: 1px solid var(--av-menu-border);
+  }
+  .accounts-body .acct .bmwrap, .accounts-body .acct .bmwrap .bm { width: 36px; height: 36px; }
+  .accounts-body .acct .bmwrap { margin-top: 0; position: relative; top: 6.5px; }
+  .accounts-body .bm.gr { transform: translateY(-1px); }
 
   /* The auth sheets, the dock's signed-out CTA and their three button ranks
      were here, and are css/auth.ts now — a sheet is not a nav bar, and a

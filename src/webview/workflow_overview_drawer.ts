@@ -186,6 +186,7 @@ function syncChipCaret(): void {
   chip.classList.toggle('open', open);
   chip.setAttribute('aria-expanded', String(open));
   chip.dataset.tip = open ? 'Hide workflow steps' : 'Show workflow steps';
+  chip.dataset.tipHead = chip.dataset.tip;
 }
 
 /**

@@ -14,7 +14,6 @@
 import { ago, el, noLimitLabel, pctRank, until } from './dom';
 import * as localPath from '../ui/local_path';
 import { closeMenu, opensMenu } from './kit';
-import { repaintMcpFooter } from './mcp_sheet';
 import { closeSheet, openSheet } from './sheet';
 import { ui, vscode } from './state';
 import { sessionBrand } from '../core/brands';
@@ -541,16 +540,14 @@ function paintSignOutSheet(): void {
  */
 export function paintAccountsMenu(m: HTMLElement): void {
   m.classList.add('smenu', 'accts');
-  m.append(el('div', 'mhead', 'Accounts'));
-  const accounts = ui.state.accounts ?? [];
-  for (const acct of accounts) {
-    m.append(accountRow(acct));
-  }
-  // Through the same guarded path as every later push, so the signature is
-  // recorded here. Filling directly would leave `paintIfChanged` with nothing
-  // to compare against, and the first state push after opening would replace a
-  // footer that had not changed.
-  repaintMcpFooter(m);
+  const head = el('header', 'accounts-head');
+  const close = btn('accounts-close', '×');
+  close.setAttribute('aria-label', 'Close accounts');
+  close.onclick = closeMenu;
+  head.append(el('strong', null, 'Accounts'), close);
+  const body = el('div', 'accounts-body');
+  for (const acct of ui.state.accounts ?? []) body.append(accountRow(acct));
+  m.append(head, body);
 }
 
 /**

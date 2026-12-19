@@ -26,18 +26,31 @@ let mounted:
       weekday: kit.DropdownTrigger;
       hours: HTMLInputElement;
       status: HTMLElement;
-      saved: HTMLElement;
+      feedback?: number;
+      history: HTMLElement;
       error: HTMLElement;
       edit: HTMLButtonElement;
-      save: HTMLButtonElement;
+
       run: HTMLButtonElement;
       association: HTMLElement;
     }
   | undefined;
 let active = false;
 
-editor.onChange(() => {
-  if (active) paint();
+editor.onChange((save) => {
+  if (!active) return;
+  if (save && mounted?.buffer === save.buffer) {
+    const held = mounted;
+    window.clearTimeout(held.feedback);
+    held.edit.textContent = save.success ? '✓ Saved' : '× Failed';
+    held.edit.dataset.result = save.success ? 'saved' : 'failed';
+    held.feedback = window.setTimeout(() => {
+      held.feedback = undefined;
+      delete held.edit.dataset.result;
+      paintEdit(held.edit, held.buffer);
+    }, 1500);
+  }
+  paint();
 });
 editor.onRunFailure((id) => {
   if (active && selected === id) return;
@@ -76,6 +89,7 @@ function closeEditor(): void {
   if (!mounted) return;
   stash();
   if (kit.heldOpen(mounted.root)) kit.closeMenu();
+  window.clearTimeout(mounted.feedback);
   mounted.choices.dispose();
   mounted.input.dispose();
   mounted = undefined;
@@ -152,18 +166,14 @@ export function paint(): void {
   if (!mounted) return;
   const held = mounted;
   const draft = buffer.draft;
-  const reading = !buffer.editing;
+  const reading = buffer.mode !== 'editing';
   held.name.readOnly = reading;
   held.input.editor.update({ readOnly: reading });
   for (const control of [held.cadence.button, held.weekday.button, held.hours])
     control.disabled = reading;
   held.time.update(draft.schedule.kind === 'interval' ? '09:00' : draft.schedule.time, reading);
-  dom.q(held.root, '.compose-formatbar').hidden = reading;
-  dom.q(held.root, '.compose-attach').hidden = reading;
-  held.edit.hidden = !reading;
-  held.edit.disabled = !!buffer.loading || !!buffer.saving;
-  held.save.hidden = reading;
-  held.save.disabled = !!buffer.saving || !!buffer.conflict;
+  (dom.q(held.root, '.compose-attach') as HTMLButtonElement).disabled = reading;
+  paintEdit(held.edit, buffer);
 
   dom
     .q(held.root, '.compose-editor')
@@ -200,18 +210,21 @@ export function paint(): void {
   for (const control of held.root.querySelectorAll<HTMLButtonElement>('.compose-workflow button'))
     control.disabled = reading;
   held.choices.render();
-  held.status.textContent = savedRow
-    ? `${savedRow.status}${savedRow.nextDueAt === undefined ? '' : ` · Next due ${new Date(savedRow.nextDueAt).toLocaleString()}`}`
-    : 'New routine · Paused until enabled';
-  held.saved.textContent = buffer.saving
-    ? 'Saving…'
-    : buffer.conflict
-      ? 'Conflict'
-      : buffer.error
-        ? 'Could not save'
-        : buffer.edits === buffer.savedEdits && buffer.revision !== null
-          ? 'Saved'
-          : 'Unsaved';
+  held.status.replaceChildren();
+  if (savedRow) {
+    held.status.append(
+      dom.el('strong', savedRow.status === 'Running' ? 'running' : null, savedRow.status)
+    );
+    if (savedRow.nextDueAt !== undefined) {
+      const due = new Date(savedRow.nextDueAt).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+      held.status.append(` · Next due ${due}`);
+    }
+  } else held.status.textContent = 'New routine · Paused until enabled';
   held.error.replaceChildren();
   if (buffer.error || buffer.runError || savedRow?.reason)
     held.error.append(
@@ -230,7 +243,7 @@ export function paint(): void {
     draft.task.workflowId !== undefined &&
     !state.ui.state.workflows?.some((workflow) => workflow.id === draft.task.workflowId);
   held.run.disabled =
-    buffer.editing ||
+    buffer.mode !== 'reading' ||
     !!buffer.saving ||
     !savedRow ||
     buffer.revision !== savedRow.definitionRevision ||
@@ -246,6 +259,7 @@ export function paint(): void {
     : savedRow?.status === 'Needs attention'
       ? 'Retry'
       : 'Run now';
+  held.history.replaceChildren();
   held.association.replaceChildren();
   if (savedRow?.runId) {
     if (savedRow.sessionAction === 'openLocal')
@@ -253,7 +267,7 @@ export function paint(): void {
         button('Open session', () => postSession('openRoutineSession', savedRow))
       );
     else if (savedRow.sessionAction === 'switchWindow')
-      held.association.append(
+      held.history.append(
         dom.el(
           'p',
           null,
@@ -263,7 +277,7 @@ export function paint(): void {
     held.association.append(button('Recheck', () => postSession('recheckRoutine', savedRow)));
   }
   if (savedRow?.lastRun)
-    held.association.append(
+    held.history.append(
       dom.el(
         'p',
         'routine-last',
@@ -310,7 +324,8 @@ function routineRow(row: RoutineRowView, token: RoutineScopeToken): HTMLElement 
   ) as HTMLButtonElement;
   enabled.classList.add('routine-enable');
   enabled.setAttribute('aria-label', `Enable ${row.name}`);
-  enabled.disabled = !!buffered?.conflict || !!buffered?.editing || !!buffered?.saving;
+  enabled.disabled =
+    !!buffered?.conflict || (!!buffered && buffered.mode !== 'reading') || !!buffered?.saving;
   enabled.dataset.tip = on ? 'Enabled — click to pause' : 'Paused — click to enable';
   const duplicate = kit.iconButton(icons.icon('copy', 13), `Duplicate ${row.name}`, () => {
     const current = rowBy(row.id);
@@ -437,7 +452,7 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
       sessions: state.ui.state.groups.flatMap((group) => group.sessions),
       skills: state.ui.state.skills ?? []
     }),
-    locked: () => !buffer.editing,
+    locked: () => buffer.mode !== 'editing',
     canAttach: () => true,
     attach: (image) => {
       const id = crypto.randomUUID();
@@ -472,7 +487,7 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
         : undefined,
     efforts: state.ui.state.efforts,
     allowDefault: true,
-    disabled: !buffer.editing,
+    disabled: buffer.mode !== 'editing',
     onPick: (target) => {
       editor.edit(buffer, (draft) => {
         draft.task.targetChoice = target ? { kind: 'explicit', target } : { kind: 'default' };
@@ -551,26 +566,31 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     dom.el('span', 'routine-timezone', Intl.DateTimeFormat().resolvedOptions().timeZone)
   );
   const status = dom.el('div', 'routine-status');
-  const saved = dom.el('span', 'routine-save');
-  saved.setAttribute('role', 'status');
   const actions = dom.el('div', 'routine-actions');
   const run = button('Run now', () => {
     stash();
     editor.run(buffer, rowBy(buffer.id));
   });
+  run.classList.add('faction');
   run.dataset.routineRun = buffer.id;
   const edit = button('Edit', () => {
-    buffer.editing = true;
+    if (buffer.mode === 'editing') {
+      stash();
+      editor.save(buffer);
+      return;
+    }
+    buffer.mode = 'editing';
     paint();
     name.focus();
   });
-  const save = button('Save', () => {
-    stash();
-    editor.save(buffer);
-  });
-  actions.append(run, edit, save, saved);
+  edit.classList.add('routine-edit');
+  edit.setAttribute('aria-live', 'polite');
+  const primary = dom.el('div', 'routine-controls');
+  primary.append(run, edit);
   const association = dom.el('div', 'routine-association');
-  root.append(name, task, cadenceRow, status, actions, blocked, association);
+  actions.append(primary, association);
+  const history = dom.el('div', 'routine-history');
+  root.append(name, task, cadenceRow, status, actions, blocked, history);
   if (buffer.draft.task.savedFromCwd !== buffer.scope.launchCwd)
     root.append(
       dom.el(
@@ -591,13 +611,21 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     weekday,
     hours,
     status,
-    saved,
+    history,
     error: blocked,
     edit,
-    save,
     run,
     association
   };
+}
+
+function paintEdit(control: HTMLButtonElement, buffer: editor.Buffer): void {
+  const editing = buffer.mode === 'editing';
+  control.disabled =
+    !!control.dataset.result || !!buffer.saving || !!buffer.loading || !!buffer.conflict;
+  if (control.dataset.result) return;
+  const label = editing ? (buffer.saving ? 'Saving…' : 'Save') : 'Edit';
+  if (control.textContent !== label) control.textContent = label;
 }
 
 function button(label: string, press: () => void): HTMLButtonElement {

@@ -69,7 +69,39 @@ describe('placeAnchored', () => {
     assert.equal(at.align, 'center');
   });
 
-  // Normative flip: wantBelow + height + margin > vh && wantAbove >= margin
+  it('opens short and long menus toward the same roomier edge', () => {
+    for (const height of [60, 320]) {
+      const popup = { width: 180, height };
+      const above = placeAnchored({ ...menuOpts, anchor: box(30, 580, 80, 24), popup });
+      assert.equal(above.side, 'top');
+      assert.equal(above.top, 580 - 5 - height);
+      const below = placeAnchored({ ...menuOpts, anchor: box(30, 160, 80, 24), popup });
+      assert.equal(below.side, 'bottom');
+    }
+  });
+
+  it('breaks a midpoint tie downward and caps the menu inside the edge inset', () => {
+    const at = placeAnchored({
+      ...menuOpts,
+      viewport: { width: 400, height: 320 },
+      anchor: box(10, 148, 80, 24),
+      popup: { width: 200, height: 288 }
+    });
+    assert.equal(at.side, 'bottom');
+    assert.equal(at.top, 177);
+    assert.equal(at.maxHeight, 137);
+  });
+
+  it('keeps a tip below a lower-half trigger when it fits', () => {
+    const at = placeAnchored({
+      ...menuOpts,
+      preferBelow: true,
+      anchor: box(30, 580, 80, 24),
+      popup: { width: 180, height: 60 }
+    });
+    assert.equal(at.side, 'bottom');
+  });
+
   it('flips upward when below would overflow and above has room', () => {
     const anchor = box(100, 700, 28, 24);
     // below = 729, height 120 → 729+120+6 = 855 > 800; above = 700-5-120 = 575 >= 6

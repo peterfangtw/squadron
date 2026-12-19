@@ -1,36 +1,27 @@
-/**
- * The MCP sheet: one section per repo, one row per server url inside it, one
- * stable column per CLI.
- *
- * Host-filled, centred across the panel. The accounts popover only keeps the footer
- * that opens this. Design: mockups/mcp-by-repo.html, direction A.
- */
-
+/** Agents detail with one section per repository and one column per CLI. */
 import { brandMark, btn } from './accounts';
 import { el } from './dom';
-import { closeMenu } from './kit';
 import { mcpMark } from './mcp_marks';
-import { closeSheet, openSheet } from './sheet';
 import { ui, vscode } from './state';
 
 /**
  * The cell whose Disconnect is armed, if any.
  *
- * Module scope rather than the button, because `repaintMcpSheet` replaces
+ * Module scope rather than the button, because `paintBody` replaces
  * the body on a state push — a flag on the element is gone before the
  * second press can land on it.
  */
 let armed: string | null = null;
-let sheetOpen = false;
-const lastSig = { body: '' };
+let body: HTMLElement | undefined;
+let lastSignature = '';
 type PendingAction = { operationId: string; kind: 'login' | 'disconnect'; cancelling?: boolean };
 const pending = new Map<string, PendingAction>();
 const failures = new Map<string, string>();
 let operationSequence = 0;
 
-export function takeMcpActionProgress(message: McpActionProgressMessage): void {
+export function takeMcpActionProgress(message: McpActionProgressMessage): boolean {
   const match = [...pending].find(([, action]) => action.operationId === message.operationId);
-  if (!match) return;
+  if (!match) return false;
   const [key] = match;
   if (message.mcp) ui.state.mcp = message.mcp;
   if (message.phase !== 'progress') {
@@ -38,8 +29,7 @@ export function takeMcpActionProgress(message: McpActionProgressMessage): void {
     if (message.phase === 'error')
       failures.set(key, message.message ?? 'The action failed. Try again.');
   }
-  repaintMcpFooter();
-  if (sheetOpen) paintBody(false);
+  return true;
 }
 
 function submitAction(
@@ -68,7 +58,7 @@ function submitAction(
 function cancelAction(action?: PendingAction): void {
   if (action?.cancelling) return;
   if (action) action.cancelling = true;
-  if (sheetOpen) paintBody(true);
+  paintBody(true);
   vscode.postMessage({
     type: 'cancelMcpLogin',
     ...(action ? { operationId: action.operationId } : {})
@@ -101,92 +91,29 @@ const shut = new Set<string>();
 const cellKey = (server: McpServerView, cell: McpBrandCell): string =>
   JSON.stringify([server.key, cell.brand, cell.name, cell.target ?? cell.root ?? null]);
 
-const lastFoot = new WeakMap<HTMLElement, string>();
-
-/**
- * The one-line footer on the accounts popover. Absent when there are no
- * servers. Press opens the sheet.
- *
- * Signatured like the old section: a cpu tick must not replace the node
- * under a pointer that is already on its way down.
- */
-export function repaintMcpFooter(root?: HTMLElement): void {
-  const menu = root ?? document.querySelector<HTMLElement>('#nav-actions .smenu.accts');
-  if (!menu || (!root && menu.hidden)) return;
-  const sig = JSON.stringify(ui.state.mcp?.summary ?? null);
-  if (!root && lastFoot.get(menu) === sig) return;
-  lastFoot.set(menu, sig);
-  const current = menu.querySelector<HTMLElement>('.mcpfoot');
-  const next = mcpFooter(ui.state.mcp);
-  if (current && next) current.replaceWith(next);
-  else if (current) current.remove();
-  else if (next) menu.append(next);
+export function paintMcpDetail(detail: HTMLElement, head: HTMLElement): void {
+  if (!body) {
+    opened.clear();
+    shut.clear();
+    body = el('div', 'mcp-body');
+    detail.replaceChildren(head, body);
+    // Health checks cost a round trip per server. Only request them on entry.
+    vscode.postMessage({ type: 'refreshMcpHealth' });
+    paintBody(true);
+  } else paintBody(false);
 }
 
-function mcpFooter(mcp: McpView | undefined): HTMLElement | undefined {
-  if (!mcp?.summary) return undefined;
-  const wrap = el('div', 'mcpfoot');
-  wrap.append(el('div', 'mrule'));
-  // Amber says "there is something for you to do here", so it follows the flag
-  // rather than the sentence — the sentence is the host's to word, and matching
-  // on it here would put a CLI's vocabulary in the webview.
-  const row = el('div', mcp.summaryWants ? 'mcpgo needs' : 'mcpgo');
-  row.append(el('span', 'k', 'MCP'), el('span', 'v', mcp.summary));
-  wrap.append(row);
-  wrap.onclick = (e) => {
-    e.stopPropagation();
-    closeMenu();
-    openMcpSheet();
-  };
-  return wrap;
-}
-
-export function openMcpSheet(): void {
-  sheetOpen = true;
-  lastSig.body = '';
-  // A sheet opens on the arrangement the host describes — this window's repo
-  // and nothing else — rather than on whatever the reader left behind an hour
-  // ago, which they cannot see to undo.
-  opened.clear();
-  shut.clear();
-  // The one moment a round trip per server is worth spending: someone is
-  // looking at the states. Cells keep their disk state until it answers.
-  vscode.postMessage({ type: 'refreshMcpHealth' });
-  openSheet({
-    id: 'mscrim',
-    position: 'panel',
-    title: 'MCP servers',
-    wide: true,
-    onClose() {
-      sheetOpen = false;
-      armed = null;
-      failures.clear();
-      cancelAction([...pending.values()].find((action) => action.kind === 'login'));
-    }
-  });
-  paintBody(true);
-}
-
-export function closeMcpSheet(): void {
-  if (!sheetOpen) return;
-  sheetOpen = false;
-  closeSheet('mscrim');
-}
-
-/**
- * Refill the open sheet's body. Signatured so a cpu tick does not drop a press.
- */
-export function repaintMcpSheet(): void {
-  if (!sheetOpen) return;
-  if (!ui.state.mcp) {
-    closeMcpSheet();
-    return;
-  }
-  paintBody(false);
+export function leaveMcpDetail(): void {
+  if (!body) return;
+  body = undefined;
+  lastSignature = '';
+  armed = null;
+  failures.clear();
+  const login = [...pending.values()].find((action) => action.kind === 'login');
+  if (login) cancelAction(login);
 }
 
 function paintBody(force: boolean): void {
-  const body = document.querySelector<HTMLElement>('#mscrim .asbody');
   if (!body) return;
   const groups = ui.state.mcp?.groups ?? [];
   if (
@@ -198,8 +125,8 @@ function paintBody(force: boolean): void {
     armed = null;
   }
   const sig = bodySignature();
-  if (!force && lastSig.body === sig) return;
-  lastSig.body = sig;
+  if (!force && lastSignature === sig) return;
+  lastSignature = sig;
   const focused =
     document.activeElement instanceof HTMLElement && body.contains(document.activeElement)
       ? document.activeElement
@@ -336,7 +263,7 @@ function repoSection(
     toggle(group);
     section.classList.toggle('open', isOpen(group));
     head.setAttribute('aria-expanded', String(isOpen(group)));
-    lastSig.body = bodySignature();
+    lastSignature = bodySignature();
   };
   section.append(head);
 
@@ -370,8 +297,8 @@ function repoSection(
  * Three values rather than seven: the dot is read at a glance off a shut head,
  * so it answers whether there is anything to look at and the cells answer what.
  *
- * **`pending` counts, where in the footer it does not.** `summaryWants` stays
- * cool for one because nothing on that footer can approve it; a section dot
+ * **`pending` counts, where on the button it does not.** `summaryWants` stays
+ * cool for one because nothing on that button can approve it; a section dot
  * points at the repo it is approved in, which is exactly where the reader has
  * to go. Same state, two questions.
  *

@@ -8,14 +8,14 @@
  *
  * Two call shapes, one module:
  *
- * - **`placeAnchored`** — hang a panel off a trigger (fixed menus, tips). Prefer
- *   below; flip up when below would overflow and above has room; clamp both axes.
+ * - **`placeAnchored`** — place menus on the roomier side of their trigger.
+ *   Tips prefer below when they fit.
  * - **`placeFlyout`** — a menu's own submenu. Prefer left of the parent menu;
  *   fall under the row when side-by-side does not fit, and give up height
  *   rather than climb back over the parent. Nested prefs, not a second policy
  *   brain.
  *
- * Absolute in-flow menus (CSS `left:0` / `right:0` under `.fwrap`) do not call
+ * Unclamped in-flow menus (CSS `left:0` / `right:0` under `.fwrap`) do not call
  * here — transport, not a second algorithm. Sheets never call here.
  *
  * No import from `webview/` — pure arithmetic only. `placeAnchored` takes `gap`
@@ -66,25 +66,15 @@ export function clampAxis(want: number, size: number, room: number, margin: numb
 }
 
 /**
- * Hang a popover off a trigger box. Normative math matches the historical fixed
- * branch of `anchorMenu` in `kit.ts` (gap 5, margin 6 for menus).
- *
- * Flip predicate (do not paraphrase at call sites):
- *   wantBelow = anchor.bottom + gap
- *   wantAbove = anchor.top - gap - height
- *   flip = wantBelow + height + margin > viewportH && wantAbove >= margin
- *   top = clamp(flip ? wantAbove : wantBelow)
- *
- * When neither side holds the whole popup it takes the roomier side and gives
- * up height (`maxHeight`) instead. Clamping it into the viewport at full height
- * slid it back up over its own trigger — the settings dialog's model menu
- * covered the row that opened it.
+ * Menu direction stays stable as options change. Only the height gives way
+ * when the roomier side is short, so the menu never covers its trigger.
  */
 export function placeAnchored(o: {
   anchor: Box;
   popup: { width: number; height: number };
   viewport: { width: number; height: number };
   preferAlign: PlaceAlign;
+  preferBelow?: boolean;
   /** Both callers state these, so neither defaults. The constant map is in
    *  `TASK_done_popover_placement.md`: menu 5/6, tip 6/6, flyout 4/8. */
   gap: number;
@@ -96,18 +86,11 @@ export function placeAnchored(o: {
   const vh = o.viewport.height;
 
   const wantBelow = o.anchor.bottom + gap;
-  const wantAbove = o.anchor.top - gap - height;
-  // Below unless below overflows and above clears the margin. A prefer-above
-  // mode was written here and had no caller — every popover in this panel hangs
-  // downward off a control near the top of its column, and the one that opens
-  // upward (`#bottomhub`'s) is a CSS pin that never reaches this file.
-  const flip = wantBelow + height + margin > vh && wantAbove >= margin;
   const roomBelow = vh - margin - wantBelow;
   const roomAbove = o.anchor.top - gap - margin;
-  const capped = height > roomBelow && height > roomAbove;
-  let side: PlaceSide = flip ? 'top' : 'bottom';
-  if (capped) side = roomAbove > roomBelow ? 'top' : 'bottom';
-  const drawn = capped ? (side === 'bottom' ? roomBelow : roomAbove) : height;
+  const belowFits = o.preferBelow && height <= roomBelow;
+  const side = !belowFits && roomAbove > roomBelow ? 'top' : 'bottom';
+  const drawn = Math.max(0, Math.min(height, side === 'bottom' ? roomBelow : roomAbove));
   const rawTop = side === 'bottom' ? wantBelow : o.anchor.top - gap - drawn;
   const top = clampAxis(rawTop, drawn, vh, margin);
 
@@ -121,7 +104,7 @@ export function placeAnchored(o: {
   }
   const left = clampAxis(rawLeft, width, vw, margin);
 
-  return { left, top, side, align: o.preferAlign, ...(capped ? { maxHeight: drawn } : {}) };
+  return { left, top, side, align: o.preferAlign, ...(drawn < height ? { maxHeight: drawn } : {}) };
 }
 
 /**

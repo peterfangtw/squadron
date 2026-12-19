@@ -22,8 +22,6 @@ let arrival = false;
 /** Find and foot are concealed when the filling changes. The mode's paint
  *  shows them when it has any. */
 let slotsFor: bottomDrawerModes.DrawerModeId | undefined;
-/** On the layer stack exactly while the drawer is drawn raised, however it
- *  came down: `close`, or a paint that found its mode empty. */
 let layer: layers.Handle | undefined;
 
 function resting(): bottomDrawerModes.DrawerModeId {
@@ -102,15 +100,11 @@ export function isOpen(): boolean {
   return raised;
 }
 
-/** A mode that reports itself empty has nothing to draw, so the drawer shuts.
- *  A mode that does not stays up. */
 export function render(source: 'local' | 'push' = 'local'): void {
   const root = $('bottomdrawer');
   const entry = bottomDrawerModes.modeFor(mode ?? resting());
-  const vacant = ui.ready && entry.available && entry.empty?.() === true;
   $('bottomdrawer-body').setAttribute('aria-busy', String(!ui.ready));
-  if (!raised || vacant) {
-    raised = false;
+  if (!raised) {
     mode = resting();
     slotsFor = undefined;
     arrival = false;
@@ -132,7 +126,6 @@ export function render(source: 'local' | 'push' = 'local'): void {
     }
     const title = $('bottomdrawer-head').querySelector('.ttl');
     if (title && title.textContent !== entry.title) title.textContent = entry.title;
-    $('bottomdrawer-beta').hidden = entry.id !== 'routines';
     const note = $('bottomdrawer-note');
     note.hidden = false;
     const text = ui.ready ? entry.note() : 'Loading…';
@@ -147,7 +140,11 @@ export function render(source: 'local' | 'push' = 'local'): void {
         // The composer's own Escape is the interrupt, and the ask layer keeps
         // its own. Without the yield, Escape with the caret in the box closed
         // the drawer and stopped the session.
-        escape: 'consume',
+        escape: () => {
+          const active = bottomDrawerModes.modeFor(mode ?? resting());
+          if (!active.available || !active.back?.()) close();
+          return true;
+        },
         yieldsToComposer: true,
         ground: true,
         root: () => [root, $('bottomdrawer-scrim')]

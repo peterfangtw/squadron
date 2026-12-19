@@ -239,7 +239,7 @@ export const css = /* css */ `
   .tip .rows .k { align-self: center;
          font-size: var(--av-fs-sm); text-transform: uppercase; letter-spacing: .05em;
          color: var(--av-fg-3); }
-  .tip .rows .v { text-align: right; }
+  .tip .rows .v { text-align: right; overflow-wrap: anywhere; }
   /* The reading's own rank, carried across from the bar: the number that is red
      in .lim is red in the row explaining it. Same two classes, same colours. */
   .tip .rows .v.high { color: var(--av-orange); }
@@ -298,8 +298,7 @@ export const css = /* css */ `
   /* How finished a switch is, beside its name. Outlined rather than filled: a
      caveat on the label is not a second state of the control, and a solid chip
      here reads as loud as the switch. */
-  .mrow .tag { margin-left: 6px; }
-  .mrow .tag, #bottomdrawer-head .tag { padding: 0 4px; border-radius: 3px;
+  .mrow .tag { margin-left: 6px; padding: 0 4px; border-radius: 3px;
              border: 1px solid var(--av-border); font-size: var(--av-fs-sm);
              text-transform: uppercase; letter-spacing: .06em;
              color: var(--av-fg-3); }

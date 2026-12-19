@@ -5,27 +5,16 @@ import {
   groupView,
   lastOpen,
   newDraft,
-  openSettings,
+  openAgents,
   stateMessage,
   switchRow,
   typeIn
 } from '../harness';
 
 /**
- * The two surfaces that say what a start runs on: the gear's `Default model`
- * row, and the draft's model pill.
- *
- * One invariant over both. Either says what a *start* will pass, never what any
- * session is running — a card reads that off its own transcript, and the three
- * are allowed to disagree.
- *
- * **They are not two answers to one question.** The gear writes
- * `squadron.model`, which is where a start *opens*: the draft's pill is
- * seeded from it (`defaultPick`) and a resume with no control of its own
- * passes it through. The pill is where a start *lands*: a pick there rides the
- * `open` its first send makes and writes nothing back, so the reader who wants
- * one model for this New and another for the next gets both without a trip to
- * the gear.
+ * Agents writes `squadron.model`, the starting point for new drafts and
+ * resumes without their own choice. A draft pick overrides that default
+ * only for the session opened by its first send.
  *
  * The menu itself — its rows, its window pills, its ticks, its fold, its search
  * and its brand marks — is `modelItems`, one list drawn by both openers. Most
@@ -205,20 +194,20 @@ export function sent(p: Panel): { brand?: BrandId; model?: string; window?: numb
   };
 }
 
-/** The gear's own row, by the label a reader presses. */
-export const gearRow = (p: Panel, over: Partial<StateMessage> = {}): HTMLElement => {
+/** The default model picker’s own row, by the label a reader presses. */
+export const defaultRow = (p: Panel, over: Partial<StateMessage> = {}): HTMLElement => {
   p.push(stateMessage([groupView()], { models: MODELS, ...over }));
-  return switchRow(openSettings(p), 'Default model');
+  return switchRow(openAgents(p), 'Default model');
 };
 
-/** What the closed gear row reads. */
-export const gearValue = (p: Panel, over: Partial<StateMessage> = {}): string =>
-  gearRow(p, over).querySelector('.val')?.textContent ?? '';
+/** The closed Default model row includes the context window. */
+export const defaultValue = (p: Panel, over: Partial<StateMessage> = {}): string =>
+  defaultRow(p, over).querySelector('.val')?.textContent ?? '';
 
-/** The gear's flyout, drilled out of its row — a different menu from the
+/** The default model picker’s flyout, drilled out of its row — a different menu from the
  *  pill's, and reached by a different selector. */
-export function gearFly(p: Panel, over: Partial<StateMessage> = {}): HTMLElement {
-  gearRow(p, over).click();
+export function defaultFly(p: Panel, over: Partial<StateMessage> = {}): HTMLElement {
+  defaultRow(p, over).click();
   const fly = p.window.document.querySelector<HTMLElement>('.fmenu.fly:not([hidden])');
   assert.ok(fly, 'the row opened no flyout');
   return fly;

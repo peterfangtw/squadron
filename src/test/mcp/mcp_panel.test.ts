@@ -79,7 +79,7 @@ type Over = Partial<McpView> & { servers?: McpServerView[] };
  * The sheet, with one section holding whatever `servers` ends up being.
  *
  * **Sections are synthesised rather than asked for**, so a scenario about
- * arming, disarming or the footer keeps saying what it said before the sheet
+ * arming, disarming or the MCP button keeps saying what it said before the sheet
  * was cut into sections — those scenarios are about a row, and a row is now
  * inside a section by construction. A scenario that is about the sections
  * passes `groups` and `servers` will not be looked at.
@@ -112,6 +112,13 @@ const mcp = (over: Over = {}): McpView => {
   return { ...view, groups: [group({ servers: rows })] };
 };
 
+const lastRequest = (p: ReturnType<typeof openPanel>): string => {
+  const request = p.posted.at(-1) as { operationId?: string };
+  assert.equal(typeof request.operationId, 'string', 'each click has a reply address');
+  assert.ok(request.operationId);
+  return request.operationId;
+};
+
 const lastAction = (p: ReturnType<typeof openPanel>): unknown => {
   const { operationId, ...message } = p.posted.at(-1) as WebviewMessage & { operationId?: string };
   if (message.type === 'startMcpLogin' || message.type === 'mcpLogout')
@@ -135,11 +142,22 @@ const openMenu = (t: Parameters<typeof openPanel>[0], over: Over = {}) => {
   return { p, menu };
 };
 
+const openAgents = (t: Parameters<typeof openPanel>[0], over: Over = {}) => {
+  const p = openPanel(t);
+  p.push(
+    stateMessage([groupView({ sessions: [cardView()] })], { accounts: accounts(), mcp: mcp(over) })
+  );
+  p.window.document.querySelector<HTMLElement>('#bottomhub .agents-tab')?.click();
+  const menu = p.window.document.querySelector<HTMLElement>('#bottomdrawer.agents:not([hidden])');
+  assert.ok(menu);
+  return { p, menu };
+};
+
 const openMcp = (t: Parameters<typeof openPanel>[0], over: Over = {}) => {
-  const { p, menu } = openMenu(t, over);
-  menu.querySelector<HTMLElement>('.mcpfoot')?.click();
-  const sheet = p.window.document.querySelector<HTMLElement>('#mscrim:not([hidden])');
-  assert.ok(sheet, 'mcp sheet');
+  const { p, menu } = openAgents(t, over);
+  menu.querySelector<HTMLElement>('.mcpgo')?.click();
+  const sheet = menu.querySelector<HTMLElement>('.bddetail');
+  assert.ok(sheet && sheet.querySelector('.mcp-body'), 'MCP replaces Settings in Agents');
   return { p, menu, sheet };
 };
 
@@ -147,24 +165,47 @@ const cells = (sheet: HTMLElement): HTMLElement[] => [
   ...sheet.querySelectorAll<HTMLElement>('.bcell:not(.absent)')
 ];
 
-describe('mcp servers — the accounts popover', () => {
-  it('draws a footer from the summary, and no server rows', (t) => {
-    const { menu } = openMenu(t);
-    assert.match(menu.textContent ?? '', /MCP/);
-    assert.match(menu.textContent ?? '', /Notion needs Claude/);
-    assert.equal(menu.querySelector('.mcpsec'), null);
-    assert.equal(menu.querySelectorAll('.acct .mcpdot').length, 0);
-    assert.doesNotMatch(menu.textContent ?? '', /Authorised once per machine/);
+describe('mcp servers — Agents settings', () => {
+  it('keeps MCP out of Accounts and shows the summary before fetching health', (t) => {
+    assert.doesNotMatch(openMenu(t).menu.textContent ?? '', /MCP/);
+    const { p, menu } = openAgents(t);
+    assert.match(menu.querySelector('.bdlist .mcpgo')?.textContent ?? '', /Notion needs Claude/);
+    assert.equal(menu.querySelector('.rsec'), null);
+    assert.equal(
+      p.posted.some((m) => m.type === 'refreshMcpHealth'),
+      false
+    );
   });
 
-  it('does not draw the footer amber for a server only its own repo can approve', (t) => {
-    const { menu } = openMenu(t, { summary: 'Notion is not approved', summaryWants: false });
+  it('returns to Commands with focus and cancels only the pending login', (t) => {
+    const { p, menu, sheet } = openMcp(t);
+    assert.equal(p.window.document.querySelector('#mscrim'), null);
+    assert.equal(p.posted.filter((m) => m.type === 'refreshMcpHealth').length, 1);
+    sheet.querySelector<HTMLButtonElement>('.ba.fix')?.click();
+    const operationId = lastRequest(p);
+    menu.querySelector<HTMLButtonElement>('.commands')?.click();
+    assert.deepEqual(p.posted.at(-1), { type: 'cancelMcpLogin', operationId });
+    assert.equal(p.window.document.activeElement, menu.querySelector('.commands'));
+    assert.match(sheet.textContent ?? '', /Commands/);
+    assert.equal(sheet.querySelector('.rsec'), null);
+  });
+
+  it('does not draw the MCP button amber for a server only its own repo can approve', (t) => {
+    const { menu } = openAgents(t, { summary: 'Notion is not approved', summaryWants: false });
     const row = menu.querySelector('.mcpgo');
     assert.ok(row);
     assert.equal(row.classList.contains('needs'), false, 'nothing here is the fix');
   });
 
-  it('opens the sheet from the footer', (t) => {
+  it('closes Accounts from its header', (t) => {
+    const { menu } = openMenu(t);
+    const close = menu.querySelector<HTMLButtonElement>('button[aria-label="Close accounts"]');
+    assert.ok(close);
+    close.click();
+    assert.ok(menu.hidden);
+  });
+
+  it('opens the sheet from the MCP button', (t) => {
     const { sheet } = openMcp(t);
     assert.match(sheet.textContent ?? '', /MCP servers/);
     assert.match(sheet.textContent ?? '', /linear/);
@@ -176,24 +217,22 @@ describe('mcp servers — the accounts popover', () => {
   it('draws nothing MCP when the read never landed', (t) => {
     const p = openPanel(t);
     p.push(stateMessage([groupView({ sessions: [cardView()] })], { accounts: accounts() }));
-    p.window.document.querySelector<HTMLElement>('#nav .lim')?.click();
-    const menu = p.window.document.querySelector<HTMLElement>(
-      '#nav-actions .smenu.accts:not([hidden])'
-    );
+    p.window.document.querySelector<HTMLElement>('#bottomhub .agents-tab')?.click();
+    const menu = p.window.document.querySelector<HTMLElement>('#bottomdrawer.agents');
     assert.ok(menu);
-    assert.equal(menu.querySelector('.mcpfoot'), null);
+    assert.equal(menu.querySelector('.mcpgo'), null);
     assert.doesNotMatch(menu.textContent ?? '', /MCP servers/);
   });
 
-  it('hides the footer when there are no servers', (t) => {
-    const { menu } = openMenu(t, { servers: [], summary: undefined });
-    assert.equal(menu.querySelector('.mcpfoot'), null);
+  it('hides the MCP button when there are no servers', (t) => {
+    const { menu } = openAgents(t, { servers: [], summary: undefined });
+    assert.equal(menu.querySelector('.mcpgo'), null);
   });
 });
 
 describe('mcp servers — the sheet', () => {
-  it('owns one Escape above an open workflow overview drawer', (t) => {
-    const { p, sheet } = openMcp(t);
+  it('closes Agents and cancels a pending login when the workflow overview takes its place', (t) => {
+    const { p, sheet, menu } = openMcp(t);
     const card = cardView();
     p.push({ type: 'reveal', pid: card.pid, startedAt: card.startedAt });
     p.push(
@@ -207,17 +246,27 @@ describe('mcp servers — the sheet', () => {
         })
       })
     );
+    sheet.querySelector<HTMLButtonElement>('.ba.fix')?.click();
+    const operationId = lastRequest(p);
     p.window.document.querySelector<HTMLElement>('#wattach .wflow.live')?.click();
     const drawer = p.window.document.getElementById('workflowoverviewdrawer');
     assert.equal(drawer?.hidden, false, 'drawer did not open from the dock');
-    assert.equal(sheet.hidden, false, 'MCP closed while opening the drawer');
-    sheet.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.equal(sheet.hidden, true, 'MCP did not take Escape');
-    assert.equal(drawer?.hidden, false, 'Escape also closed the drawer under MCP');
+    assert.equal(menu.hidden, true);
+    assert.deepEqual(p.posted.at(-1), { type: 'cancelMcpLogin', operationId });
     p.window.document.dispatchEvent(
       new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
     );
-    assert.equal(drawer?.hidden, true, 'drawer did not take the next Escape');
+    assert.equal(drawer?.hidden, true);
+  });
+
+  it('backs out of MCP before closing Agents on Escape', (t) => {
+    const { p, sheet, menu } = openMcp(t);
+    sheet.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(menu.hidden, false);
+    assert.equal(sheet.querySelector('.mcp-body'), null);
+    assert.match(sheet.textContent ?? '', /Settings/);
+    sheet.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(p.window.document.getElementById('bottomdrawer')?.hidden, true);
   });
 
   for (const [state, status] of [
@@ -689,7 +738,7 @@ describe('mcp servers — the sheet', () => {
     p.push({ type: 'mcpActionProgress', operationId, phase: 'done' });
     assert.equal(actOn(cells(sheet)[0])?.textContent, 'Disconnect', 'and the cell settles');
     assert.equal(
-      p.window.document.querySelectorAll('#mscrim').length,
+      p.window.document.querySelectorAll('#bottomdrawer .mcp-body').length,
       1,
       'one sheet, not appended'
     );
@@ -697,7 +746,7 @@ describe('mcp servers — the sheet', () => {
 
   it('leaves the body alone when nothing about it moved', (t) => {
     const { p, sheet } = openMcp(t);
-    const body = sheet.querySelector('.asbody');
+    const body = sheet.querySelector('.mcp-body');
     const button = sheet.querySelector('button.ba.fix');
     assert.ok(body && button);
     for (const cpu of [0.1, 0.4, 0.9]) {
@@ -709,7 +758,7 @@ describe('mcp servers — the sheet', () => {
         })
       );
     }
-    assert.equal(sheet.querySelector('.asbody'), body, 'same body node');
+    assert.equal(sheet.querySelector('.mcp-body'), body, 'same body node');
     assert.equal(sheet.querySelector('button.ba.fix'), button, 'same button to press');
   });
 
@@ -1263,13 +1312,6 @@ describe('MCP click feedback', () => {
     assert.match(sheet.textContent ?? '', /Declaration changed/);
   });
 
-  const lastRequest = (p: ReturnType<typeof openPanel>): string => {
-    const request = p.posted.at(-1) as { operationId?: string };
-    assert.equal(typeof request.operationId, 'string', 'each click has a reply address');
-    assert.ok(request.operationId);
-    return request.operationId;
-  };
-
   for (const state of ['needs', 'error'] as const) {
     it(`shows immediate pending for ${state}, survives pushes and ignores stale replies`, (t) => {
       const view = mcp({
@@ -1372,9 +1414,9 @@ describe('MCP click feedback', () => {
     actOn(cells(sheet)[0])?.click();
     actOn(cells(sheet)[0])?.click();
     const operationId = lastRequest(p);
-    sheet.querySelector<HTMLButtonElement>('.ax')?.click();
-    p.window.document.querySelector<HTMLElement>('#nav .lim')?.click();
-    p.window.document.querySelector<HTMLElement>('.mcpfoot')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomdrawer-close')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomhub .agents-tab')?.click();
+    p.window.document.querySelector<HTMLElement>('.mcpgo')?.click();
     assert.match(sheet.textContent ?? '', /Disconnecting/);
     p.push({
       type: 'mcpActionProgress',

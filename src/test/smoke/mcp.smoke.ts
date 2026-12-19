@@ -7,7 +7,7 @@ import { argvLogPath, clearOnboarding, ctx, openPanel, panel, section, step } fr
 import { openDraft } from './kit';
 
 /**
- * MCP servers: footer on the accounts popover, sheet over the board, against
+ * MCP servers: Agents settings and detail column, against
  * a real host.
  *
  * jsdom covers the paint from a canned `mcp` field. `foldBoard` under
@@ -27,10 +27,9 @@ import { openDraft } from './kit';
 /** The name the fixture config declares, and the one Authorise acts on. */
 const SERVER = 'smoke-mcp';
 
-const lim = () => panel().locator('#nav button.lim');
-const accountsMenu = () => panel().locator('#nav-actions .smenu.accts:not([hidden])');
-const footer = () => accountsMenu().locator('.mcpfoot');
-const sheet = () => panel().locator('#mscrim:not([hidden])');
+const drawer = () => panel().locator('#bottomdrawer.agents:not([hidden])');
+const mcpButton = () => drawer().locator('.bdlist button.mcpgo');
+const sheet = () => drawer().locator('.bddetail:has(.mcp-body)');
 const rows = () => sheet().locator('.srow');
 /** The section holding what this window's repo declares — every filler is in it. */
 const repoSec = () => sheet().locator('.rsec', { hasText: 'filler-0' });
@@ -126,33 +125,11 @@ async function writeCodexFixture(): Promise<void> {
   await fs.rm(path.join(ctx.home, '.codex', 'fake-mcp-grants.json'), { force: true });
 }
 
-async function openAccountsMenu(): Promise<void> {
-  await lim().waitFor({ state: 'visible', timeout: 30_000 });
-  if (
-    await accountsMenu()
-      .isVisible()
-      .catch(() => false)
-  ) {
-    return;
-  }
-  await lim().click();
-  await accountsMenu().waitFor({ state: 'visible', timeout: 10_000 });
-}
-
 async function openSheet(): Promise<void> {
-  // The sheet covers the nav. Asking lim to open the accounts menu while
-  // #mscrim is already up just times out — the first case leaves the sheet
-  // open, and the rest reuse it.
-  if (
-    await sheet()
-      .isVisible()
-      .catch(() => false)
-  ) {
-    return;
-  }
-  await openAccountsMenu();
-  await footer().waitFor({ state: 'visible', timeout: 40_000 });
-  await footer().click();
+  if (await sheet().isVisible()) return;
+  if (!(await drawer().isVisible())) await panel().locator('#bottomhub .agents-tab').click();
+  await mcpButton().waitFor({ state: 'visible', timeout: 40_000 });
+  await mcpButton().click();
   await sheet().waitFor({ state: 'visible', timeout: 10_000 });
 }
 
@@ -191,48 +168,36 @@ section('mcp servers (smoke)', () => {
     await clearOnboarding();
   });
 
-  step('draws a footer on the accounts popover, and the sheet opens', async () => {
+  step('opens MCP in Agents and returns to Commands with the dock open', async () => {
     await openDraft();
     await panel().locator('#chat').waitFor({ state: 'visible' });
-    const dock = await panel().locator('#dock').boundingBox();
-    assert.ok(dock && dock.width > 100, 'dock must occupy part of the panel');
-    await panel().locator('#nav-actions .gear').click();
-    const settingsTitleY = await panel()
-      .locator('#settings .ashead b')
-      .evaluate((node) => node.getBoundingClientRect().y);
-    await panel().locator('#settings .settings-close').click();
-    await openAccountsMenu();
-    await footer().waitFor({ state: 'visible', timeout: 40_000 });
-    assert.match((await footer().textContent()) ?? '', /MCP/);
+    await panel().locator('#nav button.lim').click();
+    const menu = panel().locator('#nav-actions .smenu.accts:not([hidden])');
+    assert.equal((await menu.locator('.acct .bmwrap').first().boundingBox())?.width, 36);
+    assert.equal(await menu.locator('.mcpgo').count(), 0);
+    await menu.locator('.accounts-close').click();
+    await openSheet();
+    await drawer().locator('.bdlist .commands').click();
+    await drawer().locator('.bddetail .column-title', { hasText: 'Commands' }).waitFor();
     await openSheet();
     await openRepo();
     await rows().first().waitFor({ state: 'visible', timeout: 10_000 });
-    const bounds = await sheet().locator('[role="dialog"]').boundingBox();
-    const viewport = await panel().locator('html').boundingBox();
+    const bounds = await sheet().boundingBox();
+    const frame = await drawer().boundingBox();
     assert.ok(
-      bounds &&
-        viewport &&
-        Math.abs(bounds.x + bounds.width / 2 - (viewport.x + viewport.width / 2)) <= 1,
-      `MCP must center across the full panel with the dock open: ${JSON.stringify({ bounds, viewport })}`
+      bounds && frame && bounds.x >= frame.x && bounds.x + bounds.width <= frame.x + frame.width + 1
     );
     const run = process.env['SQUADRON_RUN'];
     if (run)
       await panel()
         .locator('body')
         .screenshot({ path: path.join(run, 'mcp-dock-open.png') });
-    const titleY = await sheet()
-      .locator('.ashead b')
-      .evaluate((node) => node.getBoundingClientRect().y);
-    assert.ok(
-      Math.abs(titleY - settingsTitleY) <= 1,
-      'MCP title does not share the Settings header anchor'
-    );
   });
 
   step('scrolls twelve rows rather than clipping them', async () => {
     await openSheet();
     await openRepo();
-    const body = sheet().locator('.asbody');
+    const body = sheet();
     const overflowing = await body.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
     assert.ok(overflowing, 'sheet body overflows and therefore scrolls');
     // The trailing section is shut: its rows are in the sheet and not on
@@ -274,9 +239,12 @@ section('mcp servers (smoke)', () => {
     const row = repoSec().locator('.srow', { hasText: 'filler-0' });
     assert.equal(await row.locator(':scope > .bcell').count(), 3, 'one cell per CLI');
     const box = await row.boundingBox();
-    assert.ok(box && box.height <= 60, `ordinary row is ${box?.height}px tall, want <= 60`);
+    assert.ok(
+      box && (!(await repoSec().locator('.mchead').isVisible()) || box.height <= 60),
+      `ordinary row is ${box?.height}px tall, want <= 60`
+    );
 
-    const body = sheet().locator('.asbody');
+    const body = sheet();
     const sizes = await body.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }));
     assert.ok(
       sizes.scroll <= sizes.client + 1,

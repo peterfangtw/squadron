@@ -89,21 +89,14 @@ describe('workflow authoring from a board view', () => {
 });
 
 describe('workflow editor', () => {
-  // An empty machine has no sheet — there is no list to list (S8) — and no
-  // handle to open one from. Both doors that remain carry New instead: the
-  // bar's lone pill, and the composer menu's footer (`chat_workflow.test.ts`).
-  it('leaves the sheet shut on an empty machine, where New is on the bar', (t) => {
+  it('offers first creation in both the composer and Workflows', (t) => {
     const p = openPanel(t);
     p.push(stateMessage(board(), { workflows: [] }));
     select(p);
     assert.ok(p.window.document.querySelector('#wattach .fpill'));
     openSheet(p);
-    assert.ok(p.window.document.getElementById('bottomdrawer')?.hidden);
-    assert.equal(p.window.document.querySelector('#bottomhub .wmore'), null, 'nothing to handle');
-    assert.match(
-      p.window.document.querySelector('#bottomhub .fpill')?.textContent ?? '',
-      /New workflow/
-    );
+    assert.equal(p.window.document.getElementById('bottomdrawer')?.hidden, false);
+    assert.ok(p.window.document.querySelector('#bottomdrawer .wsnew'));
   });
 
   // New is the list's last row — an add in the geometry of the thing it adds
@@ -502,7 +495,8 @@ describe('workflow editor', () => {
         false,
         'Warm did not open'
       );
-      const create = p.window.document.querySelector<HTMLElement>('#bottomhub .fpill');
+      openSheet(p);
+      const create = p.window.document.querySelector<HTMLElement>('#bottomdrawer .wsnew');
       assert.match(create?.textContent ?? '', /New workflow/);
       create?.click();
       shut(p, 'the empty-machine New');

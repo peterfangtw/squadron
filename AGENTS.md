@@ -45,13 +45,13 @@ Full map, including the two files whose name differs from their surface's:
 - **Sheet** — surface that opens over board with its own backdrop. Two fill
   from a host push, because their answer is real work no 3s morph should wait
   on: **resume picker** (a directory's past conversations), **servers sheet**
-  (a repo's worktrees, what each can start, on which port). The **MCP sheet** is
-  the third by mechanism and fills off the state message instead — every server
-  the board's repos configure, in a **section** per repo.
+  (a repo's worktrees, what each can start, on which port).
 - **Bottom drawer** — the bottom drawer, which a hub word raises. Every
   workflow on the machine; Routines, Warm, Remote, Agents and Keep-awake are modes of
   the same frame. Not a sheet: no host push fills it.
-- **Section** — one repo's block on the MCP sheet: a head that stays legible
+- **MCP servers** — a Settings row in Agents that replaces Commands with the
+  servers configured by the board’s repos, one **section** per repo.
+- **Section** — one repo's block in MCP servers: a head that stays legible
   shut (name, state dot, count) over the rows it holds, this window's repo open
   first and everything belonging to no repo in a trailing one. Never "group" —
   that is the board's word for one directory's cards.
@@ -64,7 +64,7 @@ Full map, including the two files whose name differs from their surface's:
   board-wide surface — Workflows (opens the bottom drawer), Routines (its
   repository reminders and saved tasks), Warm (opens
   that sheet's Warm mode), Remote (its Remote mode; a dot for the link's
-  state), Agents (its Agents mode: the agent switches and every `squadron-*`
+  state), Agents (its Agents mode: MCP servers, the agent switches and every `squadron-*`
   verb; a dot for Orchestration), Keep-awake (its Keep-awake mode; a dot for
   the hold). A workflow is applied from the
   composer only.

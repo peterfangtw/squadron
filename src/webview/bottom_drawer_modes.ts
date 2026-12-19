@@ -28,11 +28,10 @@ type ModeSpec = {
       paint: () => void;
       repaint: (active: boolean, pushed: boolean) => void;
       bar: () => HubWord;
-      badge?: 'count' | 'dot';
+      badge?: 'count' | 'dot' | 'due';
       beat: boolean;
       closed?: () => void;
-      empty?: () => boolean;
-      emptyWord?: () => HTMLElement;
+      back?: () => boolean;
     }
   | { available: false }
 );
@@ -49,6 +48,8 @@ const MODES = [
     columns: true,
     note: () => 'What sessions may do to each other, and how new ones start.',
     paint: () => agentsSheet.paintAgentsSheet(),
+    closed: () => agentsSheet.resetAgents(),
+    back: () => agentsSheet.backFromMcp(),
     repaint: (active: boolean) => {
       if (active) agentsSheet.paintAgentsSheet();
     },
@@ -71,8 +72,6 @@ const MODES = [
       if (active) workflows.paintWorkflows();
     },
     closed: () => workflows.closed(),
-    empty: () => workflows.empty(),
-    emptyWord: () => workflows.emptyWord(),
     bar: () => ({ tip: 'All workflows', label: 'All workflows' }),
     beat: false
   },
@@ -88,7 +87,7 @@ const MODES = [
     repaint: (active: boolean) => routines.repaint(active),
     closed: () => routines.closed(),
     bar: () => routines.bar(),
-    badge: 'count',
+    badge: 'due',
     beat: false
   },
   {

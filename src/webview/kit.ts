@@ -10,7 +10,7 @@
  */
 
 import morphdom from 'morphdom';
-import { clampAxis, placeAnchored, placeFlyout } from '../ui/place';
+import { placeAnchored, placeFlyout } from '../ui/place';
 import { LAYER_INSET, dot, el, imeKey, typingIn } from './dom';
 import * as layers from './layers';
 
@@ -429,10 +429,8 @@ export type MenuAlign = 'start' | 'end' | 'clamp';
  * Place an open menu against the trigger it hangs off. The edge it anchors to
  * is the caller's — `end` for a control at the right-hand end of a bar.
  *
- * **Fixed menus** use pure `placeAnchored` in `ui/place.ts` (flip + clamp on
- * both axes). **Absolute menus** keep CSS edge pins under `.fwrap` so a
- * zero-width open frame still hangs (accounts rationale) — transport, not a
- * second policy. See H58 / `TASK_done_popover_placement.md`.
+ * Fixed and clamped menus share viewport placement. Other absolute menus
+ * keep their CSS edge pins even on a zero-width open frame.
  */
 function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixed = false): void {
   // Trigger is a tighter anchor than wrap when the wrap once held a portalled
@@ -446,14 +444,16 @@ function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixe
   // measured as 0 (which collapses end-align to the left inset).
   // A cap left by the last open would be what `offsetHeight` reports, and the
   // menu would stay squeezed however much room this open has.
-  if (fixed) menu.style.maxHeight = '';
+  const measured = fixed || align === 'clamp';
+  if (measured) menu.style.maxHeight = '';
   const bounds = fixed ? wrap.closest('#bottomdrawer-body')?.getBoundingClientRect() : undefined;
   if (bounds) menu.style.maxWidth = Math.max(0, bounds.width - LAYER_INSET * 2) + 'px';
   void menu.offsetHeight;
   const width = menu.offsetWidth || menu.getBoundingClientRect().width;
-  if (fixed) {
+  if (measured) {
     if (width <= 0) return;
     const height = menu.offsetHeight;
+    const gap = 5;
     const at = placeAnchored({
       anchor: {
         left: anchor.left - (bounds?.left ?? 0),
@@ -469,22 +469,21 @@ function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixe
         height: bounds?.height ?? document.documentElement.clientHeight
       },
       preferAlign: align === 'clamp' ? 'start' : align,
-      // gap 5 and margin 6 (LAYER_INSET) are placeAnchored defaults matching
-      // the historical fixed-menu branch.
-      gap: 5,
+      gap,
       margin: LAYER_INSET
     });
-    menu.style.left = at.left + (bounds?.left ?? 0) + 'px';
+    const offset = fixed ? (bounds?.left ?? 0) : -wrap.getBoundingClientRect().left;
+    menu.style.left = at.left + offset + 'px';
     menu.style.right = 'auto';
-    menu.style.top = at.top + (bounds?.top ?? 0) + 'px';
+    if (fixed) {
+      menu.style.top = at.top + (bounds?.top ?? 0) + 'px';
+    } else {
+      // Keep the near edge attached while filtering shrinks the list.
+      const edge = `calc(100% + ${gap}px)`;
+      menu.style.top = at.side === 'bottom' ? edge : 'auto';
+      menu.style.bottom = at.side === 'top' ? edge : 'auto';
+    }
     menu.style.maxHeight = at.maxHeight === undefined ? '' : at.maxHeight + 'px';
-    return;
-  }
-  // A trigger in either dock position can be closer than one menu width to an edge.
-  if (align === 'clamp') {
-    const left = clampAxis(anchor.left, width, document.documentElement.clientWidth, LAYER_INSET);
-    menu.style.left = left - wrap.getBoundingClientRect().left + 'px';
-    menu.style.right = 'auto';
     return;
   }
   // Absolute menus live inside `.fwrap`. `end` is CSS `right: 0` against the
@@ -520,6 +519,7 @@ function wireMenu(o: {
    * that word mean anything — see `opensMenu`.
    */
   portal?: boolean;
+  clamp?: boolean;
 }): void {
   o.trigger.setAttribute('aria-expanded', 'false');
   o.trigger.setAttribute('aria-haspopup', 'menu');
@@ -598,8 +598,8 @@ function wireMenu(o: {
     o.place(o.menu);
     if (o.portal) {
       document.addEventListener('scroll', moved, true);
-      window.addEventListener('resize', moved);
     }
+    if (o.portal || o.clamp) window.addEventListener('resize', moved);
     // Portalled menus can measure `offsetWidth` as 0 (or a wrong box) on the
     // same turn they leave `display: none` and land on `body`. A second place
     // after layout keeps `end` alignment under a right-of-bar control (accounts
@@ -645,12 +645,14 @@ export function opensMenu(
   fixed = false
 ): HTMLElement {
   const menu = el('div', 'fmenu' + (fixed ? ' floating' : ''));
+  if (align === 'clamp') menu.style.boxSizing = 'border-box';
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
   wireMenu({
     wrap,
     trigger,
     menu,
+    clamp: align === 'clamp',
     fill,
     place: () => anchorMenu(wrap, menu, align, fixed),
     focus: (m) => m.querySelector<HTMLElement>(`.fsearch, ${MENU_ROWS}`),

@@ -1,26 +1,43 @@
-/**
- * Agents on the drawer: the bar word's dot; on the left the agent switches
- * (`board_settings.ts` `agentSettings`). On the right, Commands or the selected
- * Reply suggestions settings.
- *
- * Paint only. The switches are the pushed flags; what the column says follows
- * `ui.state.orchestrators`, not a flip in flight. The frame's open and close
- * stay in `bottom_drawer.ts`.
- */
-
 import * as verbs from '../core/verbs';
 import { $, el, q } from './dom';
-import { agentSettings, catalogMenu, effortPick } from './board_settings';
+import {
+  agentSettings,
+  defaultsSummary,
+  catalogMenu,
+  effortPick,
+  modelDefaults
+} from './board_settings';
 import * as bottomDrawer from './bottom_drawer';
 import * as holds from './holds';
-import { closeMenu, dropdownTrigger, heldOpen, morph, opensMenu, switchRow } from './kit';
+import {
+  closeMenu,
+  dropdownTrigger,
+  heldOpen,
+  morph,
+  opensMenu,
+  paintIfChanged,
+  switchRow
+} from './kit';
+import * as mcpSheet from './mcp_sheet';
 import * as numInput from './num_input';
 import * as replyPrediction from './reply_prediction';
 import { ui, vscode } from './state';
 import * as sheetParts from './sheet_parts';
 import type { HubWord } from './bottom_drawer_modes';
 
-let showingReplySettings = false;
+type Detail = 'settings' | 'commands' | 'reply' | 'mcp';
+let selected: Detail = 'settings';
+
+export function resetAgents(): void {
+  mcpSheet.leaveMcpDetail();
+  selected = 'settings';
+}
+
+export function backFromMcp(): boolean {
+  if (selected !== 'mcp') return false;
+  showDetail('settings');
+  return true;
+}
 
 export function agentsBar(): HubWord {
   return ui.state.orchestrators
@@ -34,15 +51,28 @@ export function paintAgentsSheet(): void {
   const list = q(body, '.bdlist');
   const detail = q(body, '.bddetail');
   const worker = ui.state.replySuggestionWorker;
-  if (bottomDrawer.takeArrival() || (showingReplySettings && !worker)) {
-    showingReplySettings = false;
+  if (
+    bottomDrawer.takeArrival() ||
+    (selected === 'reply' && !worker) ||
+    (selected === 'mcp' && !ui.state.mcp?.summary)
+  ) {
+    if (heldOpen(detail)) closeMenu();
+    resetAgents();
     detail.scrollTop = 0;
   }
-  if (!showingReplySettings && heldOpen(detail)) closeMenu();
-  morph(list, settings());
+  morph(list, navigation());
+  if (selected === 'settings') {
+    morph(detail, settings(), (from) => from.dataset.key !== 'agents:defaults');
+    paintDefaults();
+    return;
+  }
+  if (selected === 'mcp') {
+    mcpSheet.paintMcpDetail(detail, sheetParts.columnHead('agents:mcp-title', 'MCP servers'));
+    return;
+  }
   morph(
     detail,
-    worker && showingReplySettings ? replySettings(worker) : commands(on),
+    worker && selected === 'reply' ? replySettings(worker) : commands(on),
     (from, to) => {
       if (
         from === document.activeElement &&
@@ -60,43 +90,97 @@ export function paintAgentsSheet(): void {
   );
 }
 
+// The picker handlers close over the catalog and their own DOM nodes. Replace
+// them together after a settings change, once the open picker has finished.
+function paintDefaults(): void {
+  if (selected !== 'settings' || !bottomDrawer.isModeOpen('agents')) return;
+  const slot = q($('bottomdrawer-body'), '[data-key="agents:defaults"]');
+  if (heldOpen(slot, paintDefaults)) return;
+  const { models, model, contextWindow, efforts } = ui.state;
+  paintIfChanged(slot, JSON.stringify([models, model, contextWindow, efforts]), () => {
+    const focused = [...slot.querySelectorAll('.mrow')].findIndex(
+      (row) => row === document.activeElement
+    );
+    slot.replaceChildren(modelDefaults());
+    if (focused >= 0) {
+      const rows = slot.querySelectorAll<HTMLElement>('.mrow');
+      (rows[focused] ?? rows[0])?.focus({ preventScroll: true });
+    }
+  });
+}
+
 function settings(): HTMLElement[] {
-  const [orchestration, ...rest] = agentSettings();
-  if (!orchestration) return [];
-  orchestration.dataset.key = 'agents:orchestration';
+  const defaults = el('div');
+  defaults.dataset.key = 'agents:defaults';
+  return [sheetParts.columnHead('agents:settings-title', 'Settings'), defaults, ...agentSettings()];
+}
+
+function navigation(): HTMLElement[] {
+  const available = ui.state.orchestrators
+    ? verbs.VERBS.length
+    : verbs.VERBS.filter((v) => !v.write).length;
   return [
-    sheetParts.columnHead('agents:settings-title', 'Settings'),
+    summaryRow('settings', 'Settings', defaultsSummary()),
+    ...(ui.state.mcp?.summary ? [mcpSettingsRow(ui.state.mcp)] : []),
     ...(ui.state.replySuggestionWorker ? [replySettingsRow()] : []),
-    orchestration,
-    ...rest
+    summaryRow('commands', 'Commands', available + ' of ' + verbs.VERBS.length + ' available')
   ];
 }
 
-function replySettingsRow(): HTMLElement {
-  const row = el(
-    'button',
-    showingReplySettings ? 'mrow reply-settings drilled' : 'mrow reply-settings'
+function summaryRow(page: Detail, title: string, summary: string): HTMLElement {
+  const label = el('span', 'txt');
+  label.append(el('span', 't', title), el('span', 'd', summary));
+  return settingsRow(page, page, label);
+}
+
+function mcpSettingsRow(mcp: McpView): HTMLElement {
+  const label = el('span', 'txt');
+  const summary = el('span', 'd');
+  summary.append(el('i', 'dot'), mcp.summary ?? '');
+  label.append(el('span', 't', 'MCP servers'), summary);
+  const row = settingsRow('mcp', 'mcpgo', label);
+  row.classList.toggle('needs', !!mcp.summaryWants);
+  row.classList.toggle(
+    'connected',
+    mcp.groups.length > 0 &&
+      mcp.groups.every((group) =>
+        group.servers.every((server) => server.brands.every((cell) => cell.state === 'ok'))
+      )
   );
-  row.dataset.key = 'agents:reply-settings';
-  if (showingReplySettings) row.setAttribute('aria-current', 'true');
-  const value = el('span', 'val');
-  value.append(el('i', 'into'));
+  return row;
+}
+
+function replySettingsRow(): HTMLElement {
   const label = el('span', 'txt t', 'Reply suggestions');
   label.append(' ', el('span', 'tag', 'beta'));
+  return settingsRow('reply', 'reply-settings', label);
+}
+
+function settingsRow(page: Detail, style: string, label: HTMLElement): HTMLElement {
+  const row = el('button', 'mrow ' + style);
+  row.dataset.key = 'agents:' + page + '-settings';
+  if (selected === page) {
+    row.classList.add('drilled');
+    row.setAttribute('aria-current', 'true');
+  }
+  const value = el('span', 'val');
+  value.append(el('i', 'into'));
   row.append(label, value);
   row.onclick = () => {
-    if (!showingReplySettings) {
-      showDetail(true);
-      q($('bottomdrawer-body'), '.bddetail [data-key="agents:back-to-commands"]').focus();
-    }
+    if (selected === page) return;
+    showDetail(page);
   };
   return row;
 }
 
-function showDetail(reply: boolean): void {
-  showingReplySettings = reply;
+function showDetail(next: Detail): void {
+  if (selected === 'mcp') mcpSheet.leaveMcpDetail();
+  closeMenu();
+  selected = next;
   paintAgentsSheet();
-  q($('bottomdrawer-body'), '.bddetail').scrollTop = 0;
+  const body = $('bottomdrawer-body');
+  q(body, '.bddetail').scrollTop = 0;
+  q(body, '.bdlist [aria-current]').focus();
 }
 
 function predictionRow(): HTMLElement {
@@ -114,13 +198,6 @@ function predictionRow(): HTMLElement {
 
 function replySettings(worker: NonNullable<StateMessage['replySuggestionWorker']>): HTMLElement[] {
   const head = sheetParts.columnHead('agents:reply-title', 'Reply suggestions');
-  const back = el('button', 'fbtn', 'Back to commands');
-  back.dataset.key = 'agents:back-to-commands';
-  back.onclick = () => {
-    showDetail(false);
-    q($('bottomdrawer-body'), '.bdlist .reply-settings').focus();
-  };
-  head.append(back);
   const toggle = switchRow(
     'Enable reply suggestions',
     'Suggest editable replies. The latest exchange is sent using your Claude account.',
@@ -249,8 +326,6 @@ function commands(on: boolean): HTMLElement[] {
   const always = verbs.VERBS.filter((v) => !v.write);
   const gated = verbs.VERBS.filter((v) => v.write);
   const head = sheetParts.columnHead('agents:commands-title', 'Commands');
-  const available = on ? verbs.VERBS.length : always.length;
-  head.append(el('span', 'summary', `${available} of ${verbs.VERBS.length} available`));
   const open = group('agents:always', 'Always', 'read only', always);
   const shut = group('agents:gated', 'With Orchestration', on ? 'on' : 'off', gated);
   shut.classList.add('gated');

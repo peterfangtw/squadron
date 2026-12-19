@@ -35,12 +35,6 @@ export function sheetItems(p: Panel): HTMLElement[] {
   return [...p.window.document.querySelectorAll<HTMLElement>('#bottomdrawer-body .wsrow')];
 }
 
-/**
- * New, from the door that has it on an empty machine as well as a full one: the
- * composer's menu carries it in the footer, and the sheet — which is where the
- * list's own `+ New workflow` row lives — refuses to open with nothing in it
- * (S8).
- */
 export function clickNew(p: Panel): void {
   p.window.document.querySelector<HTMLElement>('#wattach .fpill')?.click();
   p.window.document.querySelector<HTMLElement>('#wattach .fmenu .faction')?.click();

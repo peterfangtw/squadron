@@ -484,7 +484,8 @@ describe('skills in a workflow step', () => {
       })
     );
     select(p);
-    p.window.document.querySelector<HTMLElement>('#bottomhub .fpill')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomhub .wmore')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomdrawer .wsnew')?.click();
     typeInto(p, promptField(p), 'first @');
     assert.ok(menu(p), 'no menu opened in the step prompt');
     assert.deepEqual(
@@ -647,7 +648,8 @@ describe('skills in a workflow step', () => {
     const p = openPanel(t);
     p.push(stateMessage(board(), { workflows: [] }));
     select(p);
-    p.window.document.querySelector<HTMLElement>('#bottomhub .fpill')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomhub .wmore')?.click();
+    p.window.document.querySelector<HTMLElement>('#bottomdrawer .wsnew')?.click();
     const box = promptField(p);
     typeInto(p, box, 'plain @pony');
     assert.equal(menu(p), null);

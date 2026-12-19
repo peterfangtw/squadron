@@ -113,7 +113,7 @@ async function reloadWebview(): Promise<void> {
 /**
  * The panel arriving, and the chrome it draws from disk before any session is
  * owned: activate → discover → the command → a card → the persistent shell →
- * the bottom hub → settings (model flyout placement, theme swatches, the
+ * the bottom hub → settings (theme swatches, the
  * sound row over its two settings).
  *
  * The shared fixture resumes one child before the card assertions.
@@ -1253,73 +1253,10 @@ section('the panel arriving, in the real IDE', () => {
     await settings.locator('.settings-close').click();
   });
 
-  step('opens model choices in the settings dialog top layer', async () => {
-    await panel().locator('#nav-actions .gear').click();
-    const settings = settingsMenu();
-    await settings.getByRole('tab', { name: 'Model', exact: true }).click();
-    const row = settings.locator('.mrow', { hasText: 'Default model' });
-    await row.click();
-    const fly = settings.locator('.fmenu.fly:not([hidden])');
-    await fly.waitFor({ state: 'visible', timeout: 20_000 });
-    const [flyBox, menuBox] = await Promise.all([fly.boundingBox(), settings.boundingBox()]);
-    assert.ok(flyBox && menuBox, 'the dialog and choices are on screen');
-    assert.ok(flyBox.x >= menuBox.x && flyBox.x < menuBox.x + menuBox.width);
-    assert.ok(flyBox.height > 0);
-    const pair = settings.locator('.dual-config .mrow');
-    assert.equal(await pair.count(), 2);
-    const first = await pair.nth(0).boundingBox();
-    const second = await pair.nth(1).boundingBox();
-    assert.ok(first && second && Math.abs(first.y - second.y) < 2, 'model and effort share a row');
-
-    // The pick states itself in one cue — a fill, no rail beside it — so a fill
-    // that fails to paint leaves a menu saying nothing about what is in force.
-    // Only a host can answer that: the value is a color-mix of a theme
-    // variable, and jsdom resolves neither.
-    //
-    // **On the pill, not the row.** Since shape B the model flyout draws one
-    // row per model and one `.wp` per window, and the tick that means "this
-    // start" is the pill's. No row here is `.pick` or `.on` any more — the row
-    // wears `.lit`, which is the same fill at 10% and is not what a reader
-    // reads a *pick* off. Same claim, at the scale the pick moved to.
-    //
-    // The setting is unset here, so the pill that is on is the one `''`
-    // resolves to — the first window of the first current model of the brand.
-    const painted = await fly.evaluate((menu) => {
-      const on = menu.querySelector('.wp.on');
-      const off = menu.querySelector('.wp:not(.on)');
-      if (!on || !off) return null;
-      const bg = (node: Element): string => getComputedStyle(node).backgroundColor;
-      return { on: bg(on), off: bg(off) };
-    });
-    assert.ok(painted, 'the flyout drew no picked window and unpicked window to compare');
-    assert.notEqual(
-      painted.on,
-      painted.off,
-      `the picked window paints ${painted.on}, as every other one does`
-    );
-    // The inverted case, which notEqual above cannot tell from the right one:
-    // a picked pill painting nothing while its neighbours paint something.
-    assert.ok(
-      !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(painted.on),
-      'the picked window paints no background at all'
-    );
-
-    // Shut without picking. Every row here writes a real model **and window**
-    // to the shared smoke profile — which the owned-session file then starts a
-    // session under, and which the draft cases below open their pill on.
-    // Escape keeps this case about placement, which is all it ever claimed to
-    // be.
-    await fly.press('Escape');
-    await fly.waitFor({ state: 'hidden', timeout: 10_000 });
-    assert.ok(await settings.isVisible(), 'Escape closes only the choices');
-    await settings.locator('.settings-close').click();
-    await settings.waitFor({ state: 'hidden', timeout: 10_000 });
-  });
-
   step('keeps settings chrome anchored while release notes scroll', async () => {
     await panel().locator('#nav-actions .gear').click();
     const settings = settingsMenu();
-    assert.equal(await settings.getByRole('tab').count(), 7);
+    assert.equal(await settings.getByRole('tab').count(), 6);
     await settings.getByRole('tab', { name: 'Changelog', exact: true }).click();
     const head = settings.locator('.ashead');
     const before = await head.boundingBox();

@@ -222,11 +222,10 @@ describe('Warm on the bottom drawer', () => {
     assert.equal($(p, '#bottomhub .agents-tab')?.getAttribute('aria-disabled'), null);
   });
 
-  it('opens on an empty workflow list, beside + New workflow', (t) => {
+  it('opens beside Workflows on an empty machine', (t) => {
     const p = openPanel(t);
     p.push(stateMessage([groupView({ sessions: [card(1, warm())] })]));
-    assert.match($(p, '#bottomhub')?.textContent ?? '', /\+ New workflow/);
-    assert.equal($(p, '#bottomhub .wmore'), null);
+    assert.equal($(p, '#bottomhub .wmore')?.textContent, 'Workflows');
     const sheet = open(p);
     assert.equal(sheet.hidden, false);
     assert.equal($(p, '#bottomdrawer-head .ttl')?.textContent, 'Warm');

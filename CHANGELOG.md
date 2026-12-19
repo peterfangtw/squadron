@@ -9,6 +9,36 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.7.4
+
+- Switching sections in Agents and other bottom drawers keeps navigation in place.
+  Longer sections scroll within the available space.
+
+## 0.7.3
+
+- In Agents, open Settings to find model defaults and agent switches together.
+  Commands now has its own entry alongside MCP servers and Reply suggestions.
+
+## 0.7.2
+
+- Set the default model and effort for new sessions in Agents.
+- Open MCP servers in Agents to check connections and manage servers by repository.
+
+## 0.7.1
+
+- Routines keeps the action buttons in place when you edit or save a task.
+- Your selected workflow stays visible after you send a message until progress appears.
+
+## 0.7.0
+
+- Routines highlights the number of due reminders in yellow and hides the count when none are due.
+
+## 0.6.51
+
+- Workflows stays visible even before you save your first workflow.
+- Routines shows save results next to the controls and keeps your edits if saving fails.
+- Suggested replies stack above the message box. Menus open toward the side with more room, and long labels leave space for actions in the group and workflow pickers.
+
 ## 0.6.50
 
 - Choose a session group and workflow side by side above the message box. Suggested replies now sit beside the empty prompt and disappear as you type. Markdown controls stay visible.

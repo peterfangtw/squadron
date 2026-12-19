@@ -657,7 +657,7 @@ interface ThreadView extends CardView {
   canAttach: boolean;
   /** Assistant label on the thread. Paint, not a verb. */
   who: string;
-  /** This session's brand's start list. Absent: the composer uses the gear's union. */
+  /** This session's brand's start list. Absent: the composer uses the combined catalog. */
   models?: ModelView[];
   /** The next message can be sent on a model of the reader's pick
    *  (`composeThread`). The composer's model pill reads only this. */
@@ -1098,12 +1098,7 @@ interface McpGroupView {
   servers: McpServerView[];
 }
 
-/**
- * The MCP sheet, and the one line the accounts popover still draws.
- *
- * Absent until the first read — an unreadable config leaves the popover
- * exactly as it was before MCP shipped.
- */
+/** The MCP servers row in Agents settings and the detail it opens. */
 interface McpView {
   /**
    * The sheet, in order: this window's repo, the rest of the board's by name,
@@ -1116,18 +1111,18 @@ interface McpView {
    */
   hint?: string;
   /**
-   * The popover footer. Absent when there are no servers. Names what is
+   * The summary in Agents settings. Absent when there are no servers. Names what is
    * broken (`Slack needs Grok`) or says they are all connected.
    */
   summary?: string;
   /**
    * Whether that line is asking the reader for something they can do from here,
-   * which is what the footer's amber means.
+   * which is what the button’s amber dot means.
    *
    * A separate flag rather than the webview matching on `summary`: the sentence
    * spells a CLI's own vocabulary and is the host's to word. False for all
    * connected, and for a server awaiting approval — that is settled in its own
-   * repo, not from this footer.
+   * repo, not from this button.
    */
   summaryWants?: boolean;
 }
@@ -1476,7 +1471,7 @@ interface ModelView {
    *
    * Drawn `.off`: dimmed and unpickable, where `gated` is dashed and still
    * pressable. An entry carrying both draws as this one — a certainty over a
-   * maybe. **Dock only**, so nothing in the gear's flyout is ever fixed.
+   * maybe. **Dock only**, so nothing in the default picker is ever fixed.
    *
    * What the flag means is `Model.fixed`'s to say (`core/model_names.ts`).
    */
@@ -1557,8 +1552,8 @@ type StateMessage = {
   skillInstall?: SkillInstallView[];
   /**
    * The MCP servers the repos on the board configure. Absent until the first
-   * read lands, and absent for good when `~/.claude.json` will not parse — the
-   * accounts popover then draws exactly what it drew before this shipped.
+   * read lands, and absent for good when `~/.claude.json` will not parse — Agents
+   * then omits the MCP settings row.
    */
   mcp?: McpView;
   /** How busy the machine itself is. Absent until either reading exists. */
@@ -1636,7 +1631,7 @@ type StateMessage = {
   /**
    * What a new session starts on, or `''` for the account's own default.
    *
-   * The gear's own value, and where every start *begins*: a draft's model pill
+   * The default chosen in Agents. A draft's model pill
    * opens on it, and a resume that has no control of its own passes it only
    * when it belongs to that conversation's brand. What a start finally runs on is stated on that start's own
    * message — a draft that picked something else carries the pick and leaves
@@ -1671,7 +1666,7 @@ type StateMessage = {
    * Every model this machine can start a session on, as the installed CLIs
    * answer it — already filtered to the brands with a binary and an account
    * (`offeredModels(brandAvailability(...))`), and already in the catalog's own
-   * rank. Empty is a machine with no brand it can run, which the gear's flyout
+   * rank. Empty is a machine with no brand it can run, which the default picker
    * and the draft's menu both draw as such — it is never filled in with names
    * of our own.
    */
@@ -1683,9 +1678,8 @@ type StateMessage = {
   /**
    * The workflows on this machine.
    *
-   * Absent or empty is the machine that has authored none. The bar still draws
-   * as **+ New workflow** alone so first create is not “hand-write JSON”; arming
-   * chrome (picker + switch) arrives only when there is something to arm.
+   * Absent or empty is the machine that has authored none. Creation stays
+   * inside the Workflows drawer.
    * Empty is different from absent only in that it says the directory was there.
    *
    * **Already in the reader's order, and no surface may re-sort it.** The host
@@ -2618,7 +2612,7 @@ type WebviewMessage =
    * Posted at the **first send of a draft**, never at the press of New — the
    * draft lives in the webview until there is something to say, and this
    * message is what spawns. `target` is the draft's pick, whole, and is what
-   * the start runs on. The gear's `model`/`contextWindow` is where that pick
+   * the start runs on. The saved `model`/`contextWindow` is where that pick
    * *opens*, not what it is: the draft states its answer here even when nobody
    * touched the pill, so a start is never decided by a setting read in a
    * window the reader is not looking at.
@@ -2683,7 +2677,7 @@ type WebviewMessage =
       /**
        * What this resume starts on, whole. The row's brand is always stated.
        * This picker has no model control of its own, so the model it states is
-       * the gear's setting, or `''` when that setting names another brand.
+       * the default model, or `''` when that setting names another brand.
        * The effort is dropped with that model: a native value from one model
        * is not evidence that another brand's model accepts it.
        */
@@ -2725,7 +2719,7 @@ type WebviewMessage =
    */
   | { type: 'setModel'; model: string; window?: number }
   /** What a new or resumed session on `model` starts at, in its native
-   *  spelling. The gear offers only advertised values. */
+   *  spelling. Agents offers only advertised values. */
   | { type: 'setEffort'; model: string; effort: string }
   /**
    * Name this session what the reader has just typed in the dock's head.
@@ -2783,7 +2777,7 @@ type WebviewMessage =
   | ({ type: 'disconnectTicketSource'; provider: string } & TicketSelectionToken)
   | ({ type: 'refreshTickets'; catalog?: boolean } & TicketSelectionToken)
   /**
-   * The sheet was opened, so it is worth asking the CLI what actually works.
+   * Opening MCP servers in Agents requests a health check.
    *
    * **Not on the poll.** `claude mcp list` is a network round trip per server;
    * the 30s refresh stays pure file reads, and this is the only thing that

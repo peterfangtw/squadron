@@ -104,10 +104,7 @@ describe('workflow examples in the existing editor', () => {
       p.push({ type: 'deleteWorkflowResult', ok: true });
       p.push(harness.stateMessage([], { workflows: views.slice(index + 1) }));
     }
-    assert.equal(p.window.document.getElementById('bottomdrawer')?.hidden, true);
-    assert.equal(
-      p.window.document.querySelector('#bottomhub .fpill')?.textContent,
-      '+ New workflow'
-    );
+    assert.equal(p.window.document.getElementById('bottomdrawer')?.hidden, false);
+    assert.ok(p.window.document.querySelector('#bottomdrawer .wsnew'));
   });
 });

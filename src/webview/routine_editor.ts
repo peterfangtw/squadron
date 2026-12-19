@@ -7,7 +7,7 @@ export type Buffer = {
   scope: RoutineScopeToken;
   revision: number | null;
   draft: routines.Draft;
-  editing: boolean;
+  mode: 'reading' | 'editing' | 'retry';
   edits: number;
   savedEdits: number;
   loading?: boolean;
@@ -21,10 +21,11 @@ export type Buffer = {
 
 const buffers = new Map<string, Buffer>();
 const operations = new Map<string, { buffer: Buffer; action: RoutineWebviewMessage['type'] }>();
-let changed = (): void => {};
+type Change = (save?: { buffer: Buffer; success: boolean }) => void;
+let changed: Change = () => {};
 let runFailed: (id: string) => void = () => {};
 
-export function onChange(callback: () => void): void {
+export function onChange(callback: Change): void {
   changed = callback;
 }
 export function onRunFailure(callback: (id: string) => void): void {
@@ -45,7 +46,7 @@ export function create(scope: RoutineScopeToken): Buffer {
     id: crypto.randomUUID(),
     scope,
     revision: null,
-    editing: true,
+    mode: 'editing',
     edits: 0,
     savedEdits: 0,
     draft: {
@@ -80,7 +81,7 @@ export function load(scope: RoutineScopeToken, row: RoutineRowView): Buffer {
   const buffer = create(scope);
   buffers.delete(buffer.id);
   buffer.id = row.id;
-  buffer.editing = false;
+  buffer.mode = 'reading';
   buffer.revision = row.definitionRevision;
   buffers.set(buffer.id, buffer);
   requestLoad(buffer);
@@ -111,7 +112,7 @@ function post(buffer: Buffer, request: Request): string {
 
 export function edit(buffer: Buffer, update: (draft: routines.Draft) => void): void {
   buffer.runError = undefined;
-  if (!buffer.editing) return;
+  if (buffer.mode !== 'editing') return;
   update(buffer.draft);
   buffer.edits++;
   if (!buffer.conflict) buffer.error = undefined;
@@ -120,7 +121,7 @@ export function edit(buffer: Buffer, update: (draft: routines.Draft) => void): v
 export function save(buffer: Buffer): void {
   if (buffer.loading || buffer.saving || buffer.conflict) return;
   if (buffer.edits === buffer.savedEdits && buffer.revision !== null) {
-    buffer.editing = false;
+    buffer.mode = 'reading';
     changed();
     return;
   }
@@ -136,7 +137,7 @@ export function save(buffer: Buffer): void {
 
 export function run(buffer: Buffer, row: RoutineRowView | undefined): void {
   if (
-    buffer.editing ||
+    buffer.mode !== 'reading' ||
     buffer.saving ||
     buffer.conflict ||
     buffer.loading ||
@@ -170,7 +171,7 @@ export function setEnabled(buffer: Buffer, enabled: boolean): void {
     changed();
     return;
   }
-  if (buffer.editing || buffer.saving || buffer.revision === null) return;
+  if (buffer.mode !== 'reading' || buffer.saving || buffer.revision === null) return;
   buffer.draft.enabled = enabled;
   buffer.edits++;
   const operationId = post(buffer, {
@@ -217,7 +218,7 @@ export function resolveConflict(buffer: Buffer, keep: boolean): void {
     buffer.pendingEnabled = undefined;
   }
   if (keep) save(buffer);
-  else buffer.editing = false;
+  else buffer.mode = 'reading';
   changed();
 }
 
@@ -256,10 +257,15 @@ export function takeReply(message: RoutineReply): void {
       buffer.error = undefined;
       if (message.action === 'setRoutineEnabled' && result.draft && buffer.edits === saving.edits)
         buffer.draft = result.draft;
-      if (buffer.edits === saving.edits) buffer.editing = false;
+      if (buffer.edits === saving.edits) buffer.mode = 'reading';
     } else {
       buffer.error = result.reason ?? 'Could not save. Your edits are preserved.';
       if (result.kind === 'conflict') buffer.conflict = result;
+    }
+    if (message.action === 'saveRoutine' && buffer.edits === saving.edits) {
+      if (result.kind !== 'ok' && !buffer.conflict) buffer.mode = 'retry';
+      changed({ buffer, success: result.kind === 'ok' });
+      return;
     }
   } else if (message.action === 'runRoutine') {
     if (result.kind !== 'ok') buffer.runError = result.reason ?? 'The run could not be started.';

@@ -47,7 +47,7 @@ is available with some features still in progress. See [Platforms](#platforms).
 - Answer your sessions from your phone through Slack, with [Remote](#remote-answer-sessions-from-your-phone).
 - Keep an idle session's prompt cache warm, so coming back to it doesn't resend the whole conversation, with [Warm](#warm-keep-a-sessions-cache-warm) (experimental).
 - Keep your Mac awake while sessions work, Remote is on, or a session has Warm on. **Keep-awake** on the bar at the bottom of the board shows what is holding it and for how long.
-- Sign in to each CLI from **Settings** (the gear), see each account's plan usage beside it, and pick the model and effort new sessions start on.
+- Sign in to each CLI and see account usage in **Settings**. Choose the default model and effort for new sessions in **Agents** on the bottom bar.
 - Turn on the mascot, a small pixel chick that sits on the bar and flies to the card where something happens. Experimental and off by default: Settings → General → Mascot.
 - And more…
 

@@ -44,7 +44,7 @@ import { repaintRunPicker, takePorts } from './runpicker';
 import { renderTickets, settleFilter, fenceTicketState, refuseTicketScope } from './tickets';
 import { takeLoginProgress, takeSignOutResult } from './accounts';
 import { forget } from './board_card';
-import { repaintMcpFooter, repaintMcpSheet, takeMcpActionProgress } from './mcp_sheet';
+import { takeMcpActionProgress } from './mcp_sheet';
 import { settleFigure, settleWarm } from './warm_menu';
 import { allowlistFailed } from './remote_setup';
 import { settleRemote } from './remote_sheet';
@@ -331,7 +331,7 @@ window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
   // returned. See `perf.ts` — `paint` has two drivers and is unreadable without
   // this one counted apart from the beat.
   if (msg.type === 'mcpActionProgress') {
-    takeMcpActionProgress(msg);
+    if (takeMcpActionProgress(msg)) bottomDrawer.repaintMode('agents');
     return;
   }
   if (msg.type === 'thread' || msg.type === 'threadPatch') {
@@ -366,12 +366,6 @@ window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
   if (replacement) select(replacement.pid, replacement.startedAt, true);
   settleFilter();
   settleTheme();
-  // Before the board: the accounts popover fills once, on open, and `renderNav`
-  // will not touch a bar held open by its own menu — so an MCP login's progress
-  // has no other way onto the screen. The footer and the sheet both live off
-  // this push; the sheet is the surface that moves.
-  repaintMcpFooter();
-  repaintMcpSheet();
   renderBoard();
   // After the board, so the sheet reads the stop marks its chips just settled.
   repaintRunPicker();

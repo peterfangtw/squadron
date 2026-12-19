@@ -30,10 +30,6 @@ export const css = /* css */ `
      to max-width on #bottomhub instead of pushing Edit/on past the board edge.
      min-width: 0 is what lets a flex child actually go below content width. */
   #bottomhub .fwrap { flex: 0 1 auto; min-width: 0; max-width: 100%; }
-  #bottomhub .fpill { max-width: 100%; min-width: 0; overflow: hidden; }
-  #bottomhub .fpill .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-                       min-width: 0; flex: 1 1 auto; }
-  #bottomhub .fpill .caret, #bottomhub .fpill .sarr { flex: none; }
   /* Upward, and only here. Every other menu in the panel hangs off a control near
      the top of its column and opens downward; this one sits just off the bottom of
      the board, where downward is off-screen. The top: auto has to go with it, or
@@ -130,7 +126,7 @@ export const css = /* css */ `
   #bottomhub .awake-tab .dot.on { --st: var(--av-green); }
   #bottomhub .awake-tab .dot.held { --st: var(--av-orange); }
   /* Agents' dot: green while Orchestration is on, transparent while off. */
-  #bottomhub .agents-tab { gap: 6px; }
+  #bottomhub .agents-tab, #bottomhub .routines-tab { gap: 6px; }
   #bottomhub .agents-tab .dot { --dot: 6px; background: var(--st, transparent); }
   #bottomhub .agents-tab .dot.on { --st: var(--av-green); }
   @media (prefers-reduced-motion: no-preference) {
@@ -152,7 +148,7 @@ export const css = /* css */ `
                  white-space: nowrap; text-align: left;
                  border-color: var(--av-menu-border); background: var(--av-menu-bg);
                  box-shadow: 0 4px 12px #0005; transform-origin: left bottom; }
-  #bottomhub .agents-tab.needs-input { color: var(--av-orange); }
+  #bottomhub .hpill.needs-input { color: var(--av-orange); }
   #bottomhub .agents-tab.needs-input .dot { display: none; }
   #bottomhub .waiting-count { display: inline-flex; align-items: center; justify-content: center;
                  min-width: 2ch; height: 18px; padding: 0 5px; border-radius: 999px;

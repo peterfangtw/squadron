@@ -726,20 +726,21 @@ section('the composer is one editor, in the real IDE', () => {
           await dock.evaluate((node, px) => {
             (node as HTMLElement).style.width = px + 'px';
           }, width);
-          const button = await option.boundingBox();
+          const buttons = await panel().locator('#reply-suggestions button').all();
           const editor = await composer().boundingBox();
           const writing = await panel().locator('#composer .compose-writing').boundingBox();
-          assert.ok(button && editor && writing && button.height >= 24);
-          assert.ok(
-            button.x >= writing.x && button.x + button.width <= writing.x + writing.width + 0.5
-          );
-          const beside =
-            button.x >= editor.x + editor.width &&
-            Math.abs(button.y + button.height / 2 - editor.y - editor.height / 2) <= 1;
-          assert.ok(
-            beside || (width === 320 && button.y >= editor.y + editor.height),
-            'suggestion should sit beside the empty editor or wrap below it when narrow'
-          );
+          assert.ok(editor && writing);
+          assert.equal(buttons.length, 3);
+          let bottom = writing.y;
+          for (const suggestion of buttons) {
+            const button = await suggestion.boundingBox();
+            assert.ok(button && button.height >= 24);
+            assert.ok(button.y >= bottom, 'each reply needs its own row');
+            assert.ok(Math.abs(button.x - writing.x) <= 0.5);
+            assert.ok(button.x + button.width <= writing.x + writing.width + 0.5);
+            bottom = button.y + button.height;
+          }
+          assert.ok(bottom <= editor.y, 'suggestions should sit above the editor');
         }
       } finally {
         await dock.evaluate((node, was) => {
@@ -749,8 +750,11 @@ section('the composer is one editor, in the real IDE', () => {
 
       const chatLabel = await panel().locator('#chat-head span.name').textContent();
       const unfinished = 'Keep this draft.';
+      const beforeTyping = await composer().boundingBox();
       await composer().fill(unfinished);
       await option.waitFor({ state: 'hidden' });
+      const afterTyping = await composer().boundingBox();
+      assert.ok(beforeTyping && afterTyping && Math.abs(beforeTyping.y - afterTyping.y) <= 1);
       const agents = panel().locator('#bottomhub .agents-tab');
       if (!(await agents.isVisible())) await panel().locator('#bottomhub-more').click();
       await agents.click();
@@ -768,7 +772,11 @@ section('the composer is one editor, in the real IDE', () => {
         request.slice(-1024),
         request.slice(-3072)
       ]);
-      assert.equal(await prediction.getByRole('listitem').textContent(), draft);
+      assert.deepEqual(await prediction.getByRole('listitem').allTextContents(), [
+        draft,
+        'Revise the timeline.',
+        'Walk me through the tradeoffs before we decide.'
+      ]);
       assert.ok(
         await prediction.locator('#reply-prediction-body').evaluate((body) => {
           body.scrollTop = body.scrollHeight;

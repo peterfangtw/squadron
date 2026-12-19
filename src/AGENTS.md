@@ -23,7 +23,7 @@
 | this window's warm switches | the sheet's Warm mode | `#bottomdrawer.warm`, `webview/warm_menu.ts` |
 | Remote's messengers, this window's switch, and the setup and its check | the sheet's Remote mode | `#bottomdrawer.remote`, `webview/remote_sheet.ts`, `remote_setup.ts` |
 | what holds this machine awake, its three switches and its figures | the sheet's Keep-awake mode | `#bottomdrawer.awake`, `webview/awake_sheet.ts` |
-| the agent switches, and every verb a session may run | the sheet's Agents mode | `#bottomdrawer.agents`, `webview/agents_sheet.ts` |
+| MCP servers, agent switches and every verb a session may run | the sheet's Agents mode | `#bottomdrawer.agents`, `webview/agents_sheet.ts`, `webview/mcp_sheet.ts` |
 | how to make a messenger's app, over Remote's setup | the guide | `#gscrim`, `webview/remote_sheet.ts` |
 | the board-wide doors over the board's bottom | `bottom hub` | `webview/bottom_hub.ts` |
 | the step rail for a live attach | `workflow overview drawer` | `webview/workflow_overview_drawer.ts` |
@@ -1673,12 +1673,10 @@ src/
                  Remote-hold and Warm-hold switches; on the right the keeper's figures, read-only. Paint only; the
                  hold is `StateMessage.awake`, the words `ui/awake_rows.ts`,
                  and a flip is held until a push agrees
-    agents_sheet.ts Agents on the sheet: the bar word's dot off
-                 `ui.state.orchestrators`; on the left `board_settings.ts`'s
-                 `agentSettings()`;
-                 on the right every verb off `core/verbs.ts`, read-only, the
-                 write ones dimmed under the refusal while Orchestration is
-                 off. Paint only, no hold: the column follows the push
+    agents_sheet.ts Agents opens Settings with model defaults and switches from
+                 board_settings.ts. The list also opens MCP servers, Reply
+                 suggestions and Commands. The hub dot and available command
+                 count follow the pushed Orchestration flag.
     messenger_marks.ts each messenger's mark by id, inlined from `media/`
                  for `mcp_marks.ts`'s CSP reason; an id with no mark draws none
     workflows_drag.ts the Workflows list's pointer flight: hold, ghost,

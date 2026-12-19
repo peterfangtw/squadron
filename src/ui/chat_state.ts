@@ -124,6 +124,8 @@ type ChatRecord = ComposeState & {
   spentReplyCompletion?: string;
   thread?: ThreadView;
   pending: Map<string, SentEcho>;
+  /** A transcript echo can outlive the run it launched. */
+  workflowOperation?: string;
   echoClaims: Map<string, number>;
   echoBaselines: Map<string, ReadonlyMap<string, number>>;
   failed: Map<string, FailedSend>;
@@ -200,6 +202,7 @@ export type ComposerContext = {
   thread?: ThreadView;
   compose: Readonly<ComposeState>;
   held?: Readonly<SendInput>;
+  applyingWorkflowId?: string;
   reason?: string;
   startupNote?: string;
   cancelling?: boolean;
@@ -465,6 +468,7 @@ export class ChatState {
         models: state.models,
         bound: false,
         starting: record.sending,
+        applyingWorkflowId: record.sending ? record.held?.workflowId : undefined,
         canSend: !record.sending,
         canAttach: true,
         canModel: true,
@@ -503,6 +507,11 @@ export class ChatState {
       models,
       bound: true,
       starting: false,
+      applyingWorkflowId: record.workflowOperation
+        ? record.pending.get(record.workflowOperation)?.workflowId
+        : record.refusal
+          ? undefined
+          : record.held?.workflowId,
       canSend: !mine || mine.canSend,
       canAttach: !mine || mine.canAttach !== false,
       canModel: mine?.canModel === true,
@@ -628,6 +637,7 @@ export class ChatState {
     }
     if (sameSessionStart(record.identity.startedAt, thread.startedAt)) {
       record.thread = snapshot(thread);
+      if (thread.workflow) record.workflowOperation = undefined;
       this.syncEchoCandidates(thread.pid, thread.startedAt, this.echoCandidateKeys(thread));
     }
   }
@@ -752,6 +762,7 @@ export class ChatState {
     };
     this.dismissReplyOptions(pid);
     record.pending.set(echo.operationId, echo);
+    if (input.workflowId !== undefined) record.workflowOperation = echo.operationId;
     record.echoBaselines.set(echo.operationId, counts(this.echoCandidateKeys(record.thread)));
     const target = record.targetSent === undefined ? record.target : undefined;
     if (target) record.targetSent = echo.operationId;

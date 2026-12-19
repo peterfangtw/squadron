@@ -13,6 +13,7 @@ export function composeInputMarkup({
         <div id="formatbar" class="formatbar compose-formatbar" role="toolbar" aria-label="Text formatting">${formatting.formatControls()}</div>
         ${prefix ? '<div id="wattach" class="compose-workflow"></div>' : ''}
         <div class="compose-writing">
+          ${prefix ? '' : '<div id="reply-suggestions" role="group" aria-label="Suggested replies" hidden></div>'}
           <!-- The hint is outside the editor so formatting never applies to it.
                The box's emptiness gates its following sibling. -->
           <div class="inputwrap">
@@ -22,7 +23,6 @@ export function composeInputMarkup({
               <div class="hintkeys">${icon('enter', 12)}<span> send · &#8679;&#8629; newline</span></div>
             </div>
           </div>
-          ${prefix ? '' : '<div id="reply-suggestions" role="group" aria-label="Suggested replies" hidden></div>'}
         </div>
         <!-- The controls, and the button they sit beside. What is left on this
              row is state: the instruction moved to the ghost line above, but a

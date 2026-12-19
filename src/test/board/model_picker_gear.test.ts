@@ -1,25 +1,80 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { catalogFor } from '../../core/catalog';
-import { Panel, groupView, openPanel, openSettings, stateMessage, switchRow } from '../harness';
+import { Panel, groupView, openPanel, openAgents, stateMessage, switchRow } from '../harness';
 import {
   MODELS,
   CLAUDE_EFFORTS,
   EFFORT_MODELS,
   pick,
-  gearRow,
-  gearValue,
-  gearFly
+  defaultRow,
+  defaultValue,
+  defaultFly
 } from './model_picker_helpers';
 
 describe('the default model row', () => {
+  it('keeps open model choices attached through a changed configuration and consumes one Escape', async (t) => {
+    const p = openPanel(t);
+    const models = EFFORT_MODELS;
+    p.push(stateMessage([groupView()], { models }));
+    const drawer = openAgents(p);
+    switchRow(drawer, 'Default model').click();
+    const choices = p.window.document.querySelector('.fmenu.fly:not([hidden])');
+    assert.ok(choices);
+    p.push(stateMessage([groupView()], { models, model: 'haiku' }));
+    assert.equal(p.window.document.querySelector('.fmenu.fly:not([hidden])'), choices);
+    choices.dispatchEvent(
+      new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    await Promise.resolve();
+    const row = switchRow(drawer, 'Default model');
+    assert.equal(row.querySelector('.val')?.textContent, 'Haiku (200k)');
+    assert.equal(p.window.document.activeElement, row);
+    assert.equal(drawer.hidden, false);
+    assert.equal(p.window.document.querySelector('.fmenu.fly:not([hidden])'), null);
+    assert.deepEqual(p.posted, []);
+  });
+
+  it('keeps a model-id edit open when Escape belongs to IME composition', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage([groupView()]));
+    const drawer = openAgents(p);
+    switchRow(drawer, 'Default model').click();
+    p.window.document.querySelector<HTMLElement>('.fmenu.fly .ffoot .fbtn')?.click();
+    const input = p.window.document.querySelector<HTMLInputElement>('.fmenu.fly input');
+    assert.ok(input);
+    input.value = 'custom-model';
+    input.focus();
+    input.dispatchEvent(new p.window.CompositionEvent('compositionstart', { bubbles: true }));
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
+      input.dispatchEvent(
+        new p.window.KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+          ...extra
+        })
+      );
+      assert.ok(p.window.document.querySelector('.fmenu.fly:not([hidden])'));
+      assert.equal(input.isConnected, true);
+      assert.equal(input.value, 'custom-model');
+    }
+    input.dispatchEvent(new p.window.CompositionEvent('compositionend', { bubbles: true }));
+    input.dispatchEvent(
+      new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    assert.equal(p.window.document.querySelector('.fmenu.fly:not([hidden])'), null);
+    assert.equal(drawer.hidden, false);
+    assert.deepEqual(p.posted, []);
+  });
+
   // The second clause is the one a reader will actually want: they can see six
   // cards while they read it, and none of them is going to change. The first
   // says the row is a starting point rather than a verdict — the pill on the
   // draft is what finally decides.
   it('says what it does and does not change', (t) => {
     assert.equal(
-      gearRow(openPanel(t)).querySelector('.d')?.textContent,
+      defaultRow(openPanel(t)).querySelector('.d')?.textContent,
       'What a new session starts on, before its own pill is touched. A session already running keeps the model it is on.'
     );
   });
@@ -28,14 +83,14 @@ describe('the default model row', () => {
   // write one. The row reads the model a start would actually land on — saying
   // `default` named a model nobody could see.
   it('reads the first current model when nothing is set', (t) => {
-    assert.equal(gearValue(openPanel(t)), 'Opus (1M)');
+    assert.equal(defaultValue(openPanel(t)), 'Opus (1M)');
   });
 
-  // The gear's closed row is the one surface that spells a window into a name:
+  // The default model picker’s closed row is the one surface that spells a window into a name:
   // one value, no pill beside it, no card under it. `named()` composes it with
   // `ctxLabel`, off `window` — the row itself carries `Opus`.
   it('reads the name of the model that is set, and the window with it', (t) => {
-    assert.equal(gearValue(openPanel(t), { model: 'haiku' }), 'Haiku (200k)');
+    assert.equal(defaultValue(openPanel(t), { model: 'haiku' }), 'Haiku (200k)');
   });
 
   /** Two entries share `opus`, so the stored window is what picks which of them
@@ -43,13 +98,16 @@ describe('the default model row', () => {
    *  same tie-break `resolveModel` takes, and the reason `windows` runs
    *  widest-first. */
   it('names the window the setting stores, not the model’s first entry', (t) => {
-    assert.equal(gearValue(openPanel(t), { model: 'opus', contextWindow: 200_000 }), 'Opus (200k)');
+    assert.equal(
+      defaultValue(openPanel(t), { model: 'opus', contextWindow: 200_000 }),
+      'Opus (200k)'
+    );
   });
 
   // A model id typed by hand, or one the CLI has since dropped: the row says
   // the string it will actually pass rather than a name it cannot look up.
   it('reads a set value the list does not name, verbatim', (t) => {
-    assert.equal(gearValue(openPanel(t), { model: 'claude-opus-4-5' }), 'claude-opus-4-5');
+    assert.equal(defaultValue(openPanel(t), { model: 'claude-opus-4-5' }), 'claude-opus-4-5');
   });
 
   /**
@@ -60,31 +118,40 @@ describe('the default model row', () => {
    * that order is load-bearing for `resolveModel`'s tie-break (`catalog.ts`).
    */
   it('resolves an unset value against the real catalog', (t) => {
-    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('claude')] }), 'Opus 5.5 (1M)');
+    assert.equal(
+      defaultValue(openPanel(t), { models: [...catalogFor('claude')] }),
+      'Opus 5.5 (1M)'
+    );
   });
 
   /** A brand with one window per model, so the composed label is the whole of
    *  what the flatten adds — and the row resolves for a machine that has only
    *  this CLI installed. */
   it('resolves an unset value on a Grok-only board', (t) => {
-    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('grok')] }), 'Grok 4.7 (500k)');
+    assert.equal(
+      defaultValue(openPanel(t), { models: [...catalogFor('grok')] }),
+      'Grok 4.7 (500k)'
+    );
   });
 
   it('resolves an unset value on a Codex-only board', (t) => {
-    assert.equal(gearValue(openPanel(t), { models: [...catalogFor('codex')] }), 'Astra 6.3 (258k)');
+    assert.equal(
+      defaultValue(openPanel(t), { models: [...catalogFor('codex')] }),
+      'Astra 6.3 (258k)'
+    );
   });
 
   /** With no list there is nothing to resolve against, and the row will not
    *  invent a name — `default` is what it falls back to saying. */
   it('reads default when nothing is set and no list arrived', (t) => {
-    assert.equal(gearValue(openPanel(t), { models: [] }), 'default');
+    assert.equal(defaultValue(openPanel(t), { models: [] }), 'default');
   });
 
   /** A lone pill posts what a pill of a two-window row posts: the pair. Its row
    *  offers no choice, and that is not a reason to send half a pick. */
   it('posts the picked model and its window', (t) => {
     const p = openPanel(t);
-    pick(gearFly(p), 'Haiku').click();
+    pick(defaultFly(p), 'Haiku').click();
     assert.deepEqual(p.posted.at(-1), { type: 'setModel', model: 'haiku', window: 200_000 });
   });
 
@@ -92,12 +159,12 @@ describe('the default model row', () => {
    *  same on both, so the window is the only thing telling the messages apart. */
   it('posts the window the pressed pill stands for', (t) => {
     const p = openPanel(t);
-    pick(gearFly(p), 'Opus', '200k').click();
+    pick(defaultFly(p), 'Opus', '200k').click();
     assert.deepEqual(p.posted.at(-1), { type: 'setModel', model: 'opus', window: 200_000 });
   });
 
   /**
-   * The typed-id footer, which is the gear's alone: this is the surface a model
+   * The typed-id footer, which is the default model picker’s alone: this is the surface a model
    * the catalog has not got can be named on, and the draft's menu is picked
    * from rather than typed into.
    *
@@ -108,7 +175,7 @@ describe('the default model row', () => {
    */
   it('keeps the way to a model the catalog has not got', (t) => {
     const p = openPanel(t);
-    const fly = gearFly(p);
+    const fly = defaultFly(p);
     const foot = fly.lastElementChild;
     assert.equal(foot?.className, 'ffoot');
     assert.equal(foot?.textContent, 'Enter an id…');
@@ -125,7 +192,7 @@ describe('the default model row', () => {
    *  setting, so an empty field would be a way to do it by accident. */
   it('posts nothing for an empty field', (t) => {
     const p = openPanel(t);
-    const fly = gearFly(p);
+    const fly = defaultFly(p);
     fly.querySelector<HTMLElement>('.fbtn')?.click();
     const field = fly.querySelector<HTMLInputElement>('.ffoot input');
     field?.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -139,7 +206,7 @@ describe('the default model row', () => {
 describe('the default effort row', () => {
   const settings = (p: Panel, over: Partial<StateMessage> = {}): HTMLElement => {
     p.push(stateMessage([groupView()], { models: EFFORT_MODELS, model: 'opus', ...over }));
-    return openSettings(p);
+    return openAgents(p);
   };
 
   const effortRow = (p: Panel, over: Partial<StateMessage> = {}): HTMLElement =>
@@ -277,29 +344,17 @@ describe('the default effort row', () => {
   });
 });
 
-/**
- * The settings menu scrolls when the window is too short to hold it
- * (`.smenu:not(.accts)`, css/tickets.ts), and a flyout drilled out of one of its
- * rows is `position: fixed` — placed once, in viewport coordinates, and blind to
- * the scroll that moves the row out from under it. So the scroll shuts it.
- *
- * jsdom lays nothing out and scrolls nothing, so what these drive is the
- * listener rather than the overflow: a `scroll` event on the menu is what a
- * wheel over a real one produces, and the flyout's answer to it is the whole
- * behaviour. Whether the menu can scroll at all is a question only a real
- * engine answers, and the figure it answered with is in the rule's own comment.
- */
-describe('a scroll of the settings menu', () => {
+describe('a scroll of Agents settings', () => {
   it('shuts the flyout standing open over it', (t) => {
     const p = openPanel(t);
     p.push(stateMessage([groupView()], { models: MODELS }));
-    const menu = openSettings(p);
+    const menu = openAgents(p);
     switchRow(menu, 'Default model').click();
     assert.ok(
       p.window.document.querySelector('.fmenu.fly:not([hidden])'),
       'the model row opened no flyout'
     );
-    menu.querySelector('#settings-model')?.dispatchEvent(new p.window.Event('scroll'));
+    menu.querySelector('.bddetail')?.dispatchEvent(new p.window.Event('scroll'));
     assert.ok(
       !p.window.document.querySelector('.fmenu.fly:not([hidden])'),
       'the flyout stayed open under a scroll'
@@ -314,14 +369,14 @@ describe('a scroll of the settings menu', () => {
   it('leaves the menu it scrolled standing, however often the flyout was opened', (t) => {
     const p = openPanel(t);
     p.push(stateMessage([groupView()], { models: MODELS }));
-    const menu = openSettings(p);
+    const menu = openAgents(p);
     for (let i = 0; i < 4; i++) {
       const row = switchRow(menu, 'Default model');
       row.click();
       row.click();
     }
     switchRow(menu, 'Default model').click();
-    menu.querySelector('#settings-model')?.dispatchEvent(new p.window.Event('scroll'));
+    menu.querySelector('.bddetail')?.dispatchEvent(new p.window.Event('scroll'));
     assert.ok(
       !p.window.document.querySelector('.fmenu.fly:not([hidden])'),
       'the flyout stayed open under a scroll'
@@ -335,10 +390,10 @@ describe('a scroll of the settings menu', () => {
   it('closes nothing when no flyout is open', (t) => {
     const p = openPanel(t);
     p.push(stateMessage([groupView()], { models: MODELS }));
-    const menu = openSettings(p);
+    const menu = openAgents(p);
     switchRow(menu, 'Default model').click();
     switchRow(menu, 'Default model').click();
-    menu.querySelector('#settings-model')?.dispatchEvent(new p.window.Event('scroll'));
+    menu.querySelector('.bddetail')?.dispatchEvent(new p.window.Event('scroll'));
     assert.ok(!menu.hidden, 'the scroll closed the menu it was scrolling');
   });
 });

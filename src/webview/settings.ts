@@ -14,7 +14,6 @@ const dialog = dom.$('settings') as HTMLDialogElement;
 const categories = [
   { id: 'general', label: 'General', icon: 'sliders' },
   { id: 'accounts', label: 'Accounts', icon: 'terminal' },
-  { id: 'model', label: 'Model', icon: 'cpu' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'report', label: 'Report', icon: 'flag' },
   { id: 'changelog', label: 'Changelog', icon: 'notes' },
@@ -189,7 +188,6 @@ export function render(): void {
   const signatures: Record<Category, unknown> = {
     general: [s.soundLevel, s.devServers, s.mascot],
     accounts: s.accounts,
-    model: [s.models, s.model, s.contextWindow, s.efforts],
     appearance: s.theme,
     report: surveyPending(),
     changelog: document.body.dataset.version,
@@ -256,27 +254,6 @@ function pageBody(category: Category): HTMLElement[] {
       ];
     case 'accounts':
       return accountSettings();
-    case 'model':
-      return [
-        ...lead('Model', 'Defaults for the sessions you open.'),
-        dom.el('h2', null, 'Session defaults'),
-        dom.el(
-          'p',
-          'settings-detail',
-          'Choose a model and its starting effort. Sessions already running keep their current model.'
-        ),
-        controls.modelDefaults(),
-        dom.el(
-          'p',
-          'settings-detail',
-          'Each model remembers its own effort. It also applies when you resume a session on that model.'
-        ),
-        dom.el(
-          'p',
-          'settings-note',
-          'These defaults apply to sessions you open here. A session started by another agent uses its own launch settings.'
-        )
-      ];
     case 'appearance':
       return [
         dom.el('h1', null, 'Appearance'),

@@ -239,15 +239,12 @@ describe('the bottom drawer', () => {
     assert.equal(p.window.document.querySelector('#bottomhub .rsw, #bottomhub .bedit'), null);
   });
 
-  // S8
-  it('never opens on an empty machine, which keeps its lone New workflow', (t) => {
+  it('opens with just the creation row on an empty machine', (t) => {
     const p = open(t, []);
-    assert.equal(handle(p), null);
-    assert.equal(
-      p.window.document.querySelector('#bottomhub .fpill')?.textContent,
-      '+ New workflow'
-    );
-    assert.ok(sheet(p)?.hidden);
+    handle(p)?.click();
+    assert.equal(sheet(p)?.hidden, false);
+    assert.equal(sheet(p)?.querySelector('.wsrow'), null);
+    assert.ok(sheet(p)?.querySelector('.wsnew'));
   });
 
   it('shuts on Esc and on a press past it on the board', (t) => {

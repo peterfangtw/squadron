@@ -259,13 +259,12 @@ export async function refreshUsage(panel: AuthHost): Promise<UsageByBrand> {
 export type { McpBoard };
 
 /**
- * The MCP sheet for the wire: what the repos (and each brand's user config)
+ * MCP servers for Agents: what the repos (and each brand's user config)
  * list, and which of those each brand's store says are unauthenticated.
  *
  * File reads every `MCP_READ_MS` — `claude mcp list` / `grok mcp doctor`
- * spend a network round trip per server, which is not a thing to do behind
- * a footer. No readable config returns `undefined`, which draws the
- * accounts popover exactly as it was before MCP shipped.
+ * spend a network round trip per server when the reader opens MCP servers.
+ * No readable config returns `undefined` and Agents omits the row.
  */
 export async function refreshMcpIfDue(panel: AuthHost, board: McpBoard): Promise<void> {
   // **`done` is the one phase this pass must not read over.** `mcpView` drops a

@@ -74,12 +74,10 @@ export const css = /* css */ `
     padding: 10px 13px; border-top: 1px solid var(--av-menu-border);
   }
   .asfoot:empty, .asfoot[hidden] { display: none; }
-  #cscrim, #mscrim { padding: var(--settings-top) 16px 16px; }
-  #cscrim .asheet, #mscrim .asheet {
+  #cscrim { padding: var(--settings-top) 16px 16px; }
+  #cscrim .asheet {
     box-sizing: border-box; max-height: 100%; display: flex; flex-direction: column; color: var(--av-menu-fg);
   }
-  #mscrim .ashead { flex: none; }
-  #mscrim .asbody { min-height: 0; }
   #cscrim .ashead, #cscrim .asfoot, #cscrim .ax { flex-shrink: 0; }
   #cscrim .ashead b { overflow-wrap: anywhere; }
   #cscrim .asbody { overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
@@ -187,42 +185,49 @@ export const css = /* css */ `
                font-family: var(--vscode-editor-font-family, monospace); font-size: var(--av-fs-sm); }
   #gscrim .asfoot { justify-content: space-between; }
   #gscrim .asfoot .grp { display: flex; gap: 7px; }
-  #mscrim .mchead, #mscrim .srow {
+  .mcp-body .mchead, .mcp-body .srow {
     display: grid;
     grid-template-columns: minmax(155px, 1.6fr) repeat(var(--mcp-brands, 3), minmax(82px, 1fr));
   }
-  #mscrim .mchead {
+  .mcp-body .mchead {
     min-height: 28px; align-items: center; color: var(--av-fg-3);
     border-bottom: 1px solid var(--av-menu-border);
   }
-  #mscrim .mcsrv {
+  .mcp-body .mcsrv {
     padding-left: 5px; font-size: 9.5px; text-transform: uppercase; letter-spacing: .07em;
   }
-  #mscrim .mcbrand {
+  .mcp-body .mcbrand {
     min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px;
     font-size: var(--av-fs-sm);
   }
-  #mscrim .mcbrand .bmwrap, #mscrim .mcbrand .bmwrap svg {
+  .mcp-body .mcbrand .bmwrap, .mcp-body .mcbrand .bmwrap svg {
     width: 14px; height: 14px; display: block;
   }
-  #mscrim .srow { min-height: 49px; border-bottom: 1px solid #ffffff0a; }
-  #mscrim .srow:last-child { border-bottom: none; }
-  #mscrim .sidentity {
+  .mcp-body .srow { min-height: 49px; border-bottom: 1px solid #ffffff0a; }
+  .mcp-body .srow:last-child { border-bottom: none; }
+  .mcp-body .sidentity {
     min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 5px;
   }
-  #mscrim .srow .mark {
+  .mcp-body .srow .mark {
     width: 18px; height: 18px; display: grid; place-items: center; flex: none;
   }
-  #mscrim .srow .mark svg, #mscrim .srow .mcpmark, #mscrim .srow .mcpmark svg {
+  .mcp-body .srow .mark svg, .mcp-body .srow .mcpmark, .mcp-body .srow .mcpmark svg {
     width: 18px; height: 18px; display: block;
   }
-  #mscrim .smeta { min-width: 0; }
-  #mscrim .srow .who {
+  .mcp-body .smeta { min-width: 0; }
+  .mcp-body .srow .who {
     font-size: var(--av-fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  #mscrim .srow .host {
+  .mcp-body .srow .host {
     font-size: var(--av-fs-sm); color: var(--av-fg-3); margin-top: 1px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  @container (max-width: 490px) {
+    .mcp-body .mchead, .mcp-body .bcell.absent, .mcp-body .rpath { display: none; }
+    .mcp-body .srow { display: block; }
+    .mcp-body .bcell { flex-direction: row; flex-wrap: wrap; gap: 6px; min-height: 36px; border-left: 0; }
+    .mcp-body .bcell .bn { display: block; margin-right: auto; font-size: var(--av-fs-md); }
+    .mcp-body .ba { min-width: 76px; }
   }
   /* The sheet cut into repo sections (mockups/mcp-by-repo.html, direction A).
 

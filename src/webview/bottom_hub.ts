@@ -1,5 +1,5 @@
 import { el } from './dom';
-import { heldOpen, paintIfChanged, morph } from './kit';
+import { morph } from './kit';
 import * as bottomDrawerModes from './bottom_drawer_modes';
 import * as overflow from './bottom_hub_overflow';
 import * as bottomDrawer from './bottom_drawer';
@@ -12,29 +12,12 @@ import * as routines from './routines_mode';
 
 export function render(): void {
   const board = document.getElementById('board');
-  const bar = document.getElementById('bottomhub');
-  if (!board || (bar && heldOpen(bar))) return;
-  const next = bar ?? el('div');
-  if (!bar) next.id = 'bottomhub';
-  // Replacing a button between mousedown and mouseup drops its click.
-  const sig = bottomDrawerModes
-    .modes()
-    .flatMap((mode) => (ui.ready && mode.available && mode.empty?.() ? [mode.id] : []))
-    .join('\n');
-  paintIfChanged(next, `${ui.ready}:${sig}`, () => {
-    next.replaceChildren(
-      ...bottomDrawerModes.modes().map((mode) => {
-        if (!mode.available) return word(mode);
-        if (ui.ready && mode.empty?.()) {
-          const instead = mode.emptyWord?.();
-          if (instead) return instead;
-        }
-        return word(mode);
-      })
-    );
-  });
+  if (!board || document.getElementById('bottomhub')) return;
+  const bar = el('div');
+  bar.id = 'bottomhub';
+  bar.append(...bottomDrawerModes.modes().map(word));
   // The ask layer must cover the bar as well as the rest of the board.
-  if (!bar) board.insertBefore(next, document.getElementById('scrim'));
+  board.insertBefore(bar, document.getElementById('scrim'));
   board.classList.add('hasbar');
 }
 
@@ -55,7 +38,7 @@ function word(mode: bottomDrawerModes.DrawerMode): HTMLElement {
     dot.setAttribute('aria-hidden', 'true');
     button.append(dot);
   }
-  if (mode.id === 'agents') {
+  if (mode.id === 'agents' || mode.badge === 'due') {
     const count = el('span', 'waiting-count');
     count.hidden = true;
     button.append(count);
@@ -84,6 +67,8 @@ export function syncBarWord(mode: bottomDrawerModes.DrawerMode): void {
       ? ui.state.groups.flatMap((group) => group.sessions).filter(blocked).length
       : 0;
   attribute(button, 'aria-busy', String(!ui.ready));
+  if (mode.id === 'agents') syncWaitingCount(button, waiting);
+  if (mode.badge === 'due') syncWaitingCount(button, state.count ?? 0);
   const count = button.querySelector('.num');
   const value = ui.ready ? String(state.count ?? 0) : '…';
   if (count && count.textContent !== value) {
@@ -105,6 +90,18 @@ export function syncBarWord(mode: bottomDrawerModes.DrawerMode): void {
   attribute(button, 'data-tip-head', rows ? mode.title : undefined);
   attribute(button, 'data-tip-rows', rows);
   attribute(button, 'aria-expanded', String(bottomDrawer.isModeOpen(mode.id)));
+}
+
+function syncWaitingCount(button: HTMLElement, value: number): void {
+  const count = button.querySelector<HTMLElement>('.waiting-count');
+  if (!count) return;
+  const text = value ? String(value) : '';
+  if (count.textContent !== text) {
+    count.textContent = text;
+    count.hidden = value === 0;
+    button.classList.toggle('needs-input', value > 0);
+  }
+  if (value) warningInk.sync(count);
 }
 
 function attribute(node: HTMLElement, name: string, value: string | undefined): void {
@@ -216,12 +213,6 @@ function syncWaiting(bar: HTMLElement, board: HTMLElement): boolean {
   const changed = signature !== waitingStack.signature;
   if (changed) {
     const focused = document.activeElement;
-    const count = trigger.querySelector<HTMLElement>('.waiting-count');
-    if (count) {
-      count.hidden = waiting.length === 0;
-      count.textContent = waiting.length ? String(waiting.length) : '';
-    }
-    trigger.classList.toggle('needs-input', waiting.length > 0);
     morph(
       stack,
       waiting.map((session) => {
@@ -247,10 +238,6 @@ function syncWaiting(bar: HTMLElement, board: HTMLElement): boolean {
     )
       trigger.focus();
     waitingStack.signature = signature;
-  }
-  if (waiting.length) {
-    const count = trigger.querySelector<HTMLElement>('.waiting-count');
-    if (count) warningInk.sync(count);
   }
   controls.refresh();
   return changed;

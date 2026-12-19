@@ -42,8 +42,9 @@ describe('the Orchestration toggle', () => {
       [...dialog.querySelectorAll(`#settings-${id} .mrow`)].map(switchLabel);
     assert.deepEqual(labels('general'), ['Sound', 'Dev servers', 'Mascot']);
     assert.equal(dialog.querySelector('#settings-agents'), null);
-    assert.deepEqual(labels('model'), ['Default model']);
-    assert.deepEqual([...openAgents(p).querySelectorAll('.bdlist .mrow')].map(switchLabel), [
+    assert.equal(dialog.querySelector('#settings-model'), null);
+    assert.deepEqual([...openAgents(p).querySelectorAll('.bddetail .mrow')].map(switchLabel), [
+      'Default model',
       'Orchestration',
       'Skip permissions',
       'Execution capture'

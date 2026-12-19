@@ -90,8 +90,6 @@ describe('the list nav bar', () => {
     // terms, and its own backdrop rather than the ask's — that one is
     // `question.ts`'s, down to the click that dismisses it. The run picker is a
     // third layer on the same terms, with a third backdrop for the same reason.
-    // The bottom hub is always present now: empty machine is + New for first create;
-    // with workflows it is the arming capsule. Inserted before #scrim.
     assert.deepEqual(
       [...(board?.children ?? [])].map((n) => n.id),
       [

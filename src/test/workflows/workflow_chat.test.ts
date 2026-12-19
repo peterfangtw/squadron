@@ -109,6 +109,29 @@ describe('workflow UI in chat (lifecycle)', () => {
     workflow: { label: 'plan→build→review', step: { label: 'Build', tone: 'working' } }
   });
 
+  it('keeps actions inside the workflow control and restores the picker after clearing', (t) => {
+    const p = open(t);
+    const control = () => p.window.document.querySelector('#wattach > .workflow-control');
+    push(p, { ...running, status: 'idle' });
+    assert.ok(control()?.querySelector('.wretry'));
+    assert.ok(control()?.querySelector('.wcancel'));
+    assert.match(chip(p)?.dataset.tipRows ?? '', /Build/);
+    wcancel(p)?.click();
+    assert.ok(control()?.querySelector('.wask'));
+    assert.equal(control()?.querySelectorAll('.act').length, 2);
+    assert.equal(p.window.document.activeElement?.textContent, 'Keep');
+    answer(p, 'Keep');
+    assert.equal(p.window.document.activeElement, wcancel(p));
+    push(p, { ...running, status: 'waiting' });
+    assert.ok(control()?.querySelector('.waiting'));
+    assert.equal(control()?.querySelector('.wretry'), null);
+    wcancel(p)?.click();
+    answer(p, 'Cancel run');
+    push(p, threadView({ pid: 101 }));
+    assert.ok(p.window.document.querySelector('#wattach .fpill'));
+    assert.equal(control(), null);
+  });
+
   it('hands an armed workflow to independently published progress and updates its open rail', (t) => {
     const p = open(t);
     attach(p, 'plan→build→review');

@@ -1,10 +1,10 @@
 /** Composer, ask layer, resume picker, permission dialogs, inline attach pills. */
 
 export const css = /* css */ `
-  #composer .compose-writing { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-height: 29px; }
-  #composer .compose-writing .inputwrap { flex: 1 1 90px; min-width: 0; }
+  #composer .compose-writing { display: grid; grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(29px, auto); align-items: center; gap: 3px; }
   .compose-writing:has(#reply-suggestions:not([hidden])) .hintkeys { display: none; }
-  #reply-suggestions:not([hidden]) { display: contents; }
+  #reply-suggestions:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   #reply-suggestions button {
     max-width: 100%; min-height: 25px; padding: 2px 9px; border-radius: 999px;
     color: var(--av-fg); background: var(--av-lift);
@@ -786,64 +786,52 @@ export const css = /* css */ `
   .qcancel:hover { color: var(--av-fg-2); border-color: var(--av-border); }
   .qrow .qcancel { margin-left: auto; }
   #blocked { font-size: var(--av-fs-md); opacity: .75; color: var(--av-orange); }
-  /*
-   * Workflow slot (#wattach): Attach, armed chip, or live observe. Armed and
-   * live share .wflow (same box); mode is tint + lead + trail. Never full-bleed
-   * strip (fought the held queue).
-   *
-   * Exclusive only while the run is **working**: a finished chip keeps its box
-   * and Attach comes back beside it, so the row can hold two and wraps rather
-   * than clipping. The × beside the chip and the confirm it opens are below.
-   */
-  .compose-selectors { display: flex; align-items: flex-start; gap: 5px; }
+  .compose-selectors { display: flex; align-items: flex-start; gap: 6px; }
   .compose-selectors:not(:has(> :not(:empty))) { display: none; }
-  #composer .compose-selectors .fpill, #wattach .armed {
-    min-height: 28px; padding: 0 4px; gap: 5px; border-radius: 5px;
+  .compose-selectors .fwrap, .workflow-control {
+    display: inline-flex; align-items: center; box-sizing: border-box; min-width: 0;
+    max-width: 100%; min-height: 28px; border: 1px solid var(--av-border); border-radius: 6px;
+    font-size: var(--av-fs-md);
+  }
+  #composer .compose-selectors .fpill {
+    min-width: 0; max-width: 100%; min-height: 26px; padding: 0 7px; gap: 5px;
     background: transparent; border: 0; color: var(--av-fg);
   }
+  .compose-selectors .fwrap:has(.icon), #wattach .armed { background: var(--av-card); }
   #composer .compose-selectors .fpill:is(:hover, [aria-expanded="true"]) { background: var(--av-hover); }
   #composer .compose-selectors .fpill:disabled { cursor: default; color: var(--av-fg-3); }
   .compose-selectors svg { color: var(--av-link); flex: none; }
   .compose-selectors .sarr:empty { display: none; }
-  #join-family:not(:empty) + #wattach:not(:empty) {
-    padding-left: 6px;
-    background: linear-gradient(var(--av-border) 0 0) left 7px / 1px 14px no-repeat;
-  }
-  .compose-selectors #join-family { max-width: 46%; }
+  .compose-selectors #join-family { max-width: min(42%, 216px); }
   .compose-selectors #wattach { flex: 1; }
+  #wattach .armed { padding-right: 0; gap: 4px; }
   #wattach .armed .lead { width: 24px; }
   #wattach .armed .peek { opacity: 1; }
   #wattach .armed .peek[aria-expanded="true"] { background: var(--av-hover); }
   #wattach .wsteps { min-width: 0; overflow-wrap: anywhere; }
-  @container chat (max-width: 500px) {
-    .compose-selectors:has(.wflow, .wask) #join-family { max-width: 134px; }
+  @container chat (454px <= width <= 534px) {
+    .compose-selectors:has(.workflow-control) #join-family { max-width: calc(100% - 292px); }
+  }
+  @container chat (max-width: 453px) {
+    .compose-selectors { flex-wrap: wrap; }
+    .compose-selectors:has(.workflow-control, .armed) #join-family { max-width: min(100%, 250px); }
+    .compose-selectors:has(.workflow-control, .armed) #wattach { flex-basis: 100%; }
   }
   @container chat (max-width: 380px) {
-    .compose-selectors:has(.wflow, .wask) { flex-wrap: wrap; }
-    .compose-selectors:has(.wflow, .wask) #join-family { max-width: 100%; }
-    #join-family + #wattach:has(.wflow, .wask) { flex-basis: 100%; background: none; padding: 0; }
-    #join-family .fwrap .fpill svg { display: none; }
     #composer .formatbar { gap: 3px; }
     #composer .formatgroup { gap: 1px; }
     #composer .formatgroup + .formatgroup { padding-left: 3px; }
     #composer .hintlabel { overflow: hidden; text-overflow: ellipsis; }
   }
   #wattach, #join-family { min-width: 0; max-width: 100%; }
-  .compose-selectors .fwrap, .compose-selectors .fpill { min-width: 0; max-width: 100%; }
-  #join-family .fwrap { align-items: center; gap: 2px; }
-  #join-family .icon { flex: none; width: 24px; height: 24px; }
   .compose-selectors .fpill .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #join-family .unavailable { color: var(--vscode-errorForeground); }
   :is(#wattach, .compose-workflow) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   :is(#wattach, .compose-workflow):empty { display: none; }
 
-  /* button reset: live chip is a real control (drawer toggle) sharing .wflow.
-     Family and weight only — the font shorthand also reset the size, and being the
-     more specific selector it beat .wflow's own, so the live chip drew at the
-     body's 14px while the armed one beside it drew at 12. */
   button.wflow { font-family: inherit; font-weight: inherit;
                  text-align: left; cursor: pointer; }
-  .wflow { display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  :is(.wflow, .workflow-applying) { display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
            box-sizing: border-box; min-width: 0; min-height: 28px;
            padding: 0 8px 0 6px; border-radius: 6px; font-size: var(--av-fs-md);
            color: var(--av-fg-2); background: var(--av-card);
@@ -856,15 +844,11 @@ export const css = /* css */ `
                  display: inline-flex; align-items: center; justify-content: center; }
   .wflow .lead .gem { width: 6px; height: 6px; border-radius: 50%;
                       background: var(--st, var(--av-border)); }
-  .wflow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  :is(.wflow, .workflow-applying) .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
                min-width: 0; max-width: 260px; }
   .wflow .meta { flex: none; color: var(--av-fg-3); font-variant-numeric: tabular-nums; }
-  .wflow .verb { font-weight: 600; flex: none; color: var(--av-fg); }
-  /* Shrinkable, not fixed: a step label is the longest thing on the chip and
-     the last one on it, so at 110px fixed it was clipped by its own cap while
-     the composer beside it was half empty. Wide cap plus a shrink lets the
-     chip's own max-width do the clamping, and the ellipsis land inside it. */
-  .wflow .sname { flex: 0 1 auto; min-width: 0; max-width: 240px;
+  :is(.wflow, .workflow-applying) .verb { font-weight: 600; flex: none; color: var(--av-fg); }
+  .wflow .sname { flex: 0 1 auto; min-width: 0; max-width: 124px;
                   overflow: hidden; text-overflow: ellipsis;
                   white-space: nowrap; color: var(--av-fg-3); font-size: var(--av-fs-sm);
                   font-weight: 500; }
@@ -873,72 +857,39 @@ export const css = /* css */ `
   .wflow .sname.working { color: var(--av-fg); }
   .wflow .sname.done { color: var(--av-green); }
 
-  /* The four states, ghosted. Each was a tint of its hue mixed into the card
-     under a border mixed with --av-border, and the amber one was what sent the
-     whole recipe back for another look: it dimmed the text riding on it and
-     came out muddy rather than warm.
-
-     Two things changed. The mix is gone — accent border, accent gem, accent
-     verb, and nothing between the words and what is behind them. And the fill
-     is transparent rather than --av-card, which is not the same thing here:
-     #wattach sits on the dock, which paints --av-bg, so "no tint" written as
-     --av-card was still a faint box. A ghost removes the box.
-
-     The border stops being mixed with --av-border too. A 42–48% mix of an
-     accent measured 2.00–3.22:1 against its neighbours in every palette, under
-     SC 1.4.11's 3:1 — the boundary was the part of this chip that least
-     carried its own state. At full strength it is 4.66–10.99:1.
-
-     What it costs: no mass. The four states are four outlines that differ by
-     hue alone, so at the edge of vision a waiting chip no longer has a shape
-     of its own. Seven treatments, measured in six palettes, and why this one:
-     docs/mockups/amber-states.html §5–6. */
-  .wflow:is(.running, .paused, .waiting, .done) {
-    color: var(--av-fg); background: transparent; border-color: var(--st); }
-  .wflow:is(.running, .paused, .waiting, .done) .verb { color: var(--st); }
-  .wflow.running { --st: var(--av-blue); }
-  .wflow.paused { --st: var(--av-fg-3); }
-  .wflow.waiting { --st: var(--av-orange); }
-  .wflow.done { --st: var(--av-green); }
+  .workflow-control {
+    container: workflow / inline-size; width: 396px; --st: var(--av-blue);
+    border-color: var(--st); color: var(--av-fg);
+    background: color-mix(in srgb, var(--st) 6%, transparent);
+  }
+  .workflow-control:has(.paused, .waiting) { --st: var(--av-orange); }
+  .workflow-control:has(.done.wflow) { --st: var(--av-green); }
+  .workflow-control:has(.wask) { --st: var(--av-warn-border); }
+  .workflow-control .wflow.live, .workflow-control .wask {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1;
+    min-height: 26px; padding: 0 7px; color: inherit; background: transparent; border: 0;
+  }
+  .workflow-control .verb, .workflow-control .q { flex: none; color: var(--st); font-weight: 600; }
+  .workflow-control .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .workflow-control .wask .sname, .workflow-control .paused .sname { display: none; }
+  @container workflow (width < 349px) {
+    .wflow.live .sname { display: none; }
+  }
+  @container workflow (min-width: 349px) {
+    .wflow.live:not(.paused) .nm { flex: none; max-width: 130px; }
+  }
+  @container workflow (max-width: 265px) {
+    .workflow-control .wflow.live { padding: 0 4px; gap: 3px; }
+    #wattach .workflow-control .wretry { padding: 0 5px; font-size: var(--av-fs-sm); }
+  }
   .wflow.waiting .lead .gem { animation: wflow-pulse 1.1s ease-in-out infinite; }
   @keyframes wflow-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
   @media (prefers-reduced-motion: reduce) {
     .wflow.waiting .lead .gem { animation: none; }
   }
 
-  /* The live chip's × is a **sibling** of the chip, not a trail control inside
-     it: the chip is the button that opens the drawer, and a button nested in a
-     button is broken out by the parser. It borrows .drop's box so the two ×s in
-     this slot are the same size and the same 24 hit target. */
-  :is(#wattach, .compose-workflow) .wcancel { opacity: .5; }
-  :is(#wattach, .compose-workflow) .wcancel:hover { opacity: 1; color: var(--av-red); }
-
-  /* The confirm, standing where the chip was — the bottom drawer's shape, on one row.
-     .wask is paint only; the two buttons beside it are what is pressed. */
-  :is(#wattach, .compose-workflow) .wask { display: inline-flex; align-items: center; gap: 5px;
-                   min-width: 0; max-width: 100%; min-height: 28px;
-                   font-size: var(--av-fs-md); color: var(--av-fg); }
-  /* --av-warn-border rather than --av-red: it is what the sheet's own delete
-     confirm spends, and what makes the two read as one gesture. */
-  :is(#wattach, .compose-workflow) .wask .q { flex: none; font-weight: 600; color: var(--av-warn-border); }
-  /* Its own, because .wflow's version is scoped to the chip box this replaces. */
-  :is(#wattach, .compose-workflow) .wask .nm { overflow: hidden; text-overflow: ellipsis;
-                       white-space: nowrap; min-width: 0; max-width: 200px; }
-  :is(#wattach, .compose-workflow) .wask .sname { flex: 0 1 auto; min-width: 0; max-width: 200px;
-                          overflow: hidden; text-overflow: ellipsis;
-                          white-space: nowrap; color: var(--av-fg-3);
-                          font-size: var(--av-fs-sm); font-weight: 500; }
-  :is(#wattach, .compose-workflow) .wask .sname::before { content: '·'; margin-right: 5px;
-                                  color: var(--av-fg-3); font-weight: 400; }
-  :is(#wattach, .compose-workflow) .wask .sname.working { color: var(--av-fg); }
-  :is(#wattach, .compose-workflow) .wask .sname.done { color: var(--av-green); }
-  /* Both answers are real buttons, and the destructive one wears the colour. */
-  :is(#wattach, .compose-workflow) .act.fbtn { flex: none; padding: 3px 10px; font-size: var(--av-fs-md); }
-  :is(#wattach, .compose-workflow) .act.fbtn.danger { color: var(--av-warn-border);
-                              border-color: var(--av-warn-border); }
-
   /* Trail / lead controls — 24 hit targets (armed peek, Edit, Retry, ×). */
-  :is(#wattach, .compose-workflow) .peek, :is(#wattach, .compose-workflow) .drop, :is(#wattach, .compose-workflow) .wedit, :is(#wattach, .compose-workflow) .wretry {
+  :is(#wattach, .compose-workflow) .peek, :is(#wattach, .compose-workflow) .drop, :is(#wattach, .compose-workflow) .wedit {
     cursor: pointer; opacity: .6; padding: 0; background: none; border: 0;
     color: inherit; font: inherit; border-radius: 4px;
     min-width: 24px; min-height: 24px;
@@ -946,25 +897,30 @@ export const css = /* css */ `
   }
   :is(#wattach, .compose-workflow) .wedit { opacity: .55; padding: 0 5px; min-width: 0;
                     font-size: var(--av-fs-sm); }
-  :is(#wattach, .compose-workflow) .peek:hover, :is(#wattach, .compose-workflow) .drop:hover, :is(#wattach, .compose-workflow) .wedit:hover,
-  :is(#wattach, .compose-workflow) .wretry:hover {
+  :is(#wattach, .compose-workflow) .peek:hover, :is(#wattach, .compose-workflow) .drop:hover, :is(#wattach, .compose-workflow) .wedit:hover {
     opacity: 1; background: var(--av-hover);
   }
   :is(#wattach, .compose-workflow) .wedit:hover { color: var(--av-link); }
-  /* Retry / Continue sits between the chip and the ×, and is the offer rather
-     than the ending — so it is the one outlined button in the slot, at full
-     contrast, where its neighbours are dimmed glyphs. */
-  :is(#wattach, .compose-workflow) .wretry { opacity: 1; padding: 0 9px; min-width: 0;
-                     font-size: var(--av-fs-sm); font-weight: 600;
-                     color: var(--av-fg); border: 1px solid var(--av-border);
-                     border-radius: 6px; }
-  :is(#wattach, .compose-workflow) .wretry:hover { color: var(--av-link); border-color: var(--av-link); }
+  #join-family .icon, #wattach .drop, #wattach .wretry, #wattach .act {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    min-width: 27px; min-height: 26px; padding: 0 8px; opacity: 1;
+    border: 0; border-left: 1px solid var(--av-border); border-radius: 0 5px 5px 0;
+    font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+    color: var(--av-fg); background: transparent;
+  }
+  #wattach .wretry, #wattach .act.danger {
+    border-radius: 0; color: var(--st);
+    background: color-mix(in srgb, var(--st) 8%, transparent);
+  }
+  #join-family .icon, #wattach .drop { padding: 0; color: var(--av-fg-2); font-size: var(--av-fs-lg); }
+  #join-family .icon::before { content: none; }
+  #join-family .icon:hover { box-shadow: none; }
+  #join-family .icon:hover, #wattach :is(.drop, .wretry, .act, .live):hover { background: var(--av-hover); }
+  #wattach .wcancel:hover { color: var(--av-red); }
 
   :is(#wattach, .compose-workflow) .wsteps { flex-basis: 100%; margin: 0; padding: 2px 0 0 22px;
                      font-size: var(--av-fs-md); color: var(--av-fg-2); }
   :is(#wattach, .compose-workflow) .wstep { line-height: 1.5; }
-  /* Composer is the panel bottom — menu opens upward (same trap as #bottomhub). */
-  :is(#wattach, .compose-workflow) .fmenu { top: auto; bottom: calc(100% + 6px); }
   /* One line at rest, growing with the text to ten, then scrolling.
      field-sizing sizes the box to its content and the two bounds clamp that,
      so no script measures anything. Ten leaves the thread the larger share
@@ -1105,8 +1061,6 @@ export const css = /* css */ `
   :is(#hintrow, .compose-footer, .reply-worker) .fpill .nm { overflow: hidden; text-overflow: ellipsis;
                         white-space: nowrap; min-width: 0; }
   :is(#hintrow, .compose-footer) .fpill:disabled { cursor: default; opacity: .72; color: var(--av-fg-3); }
-  /* Composer is the panel bottom — menu opens upward, same trap as #wattach
-     above and #bottomhub over the board. */
   :is(#hintrow, .compose-footer) .fmenu { top: auto; bottom: calc(100% + 6px); }
   .compose-submit { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
   #chat-handoff { width: 28px; height: 28px; }

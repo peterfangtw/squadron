@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   cardView,
   groupView,
+  modelView,
   openAgents,
   openPanel,
   openSettings,
@@ -43,7 +44,7 @@ function push(p: Panel, orchestrators: boolean): void {
 }
 
 const count = (drawer: HTMLElement): string | null | undefined =>
-  drawer.querySelector('.bddetail .column-head .summary')?.textContent;
+  drawer.querySelector('.bdlist .commands .d')?.textContent;
 const gated = (drawer: HTMLElement): HTMLElement => {
   const node = drawer.querySelector<HTMLElement>('.bddetail .group.gated');
   assert.ok(node, 'no With Orchestration group');
@@ -63,7 +64,7 @@ describe('Agents on the bottom hub', () => {
     const words = [...p.window.document.querySelectorAll('#bottomhub [data-drawer-mode]')].map(
       (b) => b.getAttribute('data-drawer-mode')
     );
-    assert.deepEqual(words, ['agents', 'routines', 'remote', 'warm', 'awake']);
+    assert.deepEqual(words, ['agents', 'workflows', 'routines', 'remote', 'warm', 'awake']);
   });
 
   it('lights its dot and says so while Orchestration is on', (t) => {
@@ -110,15 +111,28 @@ describe('the Agents drawer’s settings', () => {
     push(p, false);
     const drawer = openAgents(p);
     assert.equal(
-      drawer.querySelector('.bdlist .column-head .column-title')?.textContent,
+      drawer.querySelector('.bddetail .column-head .column-title')?.textContent,
       'Settings'
     );
-    assert.deepEqual([...drawer.querySelectorAll('.bdlist [role="switch"]')].map(switchLabel), [
+    assert.deepEqual([...drawer.querySelectorAll('.bddetail [role="switch"]')].map(switchLabel), [
       'Orchestration',
       'Skip permissions',
       'Execution capture'
     ]);
     assert.equal(drawer.querySelector('[data-key="agents:reply-settings"]'), null);
+    assert.equal(drawer.querySelector('.bdlist [role="switch"], .bdlist .dual-config'), null);
+    const settings = drawer.querySelector<HTMLButtonElement>('.bdlist [aria-current]');
+    assert.ok(settings);
+    assert.equal(switchLabel(settings), 'Settings');
+    openCommands(drawer);
+    const model = modelView();
+    p.push(stateMessage(board(), { models: [model], efforts: { [model.value]: 'high' } }));
+    assert.equal(settings.querySelector('.d')?.textContent, 'Opus 5.5 (1M) · high');
+    p.push(stateMessage(board(), { model: 'custom-id' }));
+    assert.equal(settings.querySelector('.d')?.textContent, 'custom-id');
+    settings.click();
+    assert.ok(drawer.querySelector('.bddetail .dual-config'));
+    assert.equal(settings.getAttribute('aria-current'), 'true');
   });
 
   it('opens reply settings in the detail column and returns to Commands', (t) => {
@@ -129,7 +143,7 @@ describe('the Agents drawer’s settings', () => {
     const row = drawer.querySelector<HTMLButtonElement>(
       '.bdlist [data-key="agents:reply-settings"]'
     );
-    assert.equal(title(), 'Commands');
+    assert.equal(title(), 'Settings');
     assert.ok(row, 'missing Reply suggestions row in Settings');
     assert.equal(row.textContent, 'Reply suggestions beta');
     assert.equal(drawer.querySelector('input[aria-label="Worker idle timeout"]'), null);
@@ -140,16 +154,14 @@ describe('the Agents drawer’s settings', () => {
     assert.equal(detail.contains(switchRow(drawer, 'Enable reply suggestions')), true);
     assert.deepEqual(p.posted, []);
 
-    const back = detail.querySelector<HTMLButtonElement>('[data-key="agents:back-to-commands"]');
-    assert.ok(back);
-    back.click();
+    openCommands(drawer);
     assert.equal(title(), 'Commands');
     assert.equal(row.getAttribute('aria-current'), null);
-    assert.equal(p.window.document.activeElement, row);
+    assert.equal(p.window.document.activeElement, drawer.querySelector('.commands'));
 
     openReplySettings(drawer);
     p.push(stateMessage(board()));
-    assert.equal(title(), 'Commands');
+    assert.equal(title(), 'Settings');
     assert.equal(drawer.contains(row), false);
   });
 
@@ -270,11 +282,19 @@ describe('the Agents drawer’s settings', () => {
   });
 });
 
+function openCommands(drawer: HTMLElement): void {
+  const button = drawer.querySelector<HTMLButtonElement>('.bdlist .commands');
+  assert.ok(button);
+  button.click();
+  assert.equal(button.getAttribute('aria-current'), 'true');
+}
+
 describe('the Agents drawer’s commands', () => {
   it('lists every verb under Always or With Orchestration', (t) => {
     const p = openPanel(t);
     push(p, false);
     const drawer = openAgents(p);
+    openCommands(drawer);
     assert.equal(
       drawer.querySelector('.bddetail .column-head .column-title')?.textContent,
       'Commands'
@@ -307,6 +327,7 @@ describe('the Agents drawer’s commands', () => {
     const p = openPanel(t);
     push(p, false);
     const drawer = openAgents(p);
+    openCommands(drawer);
     assert.equal(count(drawer), '2 of 13 available');
     assert.ok(gated(drawer).classList.contains('off'));
     const refusal = gated(drawer).querySelector('.refusal');
@@ -318,6 +339,7 @@ describe('the Agents drawer’s commands', () => {
     const p = openPanel(t);
     push(p, false);
     const drawer = openAgents(p);
+    openCommands(drawer);
     push(p, true);
     assert.equal(count(drawer), '13 of 13 available');
     assert.ok(!gated(drawer).classList.contains('off'));

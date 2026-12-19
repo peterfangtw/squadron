@@ -92,11 +92,10 @@ test.describe('settings modal', () => {
     const dialog = modal(p);
     assert.deepEqual(
       [...dialog.querySelectorAll('[role="tab"]')].map((item) => item.textContent),
-      ['General', 'Accounts', 'Model', 'Appearance', 'Report', 'Changelog', 'About']
+      ['General', 'Accounts', 'Appearance', 'Report', 'Changelog', 'About']
     );
     assert.equal(dialog.querySelectorAll('[role="tabpanel"]:not([hidden])').length, 1);
-    tab(dialog, 'Model');
-    assert.ok(dialog.querySelector('#settings-model:not([hidden]) .dual-config'));
+    assert.equal(dialog.querySelector('.dual-config'), null);
   });
 
   test.it('closes on Escape without posting a session action', (t) => {
@@ -191,37 +190,6 @@ test.describe('settings modal', () => {
   });
 
   test.it(
-    'keeps open model choices attached through a changed configuration and consumes one Escape',
-    (t) => {
-      const p = harness.openPanel(t);
-      const models = [
-        {
-          value: 'opus',
-          id: 'opus',
-          name: 'Opus',
-          brand: 'claude' as const,
-          efforts: [{ value: 'low' }, { value: 'high' }],
-          defaultEffort: 'low'
-        }
-      ];
-      p.push(harness.stateMessage([harness.groupView()], { models }));
-      const dialog = modal(p);
-      tab(dialog, 'Model');
-      harness.switchRow(dialog, 'Default model').click();
-      const choices = dialog.querySelector('.fmenu.fly:not([hidden])');
-      assert.ok(choices);
-      p.push(harness.stateMessage([harness.groupView()], { models, model: 'opus' }));
-      assert.equal(dialog.querySelector('.fmenu.fly:not([hidden])'), choices);
-      choices.dispatchEvent(
-        new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      );
-      assert.equal(dialog.open, true);
-      assert.equal(dialog.querySelector('.fmenu.fly:not([hidden])'), null);
-      assert.deepEqual(p.posted, []);
-    }
-  );
-
-  test.it(
     'restores setting focus after its host echo without exposing the busy session to Escape',
     (t) => {
       const p = harness.openThread(t, harness.threadView({ pid: 7, status: 'busy' }));
@@ -257,40 +225,6 @@ test.describe('settings modal', () => {
       p.posted.some((message) => message.type === 'interrupt'),
       false
     );
-  });
-
-  test.it('keeps a model-id edit open when Escape belongs to IME composition', (t) => {
-    const p = harness.openPanel(t);
-    p.push(harness.stateMessage([harness.groupView()]));
-    const dialog = modal(p);
-    tab(dialog, 'Model');
-    harness.switchRow(dialog, 'Default model').click();
-    dialog.querySelector<HTMLElement>('.fmenu.fly .ffoot .fbtn')?.click();
-    const input = dialog.querySelector<HTMLInputElement>('.fmenu.fly input');
-    assert.ok(input);
-    input.value = 'custom-model';
-    input.focus();
-    input.dispatchEvent(new p.window.CompositionEvent('compositionstart', { bubbles: true }));
-    for (const extra of [{ isComposing: true }, { keyCode: 229 }]) {
-      input.dispatchEvent(
-        new p.window.KeyboardEvent('keydown', {
-          key: 'Escape',
-          bubbles: true,
-          cancelable: true,
-          ...extra
-        })
-      );
-      assert.ok(dialog.querySelector('.fmenu.fly:not([hidden])'));
-      assert.equal(input.isConnected, true);
-      assert.equal(input.value, 'custom-model');
-    }
-    input.dispatchEvent(new p.window.CompositionEvent('compositionend', { bubbles: true }));
-    input.dispatchEvent(
-      new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-    );
-    assert.equal(dialog.querySelector('.fmenu.fly:not([hidden])'), null);
-    assert.equal(dialog.open, true);
-    assert.deepEqual(p.posted, []);
   });
 
   test.it('opens the survey and the issue form from Report', (t) => {

@@ -224,6 +224,36 @@ describe('a first send lands where it was seated', () => {
     assert.ok(first(p) !== seated, 'another card kept the draft’s seat');
   });
 
+  it('keeps the workflow name visible from submission until live progress takes over', (t) => {
+    const p = openPanel(t);
+    p.push(stateMessage(board(), extra));
+    newDraft(p, CWD);
+    attachWorkflow(p, 'plan→build→review');
+    const slot = p.window.document.getElementById('wattach')!;
+    const applying = () => {
+      assert.match(slot.textContent ?? '', /plan→build→review/);
+      assert.equal(slot.querySelector('button'), null);
+    };
+    enter(p);
+    applying();
+    answerOpen(p, 8, 8_000);
+    const push = (workflow?: ThreadView['workflow']) =>
+      p.push(
+        stateMessage(board([started]), {
+          ...extra,
+          thread: threadView({ pid: 8, startedAt: 8_000, owned: true, canSend: true, workflow })
+        })
+      );
+    push();
+    applying();
+    answerSend(p, { ok: true });
+    applying();
+    push({ label: 'plan→build→review', phase: 'running' });
+    assert.ok(slot.querySelector('.wflow.live'));
+    push();
+    assert.ok(slot.querySelector('.fpill'), 'dismissed progress must not revive a pending label');
+  });
+
   it('draws a workflow’s first send the same from seat to thread', (t) => {
     const p = openPanel(t);
     p.push(stateMessage(board(), extra));

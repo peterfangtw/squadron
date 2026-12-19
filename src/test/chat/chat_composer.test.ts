@@ -419,7 +419,7 @@ describe('the composer', () => {
     assert.equal(composerValue(p), 'An unrelated draft');
   });
 
-  it('places the pickers before formatting and replies beside the empty rich editor', (t) => {
+  it('places the pickers before formatting and replies above the empty rich editor', (t) => {
     const p = openThread(
       t,
       threadView({
@@ -430,7 +430,7 @@ describe('the composer', () => {
     assert.ok(doc.querySelector('#composer > .compose-selectors > #join-family + #wattach'));
     assert.ok(doc.querySelector('.compose-selectors + .shell > #formatbar'));
     const replies = doc.querySelector<HTMLElement>(
-      '.inputwrap:has(#input .ProseMirror) + #reply-suggestions'
+      '#reply-suggestions:has(+ .inputwrap #input .ProseMirror)'
     );
     assert.ok(replies && !replies.hidden);
     assert.equal(doc.querySelector('.hintlabel')?.textContent, 'Reply…');

@@ -129,6 +129,7 @@ function place(): void {
       height: document.documentElement.clientHeight
     },
     preferAlign: 'center',
+    preferBelow: true,
     gap: GAP,
     margin: LAYER_INSET
   });

@@ -148,7 +148,7 @@ if (process.argv.includes('--json-schema')) {
     send({
       type: 'result', subtype: 'success', is_error: false, num_turns: 2,
       terminal_reason: 'completed',
-      structured_output: { suggestions: ['Proceed with the proposal.'] }
+      structured_output: { suggestions: ['Proceed with the proposal.', 'Revise the timeline.', 'Walk me through the tradeoffs before we decide.'] }
     });
   });
 } else if (process.argv.includes('mcp')) {

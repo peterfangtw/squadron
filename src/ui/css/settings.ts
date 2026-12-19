@@ -9,7 +9,7 @@ export const css = /* css */ `
   }
   #settings[open] { display: flex; flex-direction: column; }
   #settings::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: var(--sheet-blur); }
-  #settings .ashead, #cscrim .ashead, #mscrim .ashead { flex: none; padding: 16px 20px; min-height: 62px; box-sizing: border-box; }
+  #settings .ashead, #cscrim .ashead { flex: none; padding: 16px 20px; min-height: 62px; box-sizing: border-box; }
   #settings .settings-symbol { display: grid; place-items: center; color: var(--av-muted); }
   #settings .settings-close {
     display: grid; place-items: center; width: 28px; height: 28px; padding: 6px;
@@ -52,18 +52,6 @@ export const css = /* css */ `
   #settings .mrow .tag { font-size: var(--av-fs-md); color: var(--av-muted); }
   #settings .mrow:last-child { border-bottom: none; }
   #settings .sw { margin-top: 2px; }
-  #settings .dual-config {
-    display: flex; margin: 16px 0 12px; border: 1px solid var(--av-input-border);
-    border-radius: 6px; background: var(--av-input-bg);
-  }
-  #settings .dual-config .mwrap { flex: 2; min-width: 0; }
-  #settings .dual-config .mwrap + .mwrap { flex: 1; border-left: 1px solid var(--av-input-border); }
-  #settings .dual-config .mrow { flex-direction: column; border: none; padding: 10px 12px; gap: 6px; }
-  #settings .dual-config .mrow .t { color: var(--av-muted); font-size: var(--av-fs-md); }
-  #settings .dual-config .mrow .d { display: none; }
-  #settings .dual-config .val { width: 100%; justify-content: space-between; color: var(--av-input-fg); }
-  #settings .mrow .val .into { border: 3.5px solid transparent; border-top-color: currentColor; border-bottom: none; }
-  #settings .settings-note { margin-top: 24px; padding: 14px 16px; border-radius: 5px; background: var(--av-bg); color: var(--av-muted); }
   #settings .chat-position { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 24px; }
   #settings .chat-position-options { display: grid; grid-template-columns: 1fr 1fr;
     background: var(--av-input-bg); color: var(--av-input-fg);

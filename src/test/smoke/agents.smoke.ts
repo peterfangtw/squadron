@@ -64,8 +64,8 @@ async function flip(want: boolean): Promise<void> {
   await waitSetting('squadron.orchestrators.enabled', want);
   // The pushed flag, not the flip: the count follows the host's answer.
   await sheet()
-    .locator('.bddetail .summary', { hasText: want ? '13 of 13 available' : '2 of 13 available' })
-    .waitFor({ timeout: 10_000 });
+    .locator('.bdlist .commands .d', { hasText: want ? '13 of 13 available' : '2 of 13 available' })
+    .waitFor({ state: 'attached', timeout: 10_000 });
 }
 
 boot.section('Agents on the bottom drawer, in the real IDE', () => {
@@ -76,6 +76,91 @@ boot.section('Agents on the bottom drawer, in the real IDE', () => {
   boot.step('the hub word opens the Agents drawer', async () => {
     await openAgents();
     assert.equal(await sheet().locator('#bottomdrawer-head .ttl').textContent(), 'Agents');
+  });
+
+  boot.step('keeps navigation in place when switching Agents sections', async () => {
+    await openAgents();
+    const settings = sheet().locator('.bdlist .settings');
+    await settings.click();
+    await detail().locator('.dual-config').waitFor();
+    const frame = await sheet().boundingBox();
+    const row = await settings.boundingBox();
+    assert.ok(frame && row);
+    await sheet().locator('.bdlist .commands').click();
+    await detail().locator('.group.gated').waitFor();
+    assert.deepEqual(await sheet().boundingBox(), frame);
+    assert.deepEqual(await settings.boundingBox(), row);
+    await settings.click();
+  });
+
+  boot.step('opens model and effort choices over Agents', async () => {
+    await openAgents();
+    const settings = sheet();
+    await sheet().locator('.bdlist .commands').click();
+    await detail().locator('.group.gated').waitFor();
+    await sheet().locator('.bdlist .settings').click();
+    await detail().locator('.dual-config').waitFor();
+    const row = settings.locator('.mrow', { hasText: 'Default model' });
+    await row.click();
+    const fly = boot.panel().locator('.fmenu.fly:not([hidden])');
+    await fly.waitFor({ state: 'visible', timeout: 20_000 });
+    const [flyBox, menuBox] = await Promise.all([fly.boundingBox(), settings.boundingBox()]);
+    assert.ok(flyBox && menuBox, 'the drawer and choices are on screen');
+    assert.ok(flyBox.x + flyBox.width > menuBox.x && flyBox.x < menuBox.x + menuBox.width);
+    assert.ok(flyBox.height > 0);
+    await fly.locator('.wp.on').click({ trial: true });
+    const pair = settings.locator('.dual-config .mrow');
+    assert.equal(await pair.count(), 2);
+    const first = await pair.nth(0).boundingBox();
+    const second = await pair.nth(1).boundingBox();
+    assert.ok(first && second && Math.abs(first.y - second.y) < 2, 'model and effort share a row');
+
+    // The pick states itself in one cue — a fill, no rail beside it — so a fill
+    // that fails to paint leaves a menu saying nothing about what is in force.
+    // Only a host can answer that: the value is a color-mix of a theme
+    // variable, and jsdom resolves neither.
+    //
+    // **On the pill, not the row.** Since shape B the model flyout draws one
+    // row per model and one `.wp` per window, and the tick that means "this
+    // start" is the pill's. No row here is `.pick` or `.on` any more — the row
+    // wears `.lit`, which is the same fill at 10% and is not what a reader
+    // reads a *pick* off. Same claim, at the scale the pick moved to.
+    //
+    // The setting is unset here, so the pill that is on is the one `''`
+    // resolves to — the first window of the first current model of the brand.
+    const painted = await fly.evaluate((menu) => {
+      const on = menu.querySelector('.wp.on');
+      const off = menu.querySelector('.wp:not(.on)');
+      if (!on || !off) return null;
+      const bg = (node: Element): string => getComputedStyle(node).backgroundColor;
+      return { on: bg(on), off: bg(off) };
+    });
+    assert.ok(painted, 'the flyout drew no picked window and unpicked window to compare');
+    assert.notEqual(
+      painted.on,
+      painted.off,
+      `the picked window paints ${painted.on}, as every other one does`
+    );
+    // The inverted case, which notEqual above cannot tell from the right one:
+    // a picked pill painting nothing while its neighbours paint something.
+    assert.ok(
+      !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(painted.on),
+      'the picked window paints no background at all'
+    );
+
+    // Shut without picking. Every row here writes a real model **and window**
+    // to the shared smoke profile — which the owned-session file then starts a
+    // session under, and which the draft cases below open their pill on.
+    // Escape keeps this case about placement, which is all it ever claimed to
+    // be.
+    await fly.press('Escape');
+    await fly.waitFor({ state: 'hidden', timeout: 10_000 });
+    assert.ok(await settings.isVisible(), 'Escape closes only the choices');
+    await pair.nth(1).click();
+    await fly.locator('.mitem.pick').first().waitFor({ state: 'visible' });
+    await fly.press('Escape');
+    await settings.locator('#bottomdrawer-close').click();
+    await settings.waitFor({ state: 'hidden', timeout: 10_000 });
   });
 
   boot.step('Orchestration flips through the host into settings.json', async () => {
@@ -101,17 +186,24 @@ boot.section('Agents on the bottom drawer, in the real IDE', () => {
       return;
     }
     try {
-      assert.equal(await detail().locator('.column-title').textContent(), 'Commands');
+      assert.equal(await detail().locator('.column-title').textContent(), 'Settings');
       await row.focus();
       await row.press('Enter');
-      const back = detail().getByRole('button', { name: 'Back to commands' });
-      await back.waitFor();
+      const commands = sheet().locator('.bdlist .commands');
+      await toggle.waitFor();
       const [rowBox, detailBox] = await Promise.all([row.boundingBox(), detail().boundingBox()]);
-      assert.ok(rowBox && detailBox && rowBox.x + rowBox.width <= detailBox.x);
-      assert.equal(await back.evaluate((node) => node === node.ownerDocument.activeElement), true);
-      await back.press('Space');
-      assert.equal(await detail().locator('.column-title').textContent(), 'Commands');
+      assert.ok(
+        rowBox &&
+          detailBox &&
+          (rowBox.x + rowBox.width <= detailBox.x || rowBox.y + rowBox.height <= detailBox.y)
+      );
       assert.equal(await row.evaluate((node) => node === node.ownerDocument.activeElement), true);
+      await commands.press('Space');
+      assert.equal(await detail().locator('.column-title').textContent(), 'Commands');
+      assert.equal(
+        await commands.evaluate((node) => node === node.ownerDocument.activeElement),
+        true
+      );
       await row.press('Enter');
       await toggle.click();
       await waitSetting(enabledKey, true);

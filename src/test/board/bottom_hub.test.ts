@@ -106,21 +106,15 @@ describe('the bottom hub', () => {
     });
   }
 
-  // Empty machine still shows chrome for first create (author-entry mock). The
-  // handle arrives only when there is a list for the sheet to draw.
-  it('shows + New when there are no workflows; the handle once there are', (t) => {
+  it('keeps the same Workflows button as workflows appear and disappear', (t) => {
     const p = openPanel(t);
     p.push(stateMessage(board()));
-    assert.ok($(p, '#bottomhub'), 'empty machine still has a bar for first create');
-    assert.match($(p, '#bottomhub')?.textContent ?? '', /\+ New workflow/);
-    assert.equal($(p, '#bottomhub .wmore'), null, 'nothing for a sheet to list yet');
-
+    const button = $(p, '#bottomhub .wmore');
+    assert.equal(button?.textContent, 'Workflows');
     p.push(stateMessage(board(), { workflows: WORKFLOWS }));
-    assert.match($(p, '#bottomhub')?.textContent ?? '', /Workflow/);
-    assert.ok($(p, '#bottomhub .wmore'), 'the handle once workflows exist');
-
+    assert.equal($(p, '#bottomhub .wmore'), button);
     p.push(stateMessage(board()));
-    assert.match($(p, '#bottomhub')?.textContent ?? '', /\+ New workflow/);
+    assert.equal($(p, '#bottomhub .wmore'), button);
   });
 
   // Applying is the composer's, so the bar offers nothing to apply, whatever
@@ -132,7 +126,7 @@ describe('the bottom hub', () => {
     p.push(stateMessage(owned(), { workflows: WORKFLOWS, thread: threadView({ pid: 5 }) }));
     assert.deepEqual(
       $$(p, '#bottomhub button:not([hidden])').map((b) => b.textContent),
-      ['Agents', 'Workflows', 'Routines 0', 'Remote', 'Warm 0', 'Keep-awake']
+      ['Agents', 'Workflows', 'Routines', 'Remote', 'Warm 0', 'Keep-awake']
     );
   });
 
@@ -147,12 +141,12 @@ describe('the bottom hub', () => {
     assert.ok($(p, '#bottomdrawer')?.hidden);
   });
 
-  it('keeps Warm, Remote, Agents and Keep-awake beside + New on an empty machine', (t) => {
+  it('keeps all six words on an empty machine', (t) => {
     const p = openPanel(t);
     p.push(stateMessage(board()));
     assert.deepEqual(
       $$(p, '#bottomhub button:not([hidden])').map((b) => b.textContent),
-      ['Agents', '+ New workflow', 'Routines 0', 'Remote', 'Warm 0', 'Keep-awake']
+      ['Agents', 'Workflows', 'Routines', 'Remote', 'Warm 0', 'Keep-awake']
     );
   });
 
@@ -163,10 +157,12 @@ describe('the bottom hub', () => {
     assert.equal($(p, '#bottomdrawer')?.hidden, false);
   });
 
-  it('empty bar New opens the board editor', (t) => {
+  it('opens the first workflow editor only from inside Workflows', (t) => {
     const p = openPanel(t);
     p.push(stateMessage(board()));
-    $(p, '#bottomhub .fpill')?.click();
+    $(p, '#bottomhub .wmore')?.click();
+    assert.equal(p.window.document.getElementById('board')?.classList.contains('editing'), false);
+    $(p, '#bottomdrawer .wsnew')?.click();
     assert.ok(p.window.document.getElementById('board')?.classList.contains('editing'));
   });
 

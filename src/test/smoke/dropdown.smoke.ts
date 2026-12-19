@@ -188,6 +188,55 @@ boot.section('composer dropdown borders, in the real IDE', () => {
     });
   });
 
+  boot.step(
+    'keeps long picker selections and their clear actions inside each outline',
+    async () => {
+      await boot.holdingHostState(async () => {
+        const panel = boot.panel();
+        const name = 'Review composer suggestions '.repeat(6);
+        const state = fixtures.stateMessage(
+          [fixtures.groupView({ sessions: [fixtures.cardView({ pid: 101, name })] })],
+          { workflows: [fixtures.workflowView({ label: name })] }
+        );
+        await panel.locator('body').evaluate((_, data) => {
+          window.dispatchEvent(new MessageEvent('message', { data }));
+        }, state);
+        await kit.openDraft();
+        await panel.locator('#join-family .fpill').click();
+        await panel.locator('body > .pmenu:not([hidden]) .mitem').first().click();
+        await panel.locator('#wattach .fpill').click();
+        await panel.locator('#wattach .mitem').filter({ hasText: 'Review composer' }).click();
+        const overflow = await panel.locator('#dock').evaluate((dock) => {
+          const saved = dock.style.cssText;
+          try {
+            dock.style.maxWidth = 'none';
+            return [280, 529, 760].filter((width) => {
+              dock.style.width = width + 'px';
+              return ['#join-family .fwrap', '#wattach .armed'].some((selector) => {
+                const picker = dock.querySelector(selector)!;
+                const box = picker.getBoundingClientRect();
+                const clear = picker.querySelector('.icon, .drop')!.getBoundingClientRect();
+                return (
+                  picker.scrollWidth > picker.clientWidth + 1 ||
+                  clear.right > box.right ||
+                  clear.bottom > box.bottom ||
+                  box.height > 29
+                );
+              });
+            });
+          } finally {
+            dock.style.cssText = saved;
+          }
+        });
+        assert.deepEqual(overflow, []);
+        await panel.locator('#join-family .icon').click();
+        await panel.locator('#wattach .armed .drop').click();
+        await panel.locator('#join-family .fpill').getByText('Group sessions').waitFor();
+        await panel.locator('#wattach .fpill').getByText('Apply workflow…').waitFor();
+      });
+    }
+  );
+
   boot.step('keeps both selectors above the visible formatting toolbar', async () => {
     const panel = boot.panel();
     await kit.openDraft();
@@ -225,6 +274,35 @@ boot.section('composer dropdown borders, in the real IDE', () => {
       assert.ok(size.aligned && size.visible && size.fits, JSON.stringify(size));
     }
     assert.ok(layout[0]!.height <= 175, JSON.stringify(layout));
+  });
+
+  boot.step('opens both composer pickers toward the roomier viewport edge', async () => {
+    for (const slot of ['#join-family', '#wattach']) {
+      const sides = await boot
+        .panel()
+        .locator(slot + ' .fwrap')
+        .evaluate((wrap) => {
+          const saved = wrap.style.cssText;
+          const trigger = wrap.querySelector<HTMLButtonElement>('.fpill')!;
+          try {
+            wrap.style.position = 'fixed';
+            return ['30vh', '65vh'].map((top) => {
+              wrap.style.top = top;
+              trigger.click();
+              const anchor = trigger.getBoundingClientRect();
+              const menu = document.querySelector('.pmenu:not([hidden])')!.getBoundingClientRect();
+              trigger.click();
+              if (menu.top < 5 || menu.bottom > window.innerHeight - 5) return 'clipped';
+              if (menu.bottom <= anchor.top) return 'top';
+              if (menu.top >= anchor.bottom) return 'bottom';
+              return 'overlap';
+            });
+          } finally {
+            wrap.style.cssText = saved;
+          }
+        });
+      assert.deepEqual(sides, ['bottom', 'top'], slot);
+    }
   });
 
   boot.step('keeps a wide workflow menu in view on either side', async () => {

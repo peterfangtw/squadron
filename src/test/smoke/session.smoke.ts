@@ -351,6 +351,18 @@ async function followedWorkflow(): Promise<
   return undefined;
 }
 
+async function expectWorkflowStep(label: string): Promise<void> {
+  const chip = panel().locator('#wattach .wflow.live');
+  const name = chip.locator('.sname', { hasText: label });
+  await name.waitFor({ state: 'attached', timeout: 30_000 });
+  const rows = JSON.parse((await chip.getAttribute('data-tip-rows')) ?? '[]') as string[][];
+  assert.ok(rows.some(([key, value]) => key === 'Step' && value === label));
+  const compact = await chip.evaluate(
+    (node) => node.classList.contains('paused') || node.parentElement!.clientWidth < 349
+  );
+  assert.equal(await name.isVisible(), !compact);
+}
+
 /**
  * Overwrite progress so the drawer rail can show a working current — what the
  * agent itself would write, from outside the panel. Deliberately writes the
@@ -1265,9 +1277,7 @@ section('a session the panel owns, in the real IDE', () => {
 
     // The agent marks a step → poll joins the current step onto the chip.
     await writeProgressWorking(followed, 'two');
-    await panel()
-      .locator('#wattach .wflow.live .sname', { hasText: 'Two' })
-      .waitFor({ timeout: 30_000 });
+    await expectWorkflowStep('Two');
     assert.equal(await panel().locator('#wfstrip').count(), 0, 'no full-bleed strip');
     assert.ok(
       await panel().locator('#composer #wattach .wflow:not(.armed)').count(),
@@ -1306,9 +1316,7 @@ section('a session the panel owns, in the real IDE', () => {
     }
 
     await drawer.locator('.strow.now .slabel', { hasText: 'Two' }).waitFor({ timeout: 30_000 });
-    await panel()
-      .locator('#wattach .wflow.live .sname', { hasText: 'Two' })
-      .waitFor({ timeout: 30_000 });
+    await expectWorkflowStep('Two');
 
     // The reversal, on the board rather than in the dock: an idle session
     // part-way through a pipeline reads `stalled` in the waiting hue,
@@ -1600,9 +1608,7 @@ section('a session the panel owns, in the real IDE', () => {
     );
 
     // Written by the shim, read by the panel, on the panel's own clock.
-    await panel()
-      .locator('#wattach .wflow.live .sname', { hasText: 'One' })
-      .waitFor({ timeout: 30_000 });
+    await expectWorkflowStep('One');
     const drawer = panel().locator('#workflowoverviewdrawer');
     await live.click();
     await drawer.waitFor({ state: 'visible', timeout: 10_000 });
