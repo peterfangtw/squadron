@@ -17,7 +17,6 @@ import type { RemoteFilesStart } from '../core/coordination/serve_owned';
 import {
   RemoteStart,
   ServePort,
-  isClassifiedOwned,
   serveClassifiedOwned,
   serveOwned
 } from '../core/coordination/serve_owned';
@@ -273,7 +272,7 @@ export function createRequestHost({
         ? serveAttach(classified.request, attaching)
         : { ok: false, reason: words.OFF_HERE };
     }
-    if (isClassifiedOwned(classified)) {
+    if (classified.owner === 'owned') {
       return serveClassifiedOwned(classified, ownedPort);
     }
     const { request } = classified;
@@ -393,6 +392,7 @@ export function createRequestHost({
       }
       // No capability gate: stateName writes our name before asking a CLI
       // that supports it, so this window can rename every brand. It refuses blanks.
+      request.kind satisfies 'rename';
       return await stateName(request.pid, request.title);
     }
     // A stale poll or a departed window's record can route here without a pipe.

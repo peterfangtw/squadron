@@ -121,7 +121,7 @@ describe('layer stack', () => {
     const { doc, win, stack } = setup(t);
     const log: string[] = [];
     stack.push(layer('sheet', log));
-    stack.push(layer('drawer', log, { yieldsToComposer: true }));
+    stack.push(layer('drawer', log, { yieldsTo: 'composerAndDialog' }));
     const box = doc.getElementById('box');
     const answer = doc.getElementById('answer');
     assert.ok(box && answer);
@@ -137,6 +137,20 @@ describe('layer stack', () => {
 
     escape(win, doc.body);
     assert.deepEqual(log, ['close sheet', 'close drawer']);
+  });
+
+  it('lets a picker yield to a focused dialog while taking composer Escape', (t) => {
+    const { doc, win, stack } = setup(t);
+    const log: string[] = [];
+    stack.push(layer('dialog', log));
+    stack.push(layer('picker', log, { yieldsTo: 'dialog' }));
+    const answer = doc.getElementById('answer');
+    const box = doc.getElementById('box');
+    assert.ok(answer && box);
+    escape(win, answer);
+    assert.deepEqual(log, ['close dialog']);
+    escape(win, box);
+    assert.deepEqual(log, ['close dialog', 'close picker']);
   });
 
   it('returns focus on pop to a connected target, and skips a disconnected one', (t) => {

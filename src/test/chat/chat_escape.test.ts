@@ -66,9 +66,14 @@ describe('Escape in the dock', () => {
 
   describe('Escape with the caret outside the composer', () => {
     /** A real keydown: cancelable, so a surface that takes it can say so. */
-    const press = (p: Panel, at: Element | null): void => {
+    const press = (p: Panel, at: Element | null, repeat = false): void => {
       at?.dispatchEvent(
-        new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        new p.window.KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+          repeat
+        })
       );
     };
     const interrupts = (p: Panel): number => p.posted.filter((m) => m.type === 'interrupt').length;
@@ -141,41 +146,48 @@ describe('Escape in the dock', () => {
       assert.equal(interrupts(p), 0);
     });
 
-    it('leaves Escape to the resume picker over the board', (t) => {
-      const p = busy(t);
-      p.window.document.querySelector<HTMLElement>('.card.add .half[data-act="resume"]')?.click();
-      const picker = p.window.document.getElementById('picker');
-      assert.equal(picker?.hidden, false, 'the picker did not open');
-      press(p, picker);
-      assert.equal(picker?.hidden, true);
-      assert.equal(interrupts(p), 0, 'one Escape closed the picker and ended the turn');
-      // The control: with the picker gone the same key is the interrupt again,
-      // so the zero above was the picker's doing and not a session gone idle.
-      press(p, p.window.document.body);
-      assert.equal(interrupts(p), 1);
-    });
-
-    it('leaves Escape to the servers sheet over the board', (t) => {
-      const p = busy(t, {
-        servers: [
-          {
-            branch: 'side',
-            tree: '/Users/someone/proj',
-            cwd: '/Users/someone/proj',
-            runnerId: 'dev',
-            label: 'npm run dev'
-          }
-        ]
-      });
-      p.window.document.querySelector<HTMLElement>('.sdoor')?.click();
-      const sheet = p.window.document.getElementById('runsheet');
-      assert.equal(sheet?.hidden, false, 'the sheet did not open');
-      press(p, sheet);
-      assert.equal(sheet?.hidden, true);
-      assert.equal(interrupts(p), 0, 'one Escape closed the sheet and ended the turn');
-      press(p, p.window.document.body);
-      assert.equal(interrupts(p), 1);
-    });
+    for (const [name, opener, id] of [
+      ['resume picker', '.card.add .half[data-act="resume"]', 'picker'],
+      ['servers sheet', '.sdoor', 'runsheet']
+    ] as const) {
+      for (const from of ['sheet', 'thread', 'composer']) {
+        it(`closes the ${name} on Escape from the ${from} before allowing interrupt`, (t) => {
+          const p = busy(t, {
+            servers: [
+              {
+                branch: 'side',
+                tree: '/Users/me/src/squadron',
+                cwd: '/Users/me/src/squadron',
+                runnerId: 'dev',
+                label: 'npm run dev'
+              }
+            ]
+          });
+          const doc = p.window.document;
+          const door = doc.querySelector<HTMLElement>(opener);
+          assert.ok(door);
+          door.focus();
+          door.click();
+          const sheet = doc.getElementById(id);
+          assert.ok(sheet && !sheet.hidden);
+          const target =
+            from === 'composer'
+              ? composerTarget(p)
+              : from === 'sheet'
+                ? doc.activeElement
+                : doc.getElementById('thread');
+          assert.ok(target instanceof p.window.HTMLElement);
+          target.focus();
+          press(p, target);
+          assert.equal(interrupts(p), 0);
+          assert.equal(sheet.hidden, true);
+          press(p, doc.activeElement, true);
+          assert.equal(interrupts(p), 0, 'holding Escape interrupted the turn');
+          press(p, doc.activeElement);
+          assert.equal(interrupts(p), 1);
+        });
+      }
+    }
 
     it('leaves Escape to an open dialog', (t) => {
       const thread = threadView({

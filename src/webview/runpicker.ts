@@ -26,9 +26,6 @@ import { chats, ui, vscode } from './state';
 
 const scrim = $('rscrim');
 const sheet = $('runsheet');
-/** On the stack while the sheet is up. Escape is its own only from inside it:
- *  this is modal over the board, and Escape at a session's ask is a different
- *  Escape entirely. */
 let layer: layers.Handle | undefined;
 const body = $('rbody');
 
@@ -75,17 +72,13 @@ export function openRunPicker(group: string, tree?: string): void {
   layer ??= layers.push({
     kind: 'serversSheet',
     close: closeRunPicker,
-    escape: (e) => {
-      if (!(e.target instanceof Node && sheet.contains(e.target))) return false;
-      closeRunPicker();
-      return true;
-    },
+    escape: 'consume',
+    yieldsTo: 'dialog',
     root: () => [sheet, scrim]
   });
   ask(rows, entry);
   paint();
-  // The sheet itself: Escape is its own only from inside it, and before the
-  // answer lands the sheet may hold nothing else to focus.
+  // Before the answer lands, the sheet may hold nothing else to focus.
   sheet.focus();
 }
 
@@ -740,8 +733,7 @@ body.addEventListener('click', (e) => {
   const hit = target?.closest<HTMLElement>('[data-sheet]');
   if (!hit) return;
   press(hit);
-  // Run and Stop replace what was pressed. Focus falling to the document would
-  // take Escape with it, which the sheet takes only from inside.
+  // Run and Stop replace the focused button.
   if (document.activeElement === document.body) sheet.focus();
 });
 // Delegated, as clicks are: the field is morphed and keeps no handler.

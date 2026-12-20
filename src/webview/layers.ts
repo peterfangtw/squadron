@@ -52,9 +52,9 @@ export type Layer = {
   /** The elements that are this layer, its backdrop included. Asked per
    *  press. A layer with none (a wire drag) never claims a press. */
   root?: () => Iterable<Element | null | undefined>;
-  /** With the caret in the composer or a dialog, pass Escape: there it is
-   *  the interrupt's, or the ask layer's (H119). The one copy of that rule. */
-  yieldsToComposer?: boolean;
+  /** Pickers leave Escape to a focused dialog. Drawers also leave it to
+   *  the composer for interrupt (H119). */
+  yieldsTo?: keyof typeof ESCAPE_TARGETS;
   /**
    * A drawer: beneath every surface that opens over it, whatever order they
    * opened in. A ground layer is pushed under every other layer and above the
@@ -85,8 +85,10 @@ export type Stack = {
   dispose: () => void;
 };
 
-/** Where the caret means the reader is talking to a session, not a layer. */
-const COMPOSER = '#input, #ask';
+const ESCAPE_TARGETS = {
+  dialog: '#ask',
+  composerAndDialog: '#input, #ask'
+};
 const PRESSES = ['pointerdown', 'mousedown', 'click'] as const;
 
 type Entry = { layer: Layer; handle: Handle };
@@ -175,7 +177,12 @@ export function createStack(win: Window & typeof globalThis): Stack {
 
   function takes(entry: Entry, e: KeyboardEvent): boolean {
     const { layer } = entry;
-    if (layer.yieldsToComposer && inComposer(e.target)) return false;
+    if (
+      layer.yieldsTo &&
+      e.target instanceof win.Element &&
+      e.target.closest(ESCAPE_TARGETS[layer.yieldsTo])
+    )
+      return false;
     if (layer.escape === 'pass') return false;
     if (layer.escape === 'consume') {
       shut(entry);
@@ -190,10 +197,6 @@ export function createStack(win: Window & typeof globalThis): Stack {
       if (when?.(e)) return true;
     }
     return false;
-  }
-
-  function inComposer(target: EventTarget | null): boolean {
-    return target instanceof win.Element && target.closest(COMPOSER) !== null;
   }
 
   function landing(target: EventTarget | null): Landing {

@@ -145,7 +145,7 @@ export function render(source: 'local' | 'push' = 'local'): void {
           if (!active.available || !active.back?.()) close();
           return true;
         },
-        yieldsToComposer: true,
+        yieldsTo: 'composerAndDialog',
         ground: true,
         root: () => [root, $('bottomdrawer-scrim')]
       });

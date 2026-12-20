@@ -1,12 +1,5 @@
-/**
- * The window-side arms the Remote host relies on: what a window does with a
- * request about a session it drives, when the request needs no setting and no
- * actions store. `isClassifiedOwned` admits composer-send, remote-send,
- * remote-open, remote-interrupt, remote-deny, remote-answer,
- * remote-start-files, evidence, close, and unknown, so a test of a second window runs the code a
- * real window runs; `host/request_host.ts`'s `serve` hands the verb `send` and
- * `answer` to `admit.ts`, keeps `rename`, `warm`, `models` and the agent `open`,
- * and hands `attach` to `core/remote/serve_attach.ts`.
+/** Session operations shared by the window host and two-window tests.
+ * Origin selects the owner. The receiving window proves the holder independently.
  */
 
 import * as incoming from '../incoming';
@@ -72,23 +65,10 @@ export type ServePort = {
 
 type Of<K extends Request['kind']> = Extract<Request, { kind: K }>;
 
-/**
- * Every shape `serveOwned` answers for: everything but the host's own, so a
- * kind added to `RequestBody` lands here and fails the build until it has an
- * arm.
- */
+export type ClassifiedOwnedRequest = Extract<origin.ClassifiedRequest, { owner: 'owned' }>;
+
 export type OwnedRequest =
-  | Exclude<
-      Request,
-      | Of<'models'>
-      | Of<'answer'>
-      | Of<'rename'>
-      | Of<'warm'>
-      | Of<'send'>
-      | Of<'open'>
-      | Of<'attach'>
-      | Of<'fetchFile'>
-    >
+  | Exclude<ClassifiedOwnedRequest['request'], Of<'send'> | Of<'open'>>
   | (Of<'send'> & { via?: undefined })
   | (Of<'open'> & { via: 'remote' });
 
@@ -96,79 +76,44 @@ const OLDER =
   'The window driving that session runs an older Squadron. Reload that window and try again.';
 export const NOT_HERE = 'This window does not drive that session.';
 export const GONE = 'That session is no longer there.';
+export const INCOMING_UNAVAILABLE = 'Incoming file access is unavailable in this build.';
 const REMOTE_OFF = 'Remote is off.';
-
-export type ClassifiedOwnedRequest = Extract<
-  origin.ClassifiedRequest,
-  {
-    policy:
-      | 'composer-send'
-      | 'remote-send'
-      | 'remote-open'
-      | 'remote-interrupt'
-      | 'remote-deny'
-      | 'remote-answer'
-      | 'remote-start-files'
-      | 'evidence'
-      | 'close'
-      | 'unknown';
-  }
->;
-
-/** No legacy inference here: the host carries its one ingress decision. */
-export function isClassifiedOwned(
-  classified: origin.ClassifiedRequest
-): classified is ClassifiedOwnedRequest {
-  switch (classified.policy) {
-    case 'composer-send':
-    case 'remote-send':
-    case 'remote-open':
-    case 'remote-interrupt':
-    case 'remote-deny':
-    case 'remote-answer':
-    case 'remote-start-files':
-    case 'evidence':
-    case 'close':
-    case 'unknown':
-      return true;
-    default:
-      return false;
-  }
-}
 
 export function serveOwned(request: OwnedRequest, port: ServePort): Promise<Reply>;
 export function serveOwned(request: Request, port: ServePort): Promise<Reply> | undefined;
 export function serveOwned(request: Request, port: ServePort): Promise<Reply> | undefined {
   const classified = origin.classifyRequest(request);
   if (!classified) return Promise.resolve({ ok: false, reason: MALFORMED });
-  return isClassifiedOwned(classified) ? serveClassifiedOwned(classified, port) : undefined;
+  return classified.owner === 'owned' ? serveClassifiedOwned(classified, port) : undefined;
 }
 
 export async function serveClassifiedOwned(
   classified: ClassifiedOwnedRequest,
   port: ServePort
 ): Promise<Reply> {
-  if (classified.policy === 'remote-send' && !(await holds(port, classified.request.remote)))
-    return { ok: false, reason: REMOTE_OFF };
-  return serve(classified.request, port);
-}
-
-export const INCOMING_UNAVAILABLE = 'Incoming file access is unavailable in this build.';
-
-async function serve(request: ClassifiedOwnedRequest['request'], port: ServePort): Promise<Reply> {
-  switch (request.kind) {
-    case 'remoteStartFilesV1':
-      return serveIncomingStart(request, port);
-    case 'incomingEvidenceV1':
-      return serveIncomingEvidence(request, port);
+  switch (classified.policy) {
+    case 'unknown':
+      return { ok: false, reason: OLDER };
+    case 'remote-start-files':
+      return serveIncomingStart(classified.request, port);
+    case 'evidence':
+      return serveIncomingEvidence(classified.request, port);
+    case 'remote-open':
+      return serveRemoteOpen(classified.request, port);
+    case 'remote-send':
+    case 'remote-interrupt':
+    case 'remote-deny':
+    case 'remote-answer':
+      if (!(await holds(port, classified.request.remote))) return { ok: false, reason: REMOTE_OFF };
+      break;
+    case 'composer-send':
+    case 'close':
+      break;
+    default:
+      classified satisfies never;
+      return { ok: false, reason: OLDER };
   }
-  if (request.kind === 'open') return serveRemoteOpen(request, port);
-  if (remoteKind(request) && !(await holds(port, request.remote))) {
-    return { ok: false, reason: REMOTE_OFF };
-  }
-
-  if (!['send', 'close', 'interrupt', 'deny', 'personAnswer'].includes(request.kind))
-    return { ok: false, reason: OLDER };
+  const { request } = classified;
   if (request.kind === 'close' && port.ending?.(request.pid, request.startedAt))
     return { ok: true };
   const owned = port.owned(request.pid);
@@ -322,30 +267,6 @@ async function serveRemoteOpen(request: Of<'open'>, port: ServePort): Promise<Re
       ? owned.state.messageFacts
       : undefined;
   return { ...started, ...(messageFacts === undefined ? {} : { messageFacts }) };
-}
-
-/**
- * The kinds only Remote posts. Guarded by kind rather than by whether `remote`
- * is there: a file written without the field is still one of these.
- */
-function remoteKind(
-  request: ClassifiedOwnedRequest['request']
-): request is Of<'interrupt'> | Of<'deny'> | Of<'personAnswer'> {
-  switch (request.kind) {
-    case 'interrupt':
-    case 'deny':
-    case 'personAnswer':
-      return true;
-    case 'send':
-    case 'close':
-    case 'open':
-    case 'remoteStartFilesV1':
-    case 'incomingEvidenceV1':
-      return false;
-    default:
-      request satisfies never;
-      return false;
-  }
 }
 
 /** A request about a session that names one, past the guard. */

@@ -881,7 +881,7 @@ function boxKeys(e: KeyboardEvent): boolean {
  * the dock's Interrupt button.
  */
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || e.defaultPrevented || !ui.selected) return;
+  if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || !ui.selected) return;
   // The board editor covers the board, and its Escape is Back (editor.ts).
   if (editing()) return;
   if (imeKey(e)) return;

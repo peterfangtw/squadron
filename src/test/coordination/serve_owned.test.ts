@@ -324,6 +324,28 @@ describe('serveOwned, the Remote guard', () => {
     ...(kind === 'open' ? { outcome: 'stopped' as const } : {})
   });
 
+  it('checks the live holder before looking up a session for any Remote action', async () => {
+    const remoteSend: RequestBody = {
+      ...addr,
+      kind: 'send',
+      text: 'go',
+      origin: 'remote',
+      remote: HOLDER_WINDOW
+    };
+    for (const body of [...guarded, remoteSend]) {
+      const checks: string[] = [];
+      const served = port(undefined, {
+        holder: () => {
+          checks.push('holder');
+          return Promise.resolve(undefined);
+        },
+        owned: () => assert.fail('session lookup before holder proof')
+      });
+      assert.deepEqual(await serve(body, served), remoteOff(body.kind));
+      assert.deepEqual(checks, ['holder'], body.kind);
+    }
+  });
+
   it('refuses every guarded kind when no live holder exists', async () => {
     for (const body of guarded) {
       const { owned, calls } = handle(state([question, permission()]));

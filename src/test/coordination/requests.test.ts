@@ -172,7 +172,7 @@ describe('cross-window requests', () => {
       assert.ok(read);
       assert.equal(classifyRequest(read)?.policy, 'warm');
       for (const origin of ['agent', 'composer', 'remote']) {
-        assert.equal(validOrigin(body, origin), false, origin);
+        assert.equal(validOrigin(raw, origin), false, origin);
         assert.equal(requestCodec.readRequest({ ...raw, origin })?.request, undefined, origin);
       }
     }

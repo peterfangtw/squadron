@@ -95,7 +95,7 @@ export function render(): void {
       close: () => setOpen(false),
       escape: 'consume',
       // Input and ask keep their own Escape.
-      yieldsToComposer: true,
+      yieldsTo: 'composerAndDialog',
       ground: true,
       restoreFocus: () => focusDoor(root),
       root: () => [root]

@@ -9,6 +9,11 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.7.5
+
+- Escape closes an open picker even after focus moves to the conversation.
+  Holding Escape while closing it no longer interrupts a running turn.
+
 ## 0.7.4
 
 - Switching sections in Agents and other bottom drawers keeps navigation in place.

@@ -1,121 +1,96 @@
-import type { Request, RequestBody } from './requests';
+import type { Request } from './requests';
 
 /** Classification only. Caller, holder and receiver proof remain independent. */
 export type RequestOrigin = 'agent' | 'composer' | 'remote';
 
-type Of<K extends Request['kind']> = Extract<Request, { kind: K }>;
+export type ClassifiedRequest = NonNullable<ReturnType<typeof classify>>;
 
-type Classified<P extends string, R> = { [K in P]: { policy: K; request: R } }[P];
+export function classifyRequest(request: Request): ClassifiedRequest | undefined {
+  return classify(request, request.origin);
+}
 
-/**
- * Each policy selects one existing admission owner, including its recording and
- * counting contract. Send/Answer serialize accepted actions; agent starts supply
- * requestId for lineage/fleet. Attach reserves independently; no shared counter.
- * Wait is a local host operation, never a request-file origin; Warm is a
- * fixed-kind request like rename and carries none.
- */
-export type ClassifiedRequest =
-  | Classified<'agent-spawn', Of<'open'> & { prompt: string }>
-  | Classified<'composer-open' | 'remote-open', Of<'open'>>
-  | Classified<'agent-send' | 'composer-send' | 'remote-send', Of<'send'>>
-  | Classified<'agent-answer', Of<'answer'>>
-  | Classified<'remote-interrupt', Of<'interrupt'>>
-  | Classified<'remote-deny', Of<'deny'>>
-  | Classified<'remote-answer', Of<'personAnswer'>>
-  | Classified<'remote-start-files', Of<'remoteStartFilesV1'>>
-  | Classified<'evidence', Of<'incomingEvidenceV1'>>
-  | Classified<'fetch', Of<'fetchFile'>>
-  | Classified<'models', Of<'models'>>
-  | Classified<'rename', Of<'rename'>>
-  | Classified<'warm', Of<'warm'>>
-  | Classified<'close', Of<'close'>>
-  | Classified<'attach', Of<'attach'>>
-  | Classified<'unknown', never>;
+/** The codec preserves absent metadata for legacy readers. */
+export function validOrigin(request: Request, source: unknown): source is RequestOrigin {
+  return (
+    (source === 'agent' || source === 'composer' || source === 'remote') &&
+    classify(request, source) !== undefined
+  );
+}
 
-/** Validate new metadata without assigning an origin to legacy inputs. */
-export function validOrigin(request: RequestBody, origin: unknown = request.origin): boolean {
-  if (origin === undefined) return true;
+function classify(request: Request, source: unknown) {
   switch (request.kind) {
-    case 'open':
-      if (origin === 'remote') return request.via === 'remote' && holderNamed(request.remote);
-      if (request.via !== undefined || request.remote !== undefined) return false;
-      return origin === (request.prompt === undefined ? 'composer' : 'agent');
-    case 'send':
-      if (origin === 'remote') return request.via === undefined && holderNamed(request.remote);
-      if (request.remote !== undefined || (request.via !== undefined && request.via !== 'verb'))
-        return false;
-      return origin === (request.via === 'verb' ? 'agent' : 'composer');
+    case 'open': {
+      if (request.via === 'remote') {
+        if (source !== undefined && !holderNamed(request.remote)) return undefined;
+        return decide(request, source, 'remote', 'owned', 'remote-open');
+      }
+      if (source !== undefined && (request.via !== undefined || request.remote !== undefined))
+        return undefined;
+      if (request.prompt !== undefined)
+        return decide(
+          { ...request, prompt: request.prompt },
+          source,
+          'agent',
+          'host',
+          'agent-spawn'
+        );
+      return decide(request, source, 'composer', 'host', 'composer-open');
+    }
+    case 'send': {
+      // A legacy send can name a holder without opting into Remote admission.
+      if (source === 'remote') {
+        if (request.via !== undefined || !holderNamed(request.remote)) return undefined;
+        return decide(request, source, 'remote', 'owned', 'remote-send');
+      }
+      if (source !== undefined && request.remote !== undefined) return undefined;
+      if (request.via === 'verb') return decide(request, source, 'agent', 'host', 'agent-send');
+      if (source !== undefined && request.via !== undefined) return undefined;
+      return decide(request, source, 'composer', 'owned', 'composer-send');
+    }
     case 'answer':
-      return origin === 'agent';
+      return decide(request, source, 'agent', 'host', 'agent-answer');
     case 'interrupt':
+      return decide(request, source, 'remote', 'owned', 'remote-interrupt');
     case 'deny':
+      return decide(request, source, 'remote', 'owned', 'remote-deny');
     case 'personAnswer':
+      return decide(request, source, 'remote', 'owned', 'remote-answer');
     case 'remoteStartFilesV1':
-      return origin === 'remote';
-    case 'models':
-    case 'rename':
-    case 'warm':
-    case 'close':
-    case 'attach':
+      return decide(request, source, 'remote', 'owned', 'remote-start-files');
     case 'incomingEvidenceV1':
+      return decide(request, source, undefined, 'owned', 'evidence');
     case 'fetchFile':
-      return false;
+      return decide(request, source, undefined, 'host', 'fetch');
+    case 'models':
+      return decide(request, source, undefined, 'host', 'models');
+    case 'rename':
+      return decide(request, source, undefined, 'host', 'rename');
+    case 'warm':
+      return decide(request, source, undefined, 'host', 'warm');
+    case 'close':
+      return decide(request, source, undefined, 'owned', 'close');
+    case 'attach':
+      return decide(request, source, undefined, 'host', 'attach');
     default:
-      // An unknown future kind must retain its older-build refusal.
-      return true;
+      request satisfies never;
+      return { owner: 'owned', policy: 'unknown', request } as const;
   }
 }
 
-/** The ingress decision; callers carry this value rather than re-reading markers. */
-export function classifyRequest(request: Request): ClassifiedRequest | undefined {
-  if (!validOrigin(request)) return undefined;
-  switch (request.kind) {
-    case 'open': {
-      const source =
-        request.origin ??
-        (request.via === 'remote' ? 'remote' : request.prompt === undefined ? 'composer' : 'agent');
-      const normalized = { ...request, origin: source };
-      if (source === 'remote') return { policy: 'remote-open', request: normalized };
-      if (source === 'agent' && request.prompt !== undefined)
-        return { policy: 'agent-spawn', request: { ...normalized, prompt: request.prompt } };
-      return { policy: 'composer-open', request: normalized };
-    }
-    case 'send': {
-      const source = request.origin ?? (request.via === 'verb' ? 'agent' : 'composer');
-      return {
-        policy:
-          source === 'remote' ? 'remote-send' : source === 'agent' ? 'agent-send' : 'composer-send',
-        request: { ...request, origin: source }
-      };
-    }
-    case 'answer':
-      return { policy: 'agent-answer', request };
-    case 'interrupt':
-      return { policy: 'remote-interrupt', request };
-    case 'deny':
-      return { policy: 'remote-deny', request };
-    case 'personAnswer':
-      return { policy: 'remote-answer', request };
-    case 'remoteStartFilesV1':
-      return { policy: 'remote-start-files', request };
-    case 'incomingEvidenceV1':
-      return { policy: 'evidence', request };
-    case 'fetchFile':
-      return { policy: 'fetch', request };
-    case 'models':
-      return { policy: 'models', request };
-    case 'rename':
-      return { policy: 'rename', request };
-    case 'warm':
-      return { policy: 'warm', request };
-    case 'close':
-      return { policy: 'close', request };
-    case 'attach':
-      return { policy: 'attach', request };
-    default:
-      request satisfies never;
-      return { policy: 'unknown', request };
-  }
+type Owner = 'host' | 'owned';
+
+function decide<R extends Request, O extends Owner, P extends string>(
+  request: R,
+  source: unknown,
+  expected: RequestOrigin | undefined,
+  owner: O,
+  policy: P
+) {
+  if (source !== undefined && source !== expected) return undefined;
+  // Only open and send have multiple origins. Fixed kinds keep their wire shape.
+  const normalized =
+    request.kind === 'open' || request.kind === 'send' ? { ...request, origin: expected } : request;
+  return { owner, policy, request: normalized };
 }
 
 function holderNamed(remote: string | undefined): boolean {

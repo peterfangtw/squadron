@@ -43,16 +43,12 @@ export function readRequest(raw: unknown): { envelope: Envelope; request?: Reque
   if (!isKind(kind)) return { envelope, request: raw as Request };
   try {
     const body = bodyOf(kind, raw, windowId);
-    if (!origin.validOrigin(body, raw.origin)) throw new Malformed('origin');
-    return {
-      envelope,
-      request: {
-        ...body,
-        ...(raw.origin === undefined ? {} : { origin: raw.origin as origin.RequestOrigin }),
-        id,
-        createdAt
-      }
-    };
+    const request: Request = { ...body, id, createdAt };
+    if (raw.origin !== undefined) {
+      if (!origin.validOrigin(request, raw.origin)) throw new Malformed('origin');
+      request.origin = raw.origin;
+    }
+    return { envelope, request };
   } catch (err) {
     if (err instanceof Malformed) return { envelope };
     throw err;
@@ -60,21 +56,21 @@ export function readRequest(raw: unknown): { envelope: Envelope; request?: Reque
 }
 
 /** Every kind this build serves; a kind added to `RequestBody` fails here. */
-const KINDS: Record<RequestBody['kind'], true> = {
-  models: true,
-  remoteStartFilesV1: true,
-  incomingEvidenceV1: true,
-  fetchFile: true,
-  open: true,
-  send: true,
-  answer: true,
-  rename: true,
-  warm: true,
-  close: true,
-  interrupt: true,
-  deny: true,
-  personAnswer: true,
-  attach: true
+const KINDS: Record<RequestBody['kind'], 'ordinary' | 'incoming'> = {
+  models: 'ordinary',
+  remoteStartFilesV1: 'incoming',
+  incomingEvidenceV1: 'incoming',
+  fetchFile: 'incoming',
+  open: 'ordinary',
+  send: 'ordinary',
+  answer: 'ordinary',
+  rename: 'ordinary',
+  warm: 'ordinary',
+  close: 'ordinary',
+  interrupt: 'ordinary',
+  deny: 'ordinary',
+  personAnswer: 'ordinary',
+  attach: 'ordinary'
 };
 
 function isKind(kind: string): kind is RequestBody['kind'] {
@@ -269,7 +265,7 @@ function isTarget(value: unknown): value is SendTarget {
 }
 
 export function incomingKind(kind: string): boolean {
-  return ['remoteStartFilesV1', 'incomingEvidenceV1', 'fetchFile'].includes(kind);
+  return isKind(kind) && KINDS[kind] === 'incoming';
 }
 
 function incomingBody(

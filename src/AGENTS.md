@@ -399,20 +399,14 @@ src/
                    and file transport. Shares incoming-kind and delivery narrowing
                    with the poster; request types are type-only imports, so decoding
                    does not load the transport
-      origin.ts    action origin and closed admission-owner policy, classified once
-                   at dispatch. Decoder validates explicit metadata without inferring
-                   legacy origin; the raw serveOwned facade shares that classifier.
-                   Fixed-kind discovery/proof/control keeps its existing policy;
-                   origin grants no authority. Wait is local, never a file origin;
-                   `warm` is a fixed-kind request like `rename` and carries none
-      serve_owned.ts  window-side arms for a session this window drives when
-                   the request needs no setting and no actions store.
-                   `isClassifiedOwned` admits composer-send, remote-send,
-                   remote-open, remote-interrupt, remote-deny, remote-answer,
-                   remote-start-files, evidence, close, and unknown. Moved
-                   out of `host/extension.ts` so the two-window test drives
-                   the code a window runs. A kind with no arm fails the build
-                   here, and an unknown one answers "older Squadron".
+      origin.ts    One exhaustive decision per kind supplies the accepted origin,
+                   normalized request, policy and owner. The codec checks explicit
+                   metadata against it and preserves absent legacy markers on disk.
+                   Wait is local; warm and rename carry no origin
+      serve_owned.ts  window-side operations shared with the two-window tests.
+                   The owned policy switch selects session lookup, independent
+                   live Remote holder proof, incoming proof or the older-build
+                   refusal. Host policies stay in host/request_host.ts.
                    `serveRemoteOpen` takes its pick from `launchTargetOf`
       claims.ts    reads the per-window claim files, so panel and CLI agree on
                    which windows are alive. `brands` is still parsed and no
@@ -1593,8 +1587,9 @@ src/
                  sheet; its Escape is a layer on `layers.ts`, its Tab trap its own
     layers.ts    the panel's one layer stack: a surface pushes on open, pops on
                  close, and states its Escape (consume, pass or a handler), its
-                 focus return, the kinds it excludes, its `root` and whether it
-                 yields Escape to the composer (`#input`, `#ask`). One window-capture
+                 focus return, the kinds it excludes, its `root` and where it
+                 yields Escape. Pickers yield to a focused dialog (`#ask`).
+                 Drawers also yield to the composer (`#input`). One window-capture
                  listener offers Escape top-down after the `imeKey` guard; another
                  records which layer each press landed in, and the stack's order
                  then, before any handler runs, for `above`. It dismisses nothing

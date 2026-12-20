@@ -24,9 +24,6 @@ import { repaintBoard } from './board_repaint';
 
 const scrim = $('pscrim');
 const sheet = $('picker');
-/** On the stack while the picker is up. Escape is its own only from inside it:
- *  the picker is modal over the board, and Escape at a session's ask is a
- *  different Escape entirely. */
 let layer: layers.Handle | undefined;
 const list = $('plist');
 const filter = $('pfilter') as HTMLInputElement;
@@ -227,11 +224,8 @@ export function openPicker(cwd: string): void {
   layer ??= layers.push({
     kind: 'resumePicker',
     close: closePicker,
-    escape: (e) => {
-      if (!(e.target instanceof Node && sheet.contains(e.target))) return false;
-      closePicker();
-      return true;
-    },
+    escape: 'consume',
+    yieldsTo: 'dialog',
     restoreFocus: opener,
     root: () => [sheet, scrim]
   });
