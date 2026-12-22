@@ -63,16 +63,6 @@ const GROK: Cli = {
   setting: 'squadron.grokPath'
 };
 
-/** Observed 0.151.0: `~/.local/bin/codex` links into
- *  `~/.codex/packages/standalone/current/bin/codex`. Resolve the stable public
- *  symlink rather than the package store, then fall back to PATH. */
-const CODEX: Cli = {
-  name: 'codex',
-  installed: path.join('.local', 'bin', 'codex'),
-  looked: '~/.local/bin',
-  setting: 'squadron.codexPath'
-};
-
 /**
  * The `claude` to spawn, or why there is none.
  *
@@ -101,15 +91,6 @@ export function grokBinary(
   executables: Executables = platform.executables
 ): Promise<BinaryFound | BinaryMissing> {
   return find(GROK, override, env, executables);
-}
-
-/** The `codex` app-server binary to spawn. Same search as `claudeBinary`. */
-export function codexBinary(
-  override?: string,
-  env: NodeJS.ProcessEnv = process.env,
-  executables: Executables = platform.executables
-): Promise<BinaryFound | BinaryMissing> {
-  return find(CODEX, override, env, executables);
 }
 
 async function find(

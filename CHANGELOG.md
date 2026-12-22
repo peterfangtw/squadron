@@ -9,6 +9,23 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.7.7
+
+- Send now says Sending while queued messages are delivered, and offers Send
+  now again if delivery stalls for three seconds.
+- Sent and queued messages move from the composer into the conversation.
+- Opus 5.6 and Sonnet 5.6 are in the model menu. Superseded models move under
+  Older, and models the CLIs no longer offer are removed.
+- Waiting cards say question or approval.
+- An idle card no longer shows a running command after its command finished.
+- Tab in a composer list indents only the selected rows.
+- Codex sessions use the newest installed Codex.
+- Buttons use consistent borders, and one-sided highlight stripes are gone.
+
+## 0.7.6
+
+- Dropdowns in Agents and Routines use the full Squadron window to find room to open.
+
 ## 0.7.5
 
 - Escape closes an open picker even after focus moves to the conversation.

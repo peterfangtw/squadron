@@ -111,29 +111,44 @@ boot.section(
           .locator('.routine-input .ProseMirror')
           .fill('Review dependencies and report findings');
         for (const selector of ['.compose-workflow .fpill', '.compose-tools .model']) {
-          await boot.panel().locator(`.routine-input ${selector}`).click();
+          const trigger = boot.panel().locator(`.routine-input ${selector}`);
+          await trigger.click();
+          const anchor = await trigger.evaluate((node) => {
+            const { top, bottom } = node.getBoundingClientRect();
+            return { top, bottom };
+          });
           const menu = boot.panel().locator('.fmenu:not([hidden])');
           const geometry = await menu.evaluate((node) => {
             const box = node.getBoundingClientRect();
-            const body = document.getElementById('bottomdrawer-body')!.getBoundingClientRect();
+            const { clientWidth, clientHeight } = document.documentElement;
             const first = node.querySelector('button, input, .mitem')!;
             const hit = first.getBoundingClientRect();
             return {
               top: box.top,
               bottom: box.bottom,
               height: box.height,
-              bodyTop: body.top,
-              bodyBottom: body.bottom,
+              left: box.left,
+              right: box.right,
+              clientWidth,
+              clientHeight,
               reachable: node.contains(
                 document.elementFromPoint(hit.left + hit.width / 2, hit.top + hit.height / 2)
               )
             };
           });
           assert.ok(geometry.height >= 24, 'Menu has usable height');
-          assert.ok(geometry.top >= geometry.bodyTop, 'Menu clears the drawer header');
           assert.ok(
-            geometry.bottom <= geometry.bodyBottom,
-            'Menu fits the available drawer height'
+            geometry.left >= 0 &&
+              geometry.right <= geometry.clientWidth &&
+              geometry.top >= 0 &&
+              geometry.bottom <= geometry.clientHeight,
+            'Menu fits inside the webview'
+          );
+          assert.ok(
+            anchor.top > geometry.clientHeight - anchor.bottom
+              ? geometry.bottom <= anchor.top
+              : geometry.top >= anchor.bottom,
+            'Menu opens on the roomier side of the trigger in the webview'
           );
           assert.equal(
             geometry.reachable,
@@ -141,11 +156,12 @@ boot.section(
             'Menu options receive pointer input above the drawer'
           );
           const scroller = menu.locator('.fscroll');
-          assert.equal(
-            await scroller.evaluate((node) => node.scrollHeight > node.clientHeight),
-            true,
-            'Long lists shrink into a scrollport'
-          );
+          if (selector === '.compose-workflow .fpill') {
+            assert.ok(
+              await scroller.evaluate((node) => node.scrollHeight > node.clientHeight),
+              'The 16 seeded workflows overflow the menu'
+            );
+          }
           await scroller.evaluate((node) => {
             node.scrollTop = node.scrollHeight;
           });
@@ -159,7 +175,7 @@ boot.section(
               );
             }),
             true,
-            'Last choice remains reachable by scrolling'
+            'Last choice remains reachable at the end of the list'
           );
           const artifacts = process.env['SQUADRON_RUN'];
           if (artifacts)

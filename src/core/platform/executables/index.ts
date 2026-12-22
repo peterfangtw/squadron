@@ -57,6 +57,10 @@ export type Spawned<C> = Success<C> | Failed;
 
 export type Executables = {
   find(candidates: Candidates, env: NodeJS.ProcessEnv): Promise<Search>;
+  findAll(
+    candidates: { installed: readonly string[]; name: string },
+    env: NodeJS.ProcessEnv
+  ): Promise<Extract<Search, { kind: 'found' }>[]>;
   /** `windowsHide`: without it every child of a GUI host flashes a console
    *  window on win32. No effect elsewhere. */
   spawn(
@@ -97,6 +101,7 @@ export type Locator = {
   /** A setting as a person typed it, as the path it means. */
   expand(file: string): string;
   locate(file: string, env: NodeJS.ProcessEnv): Promise<Located>;
+  variants(file: string, env: NodeJS.ProcessEnv): readonly string[];
   /** The directories `PATH` names, in its order, with no empty entry. */
   searchPath(env: NodeJS.ProcessEnv): string[];
 };
@@ -118,6 +123,7 @@ export type Effects = {
 export function compose(locator: Locator, effects: Effects): Executables {
   return {
     find: (candidates, env) => find(locator, candidates, env),
+    findAll: (candidates, env) => findAll(locator, candidates, env),
     spawn(program: Program, args: readonly string[], options: SpawnOptions) {
       return spawned(() =>
         invoke(program, args, (file, argv) =>
@@ -132,6 +138,31 @@ export function compose(locator: Locator, effects: Effects): Executables {
       );
     }
   } as Executables;
+}
+
+async function findAll(
+  locator: Locator,
+  candidates: { installed: readonly string[]; name: string },
+  env: NodeJS.ProcessEnv
+): Promise<Extract<Search, { kind: 'found' }>[]> {
+  const found: Extract<Search, { kind: 'found' }>[] = [];
+  const seen = new Set<string>();
+  const files = [
+    ...candidates.installed.map((file) => ({ file, source: 'home' as const })),
+    ...locator.searchPath(env).map((dir) => ({
+      file: locator.join(dir, candidates.name),
+      source: 'path' as const
+    }))
+  ];
+  for (const { file, source } of files) {
+    for (const variant of locator.variants(file, env)) {
+      const entry = await locator.locate(variant, env);
+      if (entry.kind !== 'run' || seen.has(entry.path)) continue;
+      seen.add(entry.path);
+      found.push({ kind: 'found', ...located(entry), source });
+    }
+  }
+  return found;
 }
 
 async function find(

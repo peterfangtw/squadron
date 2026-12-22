@@ -276,6 +276,21 @@ describe('win32 search', () => {
     });
   });
 
+  it('enumerates every executable suffix for version selection while ordinary lookup keeps its first match', async () => {
+    const dir = path.win32.join(home, '.local', 'bin');
+    const exe = file(dir, 'codex.exe');
+    const script = file(dir, 'codex.js');
+    file(dir, 'node.exe');
+    file(dir, 'codex.cmd', '@"%~dp0\\node.exe" "%~dp0\\codex.js" %*\r\n');
+    const installed = path.win32.join(dir, 'codex');
+    assert.deepEqual(
+      (await windows.findAll({ installed: [installed], name: 'codex' }, {})).map((row) => row.path),
+      [exe, script]
+    );
+    const first = await windows.find({ installed, name: 'codex' }, {});
+    assert.equal(first.kind === 'found' && first.path, exe);
+  });
+
   it('finds grok.exe under ~/.grok/bin', async () => {
     const exe = file(path.win32.join(home, '.grok', 'bin'), 'grok.exe');
     const grok = choices('grok', path.win32.join('.grok', 'bin', 'grok'));

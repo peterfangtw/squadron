@@ -5,15 +5,15 @@ import { effortFor, modelEfforts } from '../../core/model_names';
 
 describe('effortFor', () => {
   it('keeps a configured value valid on the opening row', () => {
-    assert.equal(effortFor(catalogFor('grok'), 'grok-4.6', 500_000, 'medium'), 'medium');
+    assert.equal(effortFor(catalogFor('grok'), 'grok-4.7', 256_000, 'medium'), 'medium');
   });
 
   it('uses the row default when no value is supplied', () => {
-    assert.equal(effortFor(catalogFor('grok'), 'grok-4.5', 500_000, undefined), 'high');
+    assert.equal(effortFor(catalogFor('grok'), 'grok-4.7', 256_000, undefined), 'high');
   });
 
   it('uses the row default when a configured value is invalid', () => {
-    assert.equal(effortFor(catalogFor('grok'), 'grok-4.5', 500_000, 'ultra'), 'high');
+    assert.equal(effortFor(catalogFor('grok'), 'grok-4.7', 256_000, 'ultra'), 'high');
   });
 
   it('Haiku drops effort entirely', () => {

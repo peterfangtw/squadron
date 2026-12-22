@@ -446,8 +446,6 @@ function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixe
   // menu would stay squeezed however much room this open has.
   const measured = fixed || align === 'clamp';
   if (measured) menu.style.maxHeight = '';
-  const bounds = fixed ? wrap.closest('#bottomdrawer-body')?.getBoundingClientRect() : undefined;
-  if (bounds) menu.style.maxWidth = Math.max(0, bounds.width - LAYER_INSET * 2) + 'px';
   void menu.offsetHeight;
   const width = menu.offsetWidth || menu.getBoundingClientRect().width;
   if (measured) {
@@ -455,28 +453,21 @@ function anchorMenu(wrap: HTMLElement, menu: HTMLElement, align: MenuAlign, fixe
     const height = menu.offsetHeight;
     const gap = 5;
     const at = placeAnchored({
-      anchor: {
-        left: anchor.left - (bounds?.left ?? 0),
-        right: anchor.right - (bounds?.left ?? 0),
-        top: anchor.top - (bounds?.top ?? 0),
-        bottom: anchor.bottom - (bounds?.top ?? 0),
-        width: anchor.width,
-        height: anchor.height
-      },
+      anchor,
       popup: { width, height },
       viewport: {
-        width: bounds?.width ?? document.documentElement.clientWidth,
-        height: bounds?.height ?? document.documentElement.clientHeight
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight
       },
       preferAlign: align === 'clamp' ? 'start' : align,
       gap,
       margin: LAYER_INSET
     });
-    const offset = fixed ? (bounds?.left ?? 0) : -wrap.getBoundingClientRect().left;
+    const offset = fixed ? 0 : -wrap.getBoundingClientRect().left;
     menu.style.left = at.left + offset + 'px';
     menu.style.right = 'auto';
     if (fixed) {
-      menu.style.top = at.top + (bounds?.top ?? 0) + 'px';
+      menu.style.top = at.top + 'px';
     } else {
       // Keep the near edge attached while filtering shrinks the list.
       const edge = `calc(100% + ${gap}px)`;

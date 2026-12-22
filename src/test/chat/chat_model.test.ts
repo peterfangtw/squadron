@@ -538,8 +538,8 @@ describe('the composer’s model pill', () => {
     // the fold *open* when the selected row is a legacy one, which unhides
     // every legacy row and fails the loop below on the first of them. This was
     // `claude-opus-5` until 2.1.280 demoted it (2026-09-23) and the gate went
-    // red on Opus 4.8.
-    const p = openThread(t, threadView({ model: 'claude-opus-5-5' }), { models: [...OFFERED] });
+    // red on Opus 4.8, then `claude-opus-5-5` until 2026-12-22.
+    const p = openThread(t, threadView({ model: 'claude-opus-5-6' }), { models: [...OFFERED] });
     const menu = openModels(p);
     // The list is a band of the menu now (`.fscroll`) rather than its own
     // children, which is what makes room for a search box that stays put.

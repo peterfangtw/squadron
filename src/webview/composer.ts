@@ -8,7 +8,9 @@ import { visible, watchVisibility } from './visibility';
 import { icon } from '../ui/icons';
 import * as composeInput from './compose_input';
 import { $, ctxLabel, el, imeKey, typingIn } from './dom';
-import { chats, input, panelDrives, ui, vscode } from './state';
+import { chats, input, panelDrives, thread, ui, vscode } from './state';
+import * as chatScroll from './chat_scroll';
+import * as landing from './landing';
 import { canSubmit, eligibleCompose, type ComposeState, type SendInput } from '../ui/chat_state';
 import { blank, sameDoc, showComposeHint, type ComposeDoc } from '../ui/compose_doc';
 import { CACHE_NOTE, cacheGone, modelMenuBody } from './board';
@@ -1182,9 +1184,21 @@ function post(pid: number, payload: SendInput): void {
     ...(target === undefined ? {} : { target })
   });
   chats.clearRefusal(pid);
-  if (ui.selected === pid) setBox();
+  const shown = ui.selected === pid;
+  // Read before `setBox` empties the box: the words leave from where they stood.
+  const leaving = shown ? landing.lift(input, thread) : undefined;
+  if (shown) setBox();
   renderMention();
   renderActive();
+  if (!shown) return;
+  // Sending is an act on the end of the thread, so the reader goes there.
+  chatScroll.followEnd();
+  landing.alight(
+    leaving,
+    [...thread.querySelectorAll<HTMLElement>('.turn[data-operation-id]')].find(
+      (turn) => turn.dataset.operationId === sent.operationId
+    )
+  );
 }
 
 /** Bound first send: the held snapshot, never live compose. */

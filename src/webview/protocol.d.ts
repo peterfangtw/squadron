@@ -598,6 +598,15 @@ interface ThreadView extends CardView {
    */
   sending?: QueuedView[];
   /**
+   * Send now was pressed and its batch has not gone out yet, as the host's
+   * reducer says (`LiveState.sendNow`): how many of `queued`, from the head, it
+   * is writing. Fewer than all when a wall (a command, another model or
+   * effort) splits the outbox; the rest wait for the next idle edge. Present
+   * only while `queued` holds rows. Any caller of Send now sets it, a peer's
+   * `squadron-send --interrupt` too.
+   */
+  sendingNow?: number;
+  /**
    * Every request the session is blocked on, oldest first — for a session the
    * panel drives itself, where they arrive on the pipe as control requests.
    *
@@ -923,6 +932,7 @@ type LaunchTarget = import('../core/model').LaunchTarget;
  * posted back — the webview must not derive a title or a glyph from it.
  */
 interface AccountView {
+  canSetPath?: boolean;
   brand: BrandId;
   /** Display name. Coming-soon title; sheets title off this. */
   name: string;
@@ -1443,7 +1453,7 @@ interface ModelView {
    */
   readings?: readonly string[];
   /** What the flyout folds away behind one row per brand; absent for a current
-   *  model. What the flag means is `CatalogRow.legacy`'s to say
+   *  model. The catalog derives it from the row's name (`withStanding`,
    *  (`core/catalog.ts`). */
   legacy?: true;
   /**
@@ -1719,6 +1729,18 @@ type SendResultMessage = {
   ok: boolean;
   reason?: string;
   text?: string;
+};
+
+/**
+ * The host has finished acting on one `sendNow`, whatever came of it. The dock
+ * draws "Sending" from the press until this arrives, and from the thread's
+ * `sendingNow` after. A refusal changes no thread the publisher would post, so
+ * this reply is the one thing that always ends the press's own claim.
+ */
+type SendNowResultMessage = {
+  type: 'sendNowResult';
+  pid: number;
+  startedAt: number;
 };
 
 /**
@@ -2203,6 +2225,7 @@ type PanelMessage =
   | PortsMessage
   | PickedFilesMessage
   | SendResultMessage
+  | SendNowResultMessage
   | RespondResultMessage
   | RevealMessage
   | OpenResultMessage

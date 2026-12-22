@@ -189,7 +189,7 @@ export const css = /* css */ `
     padding: 8px 12px; color: var(--av-fg-3); font-size: var(--av-fs-md); }
   .history-nav span { margin-right: auto; }
   .history-nav button, #reply-prediction-back { min-height: 28px; padding: 3px 8px; border-radius: 3px;
-    color: var(--av-fg); background: var(--av-card); border: 1px solid var(--av-border); cursor: pointer; }
+    color: var(--av-fg); background: var(--av-card); border: 1px solid var(--av-btn-outline); cursor: pointer; }
   .history-nav button:hover, #reply-prediction-back:hover { background: var(--av-hover); }
   .history-nav button:focus-visible, #reply-prediction-back:focus-visible {
     outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
@@ -238,7 +238,9 @@ export const css = /* css */ `
     border-top: 1px solid var(--av-border); color: var(--av-fg); }
   .workflow-chat-event.workflow-chat-launch pre.workflow-chat-instruction {
     margin-bottom: 8px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .turn.user .body { border-left: 2px solid var(--av-blue); padding-left: 9px; }
+  /* The box's inset to its text on both sides (border 1 + shell 6 + editor 4),
+     so a sent message lands under where it was typed and wraps the same. */
+  .turn.user .body { border-left: 2px solid var(--av-blue); padding-left: 9px; padding-right: 11px; }
   /* The body rule kept a raw typed string. The row is formatted prose, so a paragraph takes pre-wrap from the p rule below. */
   .turn.send-failed .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   /* A message another session sent is a user turn the reader did not write, so
@@ -563,7 +565,7 @@ export const css = /* css */ `
 
   /* A message shown before the transcript has caught up with it. */
   .turn.sending .body { opacity: .5; }
-  /* Queued behind the current turn: muted, and amber-dashed to read as pending. */
+  /* Queued behind the current turn: muted, under the outbox's one amber rail. */
   .turn.queued .who { color: var(--av-orange); opacity: .8;
                       display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .turn.queued .who :is(.tag, .qwho) { flex: none; }
@@ -571,8 +573,9 @@ export const css = /* css */ `
      same colour reads as a second pill, which is the one thing this row already
      has. Muted, like the author line on the turn this is standing in for. */
   .turn.queued .who .qwho { color: var(--av-fg-3); }
-  .turn.queued .body { opacity: .6; border-left-style: dashed;
-                       border-left-color: var(--av-orange); }
+  /* No rail of its own: the block's is the rail, and the text starts where a
+     sent turn's does — the block's 2px + 9px is the turn body's rail + padding. */
+  .turn.queued .body { opacity: .6; border-left: 0; padding-left: 0; }
   /*
    * Held outbox block (roadmap #31). Amber rail only, no fill. Sits at the
    * bottom of #thread via margin-top: auto so short chats park it on the
@@ -585,7 +588,7 @@ export const css = /* css */ `
    * subheader onto the composer divider.
    */
   .outbox { display: flex; flex-direction: column; gap: 12px;
-            padding: 0 0 0 10px; border-left: 2px solid var(--av-orange);
+            padding: 0 0 0 9px; border-left: 2px solid var(--av-orange);
             margin-top: auto; flex: none; }
   .outbox .turn.queued { gap: 3px; }
   /* What a held row carries when it carries no words: an image-only paste is a
@@ -631,6 +634,24 @@ export const css = /* css */ `
   .qbar .lbl b { color: var(--av-orange); font-weight: 600; }
   .qbar .acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
   .qbar.conf .lbl, .qbar.conf .lbl b { color: var(--av-orange); }
+  /* A Send now on its way: nothing to press, so each row and the bar keep the
+     24px their buttons gave them, and the block does not jump when they go. */
+  .qbar.sending { min-height: 24px; }
+  .qbar.sending .lbl { color: var(--av-fg-3); }
+  .qbar.sending .working { display: inline-flex; height: auto; margin-left: 6px;
+                           vertical-align: middle; color: var(--av-orange); }
+  .outbox.sending .turn.queued .body { opacity: .75; }
+  .outbox.sending .turn.queued .who { min-height: 24px; align-items: center; }
+  /* A held message landing (webview/landing.ts): the "sending" tag that
+     crossfades into the turn's own label, and the bar left fading where it was.
+     Both live only for the animation. */
+  .turn.user.landing { position: relative; }
+  .flytag { position: absolute; top: 0; left: 0; font-size: var(--av-fs-sm);
+            text-transform: uppercase; letter-spacing: .06em; color: var(--av-orange);
+            pointer-events: none; }
+  /* The copy of a sent message's words flying from the box to its turn. */
+  .flier { box-sizing: border-box; }
+  .qghost { position: absolute; margin: 0; pointer-events: none; box-sizing: border-box; }
   /* Being written right now, for a session the panel drives: full strength,
      because these are real words, with a caret to say more is coming. */
   .turn.live .body::after { content: '▌'; opacity: .6;
@@ -663,6 +684,10 @@ export const css = /* css */ `
      quote wrappers, hold newlines between their child blocks, which preserved
      would draw as blank lines. */
   .body p { white-space: pre-wrap; }
+  /* The editor's own wrapping (ProseMirror sets break-spaces): a space at a
+     line's end takes room there, so pre-wrap would break a sent message one
+     word later than it was typed. */
+  .turn.user .body p { white-space: break-spaces; }
   .body h1, .body h2, .body h3, .body h4, .body h5, .body h6 {
         margin: 11px 0 4px; font-size: 1em; font-weight: 600; opacity: 1;
         text-transform: none; letter-spacing: 0; display: block; }

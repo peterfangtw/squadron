@@ -124,6 +124,24 @@ describe('the composer', () => {
     assert.equal(doc.querySelector('#join-family .fpill .nm')?.textContent, 'Group sessions');
   });
 
+  it('fits the group pill and its clear to the frame they share', (t) => {
+    const thread = threadView({ familyId: 'a' });
+    const p = openThread(t, thread);
+    p.push(
+      stateMessage([groupView({ sessions: [thread, cardView({ pid: 204, familyId: 'a' })] })], {
+        thread
+      })
+    );
+    const radius = (selector: string): string => {
+      const node = p.window.document.querySelector(`#join-family ${selector}`);
+      assert.ok(node, selector);
+      return p.window.getComputedStyle(node).borderRadius;
+    };
+    // The frame is 6px with a 1px border: an outer edge is 5px, a shared one square.
+    assert.equal(radius('.fpill'), '5px 0 0 5px');
+    assert.equal(radius('.icon'), '0 5px 5px 0');
+  });
+
   it('keeps Group sessions visible and disabled on an ineligible session', (t) => {
     const thread = threadView({ canJoinFamily: false });
     const p = openThread(t, thread);

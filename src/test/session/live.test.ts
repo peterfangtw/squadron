@@ -266,18 +266,15 @@ describe('toSession', () => {
 
   it('names what a session is blocked on, by which kind of request it is', () => {
     assert.equal(live.toSession(run([INIT]), held, 'w').waitingFor, undefined);
-    assert.equal(live.toSession(run([INIT, askRequest]), held, 'w').waitingFor, 'input needed');
-    assert.equal(
-      live.toSession(run([INIT, writeRequest]), held, 'w').waitingFor,
-      'permission prompt'
-    );
+    assert.equal(live.toSession(run([INIT, askRequest]), held, 'w').waitingFor, 'question');
+    assert.equal(live.toSession(run([INIT, writeRequest]), held, 'w').waitingFor, 'approval');
   });
 
   it('reports the oldest open request, not the newest', () => {
     // `pending` is oldest-first, and the card speaks for the one a person is
     // actually looking at.
     const both = run([INIT, askRequest, writeRequest]);
-    assert.equal(live.toSession(both, held, 'w').waitingFor, 'input needed');
+    assert.equal(live.toSession(both, held, 'w').waitingFor, 'question');
   });
 
   it('falls back to the directory and the pid when nothing has named it', () => {

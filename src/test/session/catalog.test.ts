@@ -4,10 +4,14 @@ import {
   CLAUDE_MODELS,
   CODEX_MODELS,
   GROK_MODELS,
+  OFFERED_GENERATIONS,
   catalogFor,
   defaultsWide,
+  generationOf,
+  generationsBehind,
   reachableFrom,
   windowOf,
+  withStanding,
   type CatalogRow
 } from '../../core/catalog';
 import type { BrandId } from '../../core/model';
@@ -25,6 +29,13 @@ import { ctxLabel } from '../../webview/dom';
  * flip this whole task exists to remove.
  */
 function rowInvariants(rows: readonly CatalogRow[], what: string): void {
+  // A name the rule cannot read is a row no generation cutoff ever retires.
+  it(`${what}: every row's name states a family and a version`, () => {
+    for (const row of rows) {
+      assert.ok(generationOf(row), `${row.value}: "${row.name}" has no trailing version`);
+    }
+  });
+
   it(`${what}: no reading is claimed by two rows`, () => {
     const owner = new Map<string, string>();
     for (const row of rows) {
@@ -244,49 +255,6 @@ describe('model catalog', () => {
   ordering(catalogFor('claude'), 'claude, flattened');
 
   /**
-   * The count is load-bearing rather than decorative: `legacy` is what Step 8's
-   * separator sorts on, and all but one are rows a `list_models` does not
-   * answer with while the CLI still runs them. Fable 5 and Opus 5 were each
-   * watched falling out of the list as their successor arrived; the six Opus
-   * and Sonnet 4.x rows were probed 2026-08-27 on 2.1.241 and found already
-   * gone (`docs/reference/cli_state/models.md`). Haiku 4.5 is the one the CLI
-   * still lists, put under Older by choice. Since 2.1.284 the list names every
-   * row here again, after its picker's own, so Sonnet 5 is the first demoted
-   * by hand rather than by watching it go.
-   */
-  it('stamps legacy on the ten rows kept under Older', () => {
-    const legacy = CLAUDE_MODELS.filter((row) => row.legacy);
-    assert.equal(legacy.length, 10);
-    assert.deepEqual(
-      legacy.map((row) => row.value),
-      [
-        // Demoted 2026-09-02 on 2.1.258, which lists Fable 5.1 in its place.
-        // The first row here watched falling out rather than found already
-        // out — and it still runs, which is the whole claim `legacy` makes.
-        'claude-fable-5',
-        // Demoted 2026-09-23 on 2.1.280, which lists Opus 5.5 in its place —
-        // the same swap as Fable's, watched a second time.
-        'claude-opus-5',
-        // Demoted 2026-09-29 on 2.1.284 by hand: that release still lists it,
-        // after the picker's own rows, and lists Sonnet 5.5 as `sonnet`.
-        'claude-sonnet-5',
-        'claude-opus-4-8',
-        'claude-opus-4-7',
-        'claude-opus-4-6',
-        'claude-sonnet-4-6',
-        'claude-opus-4-5',
-        'claude-sonnet-4-5',
-        // Still listed; Older by choice, 2026-09-27.
-        'claude-haiku-4-5'
-      ]
-    );
-    // Fewer rows than entries, because each row carries its windows. The flag
-    // is per model, so the count that matters downstream is the flattened one —
-    // eighteen entries, which is what the flyout's separator actually cuts.
-    assert.equal(catalogFor('claude').filter((m) => m.legacy).length, 18);
-  });
-
-  /**
    * The pair the two-row decision is for. They share a canonical id and a
    * window; what differs is what a caller *requests*, which is why collapsing
    * them would leave workflow v2 with no way to ask for 1M.
@@ -389,30 +357,14 @@ describe('model catalog', () => {
     }
   });
 
-  /**
-   * The flatten must carry `unlisted` through, or the filter in `offeredModels`
-   * has nothing to read and the row is offered after all. Asserted over the
-   * flattened entries rather than the authored row, because that is the side
-   * the filter runs on.
-   */
-  it('flattens an unlisted row without offering to hide it', () => {
-    const fast = catalogFor('grok').filter((m) => m.value === 'grok-4.7-build-fast');
-    assert.equal(fast.length, 1);
-    assert.equal(fast[0]?.unlisted, true);
-    // Every other row states nothing rather than `unlisted: false` — the
-    // present-and-undefined key `flatten` spreads around, for the reason its
-    // own comment gives.
-    for (const m of catalogFor('grok')) {
-      if (m.value !== 'grok-4.7-build-fast') assert.ok(!('unlisted' in m), m.value);
-    }
-  });
-
   it('carries only verified effort metadata, strongest first', () => {
     const claude = Object.fromEntries(CLAUDE_MODELS.map((row) => [row.value, row]));
     const five = ['max', 'xhigh', 'high', 'medium', 'low'].map((value) => ({ value }));
     // Defaults are ours rather than a reading: this CLI states none anywhere,
     // and the alternative is a start whose effort is the binary's business.
     for (const [value, effort] of [
+      ['claude-opus-5-6', 'medium'],
+      ['claude-sonnet-5-6', 'high'],
       ['claude-opus-5-5', 'medium'],
       ['claude-sonnet-5-5', 'high'],
       ['claude-haiku-5-5', 'high'],
@@ -426,23 +378,9 @@ describe('model catalog', () => {
     }
     assert.ok(!('efforts' in (claude['claude-haiku-4-5'] ?? {})));
 
-    // Keyed by value rather than by position: the CLI has put a new model at
-    // the top of its list once already (`grok-4.7`, 1.0.40), and an index here
-    // would have moved 4.5's narrowing onto whatever arrived next.
     const grok = Object.fromEntries(GROK_MODELS.map((row) => [row.value, row]));
     const four = ['xhigh', 'high', 'medium', 'low'].map((value) => ({ value }));
-    for (const value of ['grok-4.7', 'grok-4.7-build-fast', 'grok-4.6']) {
-      assert.deepEqual(grok[value]?.efforts, four);
-    }
-    // 4.5 alone has no `xhigh`, and the CLI states that narrowing itself —
-    // `reasoningEfforts` per model on the handshake, re-read on 1.0.40. Spelled
-    // out rather than sliced off `four`: a value added above `xhigh` one day
-    // would otherwise rewrite what 4.5 is asserted to be, silently.
-    assert.deepEqual(grok['grok-4.5']?.efforts, [
-      { value: 'high' },
-      { value: 'medium' },
-      { value: 'low' }
-    ]);
+    assert.deepEqual(grok['grok-4.7']?.efforts, four);
     for (const row of GROK_MODELS) assert.equal(row.defaultEffort, 'high');
 
     for (const row of CODEX_MODELS) {
@@ -542,18 +480,34 @@ type Snapshot = readonly [
 const CLAUDE_TODAY: readonly Snapshot[] = [
   // Both entries carry the suffixed spelling, because the row does and neither
   // window overrides it — `cli_state/models.md` § *Opus 5.5*.
-  ['claude-opus-5-5', 1_000_000, 'Opus 5.5', ['claude-opus-5-5', 'claude-opus-5-5[1m]']],
-  ['claude-opus-5-5', 200_000, 'Opus 5.5', ['claude-opus-5-5', 'claude-opus-5-5[1m]']],
-  ['claude-sonnet-5-5', 1_000_000, 'Sonnet 5.5', ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]']],
-  ['claude-sonnet-5-5', 200_000, 'Sonnet 5.5', ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]']],
+  ['claude-opus-5-6', 1_000_000, 'Opus 5.6', ['claude-opus-5-6', 'claude-opus-5-6[1m]']],
+  ['claude-opus-5-6', 200_000, 'Opus 5.6', ['claude-opus-5-6', 'claude-opus-5-6[1m]']],
+  ['claude-sonnet-5-6', 1_000_000, 'Sonnet 5.6', ['claude-sonnet-5-6', 'claude-sonnet-5-6[1m]']],
+  ['claude-sonnet-5-6', 200_000, 'Sonnet 5.6', ['claude-sonnet-5-6', 'claude-sonnet-5-6[1m]']],
   ['claude-haiku-5-5', 1_000_000, 'Haiku 5.5', ['claude-haiku-5-5', 'claude-haiku-5-5[1m]']],
   ['claude-haiku-5-5', 200_000, 'Haiku 5.5', ['claude-haiku-5-5', 'claude-haiku-5-5[1m]']],
   // Opus 5.5's shape, not Fable 5.1's: `[1m]` survives into the usage key, so
   // it is a reading — `cli_state/models.md` § *Fable 5.2*.
   ['claude-fable-5-2', 1_000_000, 'Fable 5.2', ['claude-fable-5-2', 'claude-fable-5-2[1m]']],
   ['claude-fable-5-2', 200_000, 'Fable 5.2', ['claude-fable-5-2', 'claude-fable-5-2[1m]']],
-  ['claude-fable-5-1', 1_000_000, 'Fable 5.1', ['claude-fable-5-1']],
-  ['claude-fable-5-1', 200_000, 'Fable 5.1', ['claude-fable-5-1']],
+  ['claude-opus-5-5', 1_000_000, 'Opus 5.5', ['claude-opus-5-5', 'claude-opus-5-5[1m]'], true],
+  ['claude-opus-5-5', 200_000, 'Opus 5.5', ['claude-opus-5-5', 'claude-opus-5-5[1m]'], true],
+  [
+    'claude-sonnet-5-5',
+    1_000_000,
+    'Sonnet 5.5',
+    ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]'],
+    true
+  ],
+  [
+    'claude-sonnet-5-5',
+    200_000,
+    'Sonnet 5.5',
+    ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]'],
+    true
+  ],
+  ['claude-fable-5-1', 1_000_000, 'Fable 5.1', ['claude-fable-5-1'], true],
+  ['claude-fable-5-1', 200_000, 'Fable 5.1', ['claude-fable-5-1'], true],
   ['claude-fable-5', 1_000_000, 'Fable 5', ['claude-fable-5'], true],
   ['claude-fable-5', 200_000, 'Fable 5', ['claude-fable-5'], true],
   ['claude-opus-5', 1_000_000, 'Opus 5', ['claude-opus-5[1m]'], true],
@@ -586,32 +540,20 @@ const CLAUDE_TODAY: readonly Snapshot[] = [
   ]
 ];
 
-const GROK_TODAY: readonly Snapshot[] = [
-  ['grok-4.7', 500_000, 'Grok 4.7', ['grok-4.7']],
-  ['grok-4.7-build-fast', 500_000, 'Grok 4.7 Fast', ['grok-4.7-build-fast']],
-  ['grok-4.6', 500_000, 'Grok 4.6', ['grok-4.6'], true],
-  ['grok-4.5', 500_000, 'Grok 4.5', ['grok-4.5'], true]
-];
+const GROK_TODAY: readonly Snapshot[] = [['grok-4.7', 256_000, 'Grok 4.7', ['grok-4.7']]];
 
 const CODEX_TODAY: readonly Snapshot[] = [
   ['gpt-6.3-astra', 258_400, 'Astra 6.3', ['gpt-6.3-astra']],
   ['gpt-6.2-sol', 475_000, 'Sol 6.2', ['gpt-6.2-sol']],
-  ['gpt-6.2-astra', 258_400, 'Astra 6.2', ['gpt-6.2-astra']],
+  ['gpt-6.2-astra', 258_400, 'Astra 6.2', ['gpt-6.2-astra'], true],
   ['gpt-6.1-sol', 475_000, 'Sol 6.1', ['gpt-6.1-sol'], true],
   ['gpt-6.1-terra', 475_000, 'Terra 6.1', ['gpt-6.1-terra']],
   ['gpt-6-astra', 258_400, 'Astra 6', ['gpt-6-astra'], true],
   ['gpt-6-luna', 258_400, 'Luna 6', ['gpt-6-luna']],
   ['gpt-6-sol', 258_400, 'Sol 6', ['gpt-6-sol'], true],
-  // Older since 2026-09-23, by the reader's cutoff rather than the CLI's — all
-  // three still list and run.
   ['gpt-5.6-sol', 258_400, 'Sol 5.6', ['gpt-5.6-sol'], true],
   ['gpt-5.6-terra', 258_400, 'Terra 5.6', ['gpt-5.6-terra'], true],
-  ['gpt-5.6-luna', 258_400, 'Luna 5.6', ['gpt-5.6-luna'], true],
-  ['gpt-5.5', 258_400, 'GPT-5.5', ['gpt-5.5'], true],
-  // Legacy since 2026-09-02, on the CLI's own `upgrade` field — `catalog.ts`.
-  ['gpt-5.4', 258_400, 'GPT-5.4', ['gpt-5.4'], true],
-  ['gpt-5.4-mini', 258_400, 'Mini 5.4', ['gpt-5.4-mini'], true],
-  ['gpt-5.3-codex-spark', 121_600, 'Spark 5.3', ['gpt-5.3-codex-spark'], true]
+  ['gpt-5.6-luna', 258_400, 'Luna 5.6', ['gpt-5.6-luna'], true]
 ];
 
 describe('what the catalog offers, pinned', () => {
@@ -644,6 +586,200 @@ describe('what the catalog offers, pinned', () => {
 });
 
 /**
+ * Only the newest OFFERED_GENERATIONS versions of a family reach a menu.
+ * Asserted on what is offered, so a hand-set flag, a reordered flatten or a
+ * new row that skips the rule all fail here alike.
+ */
+describe('generations a menu offers', () => {
+  const BRANDS: readonly BrandId[] = ['claude', 'grok', 'codex'];
+
+  /** Independent of the rule's own code: a newer version is a larger number at
+   *  the first place two versions differ, 5 and 5.0 being equal. */
+  const isNewer = (a: readonly number[], b: readonly number[]): boolean => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const diff = (a[i] ?? 0) - (b[i] ?? 0);
+      if (diff !== 0) return diff > 0;
+    }
+    return false;
+  };
+
+  /** Authored rows at least `at` versions behind their family's newest. */
+  const behindBy = (rows: readonly CatalogRow[], at: number): string[] => {
+    const behind = generationsBehind(rows);
+    return rows.filter((row) => (behind.get(row) ?? 0) >= at).map((row) => row.value);
+  };
+
+  for (const brand of BRANDS) {
+    it(`${brand}: no family offers more than ${OFFERED_GENERATIONS} versions`, () => {
+      const offered = new Map<string, Set<string>>();
+      for (const m of catalogFor(brand).filter((entry) => !entry.unlisted)) {
+        const gen = generationOf(m);
+        assert.ok(gen, m.name);
+        const versions = offered.get(gen.family) ?? new Set<string>();
+        versions.add(gen.version.join('.'));
+        offered.set(gen.family, versions);
+      }
+      for (const [family, versions] of offered) {
+        assert.ok(
+          versions.size <= OFFERED_GENERATIONS,
+          `${family} offers ${[...versions].join(', ')}`
+        );
+      }
+    });
+
+    it(`${brand}: every family still offers its newest row`, () => {
+      const newest = new Map<string, Model>();
+      for (const m of catalogFor(brand)) {
+        const gen = generationOf(m);
+        assert.ok(gen, m.name);
+        const best = newest.get(gen.family);
+        const bestGen = best && generationOf(best);
+        if (!bestGen || isNewer(gen.version, bestGen.version)) newest.set(gen.family, m);
+      }
+      for (const m of newest.values()) {
+        assert.ok(!m.unlisted && !m.legacy, `${m.name} is not offered as current`);
+      }
+    });
+
+    it(`${brand}: a row is Older exactly when its family has a newer version`, () => {
+      const entries = catalogFor(brand);
+      for (const m of entries) {
+        const gen = generationOf(m);
+        assert.ok(gen, m.name);
+        const behind = entries.some((other) => {
+          const theirs = generationOf(other);
+          return theirs?.family === gen.family && isNewer(theirs.version, gen.version);
+        });
+        assert.equal(m.legacy === true, behind, m.name);
+      }
+    });
+  }
+
+  it('puts every row behind a newer one under Older, and only those', () => {
+    assert.deepEqual(behindBy(CLAUDE_MODELS, 1), [
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-fable-5-1',
+      'claude-fable-5',
+      'claude-opus-5',
+      'claude-sonnet-5',
+      'claude-opus-4-8',
+      'claude-opus-4-7',
+      'claude-opus-4-6',
+      'claude-sonnet-4-6',
+      'claude-opus-4-5',
+      'claude-sonnet-4-5',
+      'claude-haiku-4-5'
+    ]);
+    // Per model, so each window of an Older row carries it: 24 entries.
+    assert.equal(catalogFor('claude').filter((m) => m.legacy).length, 24);
+    assert.deepEqual(behindBy(GROK_MODELS, 1), []);
+    assert.deepEqual(behindBy(CODEX_MODELS, 1), [
+      'gpt-6.2-astra',
+      'gpt-6.1-sol',
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-5.6-sol',
+      'gpt-5.6-terra',
+      'gpt-5.6-luna'
+    ]);
+  });
+
+  it('carries no Codex row that Codex 0.179.0 deprecated and stopped listing', () => {
+    const values = CODEX_MODELS.map((row) => row.value);
+    for (const gone of ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex-spark']) {
+      assert.ok(!values.includes(gone), gone);
+    }
+  });
+
+  it('takes the generations past the third out of the menu, and only those', () => {
+    assert.deepEqual(behindBy(CLAUDE_MODELS, OFFERED_GENERATIONS), [
+      'claude-opus-4-8',
+      'claude-opus-4-7',
+      'claude-opus-4-6',
+      'claude-sonnet-4-6',
+      'claude-opus-4-5',
+      'claude-sonnet-4-5'
+    ]);
+    assert.deepEqual(behindBy(GROK_MODELS, OFFERED_GENERATIONS), []);
+    assert.deepEqual(behindBy(CODEX_MODELS, OFFERED_GENERATIONS), ['gpt-5.6-sol']);
+  });
+
+  it('keeps a retired row in the catalog, so a running session still reads it', () => {
+    const opus48 = catalogFor('claude').filter((m) => m.value === 'claude-opus-4-8');
+    assert.ok(opus48.length > 0);
+    assert.ok(opus48.every((m) => m.unlisted && m.name === 'Opus 4.8'));
+  });
+
+  /** `withStanding` itself, the stamp flatten and the Codex join both run. */
+  describe('the rule, on entries of its own', () => {
+    const entry = (name: string, brand: BrandId = 'claude', window = 200_000): Model => ({
+      value: name,
+      name,
+      id: name,
+      brand,
+      window
+    });
+    const stood = (entries: readonly Model[]): string[] =>
+      withStanding(entries).map(
+        (m) => `${m.brand}:${m.name}${m.legacy ? ' older' : ''}${m.unlisted ? ' unlisted' : ''}`
+      );
+
+    it('puts all but the newest under Older, and past the third out of the menu', () => {
+      assert.deepEqual(
+        stood([entry('Fable 5.2'), entry('Fable 5.1'), entry('Fable 5'), entry('Fable 4.9')]),
+        [
+          'claude:Fable 5.2',
+          'claude:Fable 5.1 older',
+          'claude:Fable 5 older',
+          'claude:Fable 4.9 older unlisted'
+        ]
+      );
+    });
+
+    it('counts versions, not entries: two windows, or 5 and 5.0, are one version', () => {
+      assert.deepEqual(
+        stood([
+          entry('Opus 5.6'),
+          entry('Opus 5.6', 'claude', 1_000_000),
+          entry('Opus 5.5'),
+          entry('Opus 5'),
+          entry('Opus 5.0')
+        ]),
+        [
+          'claude:Opus 5.6',
+          'claude:Opus 5.6',
+          'claude:Opus 5.5 older',
+          'claude:Opus 5 older',
+          'claude:Opus 5.0 older'
+        ]
+      );
+    });
+
+    it('counts each family on its own, and each brand on its own', () => {
+      assert.deepEqual(stood([entry('Sol 6.2', 'codex'), entry('Sol 5.6'), entry('Haiku 4.5')]), [
+        'codex:Sol 6.2',
+        'claude:Sol 5.6',
+        'claude:Haiku 4.5'
+      ]);
+    });
+
+    it('clears a flag the entry no longer earns', () => {
+      assert.deepEqual(stood([{ ...entry('Luna 6', 'codex'), legacy: true, unlisted: true }]), [
+        'codex:Luna 6'
+      ]);
+    });
+
+    it('reads a hyphenated name the same way', () => {
+      assert.deepEqual(generationOf(entry('GPT-5.5', 'codex')), {
+        family: 'codex:GPT',
+        version: [5, 5]
+      });
+    });
+  });
+});
+
+/**
  * The way back from a flattened entry to the window it came from.
  *
  * `core/claude/adapter.ts` calls this on the launch path to decide whether the
@@ -668,7 +804,7 @@ describe('windowOf', () => {
     // A real model at a window it does not have: Haiku has no 1M.
     assert.equal(windowOf('claude', 'claude-haiku-4-5', 1_000_000), undefined);
     // And the brand seam holds: a Grok id is not in Claude's rows.
-    assert.equal(windowOf('claude', 'grok-4.6', 500_000), undefined);
+    assert.equal(windowOf('claude', 'grok-4.7', 256_000), undefined);
   });
 
   /**
@@ -865,7 +1001,7 @@ describe('defaultsWide', () => {
 
   it('says nothing for a row with one window, or a model it does not know', () => {
     assert.equal(at('claude-haiku-4-5', 200_000), undefined);
-    assert.equal(at('grok-4.6', 500_000), undefined);
+    assert.equal(at('grok-4.7', 256_000), undefined);
     assert.equal(at('claude-tiny-1', 200_000), undefined);
     assert.equal(defaultsWide('claude', undefined, 200_000, 'plain'), undefined);
   });
@@ -1032,7 +1168,7 @@ describe('reachableFrom', () => {
   it('leaves a brand whose one window is plain alone', () => {
     for (const reach of ['plain', 'suffix', 'flag', undefined] as const) {
       for (const wide of [true, false, undefined]) {
-        assert.equal(reachableFrom('grok', 'grok-4.6', 500_000, reach, wide), true, `${reach}`);
+        assert.equal(reachableFrom('grok', 'grok-4.7', 256_000, reach, wide), true, `${reach}`);
       }
     }
   });

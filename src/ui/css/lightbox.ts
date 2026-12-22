@@ -42,7 +42,7 @@ export const css = /* css */ `
   .lmodal .close {
     position: absolute; top: 10px; right: 10px; z-index: 1;
     display: grid; place-items: center; width: 30px; height: 30px;
-    border: 1px solid color-mix(in srgb, var(--av-btn-fg) 35%, var(--av-btn-bg));
+    border: 1px solid var(--av-btn-border);
     border-radius: 50%; background: var(--av-btn-bg); color: var(--av-btn-fg);
     font: inherit; font-size: 17px; line-height: 1; cursor: pointer;
   }

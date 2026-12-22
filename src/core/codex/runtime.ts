@@ -1,6 +1,6 @@
 /** Short-lived Codex app-server connections used outside an owned session. */
 import * as os from 'os';
-import { codexBinary } from '../bin';
+import { codexBinary } from './binary';
 import { childTransport, type SessionTransport } from '../session';
 import { ownTemporarySession } from '../temporary_session';
 import type { TemporaryRead } from '../temporary_session';
@@ -37,11 +37,11 @@ export async function initializeCodex(client: CodexClient, signal?: AbortSignal)
 }
 
 export async function connectCodex(
-  override?: string,
+  _override?: string,
   requestMs = 4_000,
   options: TemporaryRead = {}
 ): ReturnType<CodexConnector> {
-  const binary = await codexBinary(override);
+  const binary = await codexBinary();
   if (!binary.ok) return binary;
   if (options.signal?.aborted) return { ok: false, reason: 'Account read cancelled.' };
   await options.starting?.();

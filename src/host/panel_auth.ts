@@ -191,6 +191,7 @@ export function accountsView(
         usage: reading ? { at: reading.at, windows: reading.windows } : undefined,
         plan: reading?.plan ?? status.plan,
         installed: panel.auth.installed[brand],
+        canSetPath: Boolean(adapter(brand)?.pathSetting),
         ...(installUrl ? { installHost: new URL(installUrl).host } : {})
       });
     })
@@ -318,8 +319,7 @@ const MCP_READERS: Record<BrandId, McpReader> = {
     read: (_panel, board) =>
       readCodexMcp({
         // One child per repo, not per session cwd or worktree.
-        roots: board.repos.map((repo) => repo.root),
-        binOverride: configuredPath(adapter('codex'))
+        roots: board.repos.map((repo) => repo.root)
       })
   }
 };
@@ -459,10 +459,9 @@ const MCP_AUTH_DRIVERS: Record<BrandId, McpAuthDriver> = {
       waiting: 'Approve it in the browser, then come back'
     },
     async disconnect(_panel, target) {
-      await codexMcpLogout(target, { binOverride: configuredPath(adapter('codex')) });
+      await codexMcpLogout(target);
     },
-    prepare: (target) =>
-      prepareCodexMcpLoginChild({ target, binOverride: configuredPath(adapter('codex')) })
+    prepare: (target) => prepareCodexMcpLoginChild({ target })
   },
   grok: {
     notes: { browser: GROK_MCP_WAIT, waiting: GROK_MCP_WAIT },

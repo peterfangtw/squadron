@@ -28,6 +28,10 @@ import {
   defaultFly
 } from './model_picker_helpers';
 
+/** What the host hands the panel: `offeredModels` leaves unlisted entries out. */
+const offered = (brand: Parameters<typeof catalogFor>[0]): Model[] =>
+  catalogFor(brand).filter((m) => !m.unlisted);
+
 const rows = (fly: HTMLElement): string[] =>
   [...fly.querySelectorAll<HTMLElement>('.mitem')].map(
     (r) => r.querySelector('.nm')?.textContent ?? ''
@@ -342,7 +346,7 @@ describe('the model flyout', () => {
  * adds, which is the failure mode this whole describe exists to prevent.
  */
 describe('the model flyout over the real catalog', () => {
-  const OFFERED = catalogFor('claude');
+  const OFFERED = offered('claude');
   const catalog = (p: Panel, over: Partial<StateMessage> = {}): HTMLElement =>
     drill(p, { models: [...OFFERED], ...over });
 
@@ -389,35 +393,33 @@ describe('the model flyout over the real catalog', () => {
   /**
    * A window the account may be refused, drawn as such and still pressable.
    *
-   * `claude-sonnet-4-6[1m]` runs and answers *"usage credits required for 1M
-   * context"* — a billing gate on a variant that exists, so hiding it would
-   * hide a model the account has. The catalog states what a model *has*; what
-   * an account may reach is the account's answer, and it arrives as a 400 in
-   * that session's own thread.
-   *
-   * Exactly one, over the real catalog: a second gated window would be a
-   * measurement nobody took, and a zeroth means the flag stopped reaching the
-   * wire. `catalog.test.ts` pins the data; this is what the reader meets.
+   * A billing gate is on a variant that exists (`claude-sonnet-4-6[1m]`
+   * answered *"usage credits required for 1M context"*), so hiding it would
+   * hide a model the account has. No offered row carries one today, so the
+   * flag is put on Opus 5's wide window here: what is under test is the paint.
    */
   it('draws a gated window dashed, and lets it be picked anyway', (t) => {
     const p = openPanel(t);
-    const fly = catalog(p);
+    const fly = catalog(p, {
+      models: OFFERED.map((m) =>
+        m.name === 'Opus 5' && m.window === 1_000_000 ? { ...m, gated: true as const } : m
+      )
+    });
     const gated = [...fly.querySelectorAll<HTMLElement>('.wp.gated')];
     assert.equal(gated.length, 1, `${gated.length} windows are drawn as gated`);
-    // Sonnet 4.6's wide window, and not its narrow one — the gate is on the
-    // pair, not on the model.
-    assert.equal(pick(fly, 'Sonnet 4.6', '1M').classList.contains('gated'), true);
-    assert.equal(pick(fly, 'Sonnet 4.6', '200k').classList.contains('gated'), false);
+    // The wide window, and not the narrow one — the gate is on the pair.
+    assert.equal(pick(fly, 'Opus 5', '1M').classList.contains('gated'), true);
+    assert.equal(pick(fly, 'Opus 5', '200k').classList.contains('gated'), false);
     // A dashed border explains nothing on its own.
     assert.equal(gated[0]?.dataset.tip, 'Runs, but this account is asked for usage credits first');
-    assert.equal(pick(fly, 'Sonnet 4.6', '200k').dataset.tip, undefined);
+    assert.equal(pick(fly, 'Opus 5', '200k').dataset.tip, undefined);
     // Pickable, and it posts what any other pill posts. `.off` would be the
     // wrong mark precisely because that promises the opposite.
     assert.equal(gated[0]?.classList.contains('off'), false);
-    pick(fly, 'Sonnet 4.6', '1M').click();
+    pick(fly, 'Opus 5', '1M').click();
     assert.deepEqual(sent(p), {
       brand: 'claude',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-opus-5',
       window: 1_000_000
     });
   });
@@ -476,10 +478,10 @@ describe('the model flyout over the real catalog', () => {
     const p = openPanel(t);
     const first = catalog(p);
     fold(first).click();
-    pick(first, 'Opus 4.8', '1M').click();
+    pick(first, 'Opus 5.5', '1M').click();
     const fly = pillMenu(p);
     assert.equal(fold(fly).getAttribute('aria-expanded'), 'true');
-    assert.ok(visible(fly).includes('Opus 4.8'), 'the ticked row is folded away');
+    assert.ok(visible(fly).includes('Opus 5.5'), 'the ticked row is folded away');
   });
 
   /** A legacy model is one press further than a current one, and no further:
@@ -489,12 +491,12 @@ describe('the model flyout over the real catalog', () => {
     const p = openPanel(t);
     const fly = catalog(p);
     fold(fly).click();
-    pick(fly, 'Opus 4.8', '1M').click();
-    // The window rides beside the id since the flatten: `claude-opus-4-8` alone
+    pick(fly, 'Opus 5.5', '1M').click();
+    // The window rides beside the id since the flatten: `claude-opus-5-5` alone
     // names two entries, and the pick has to say which pill was pressed.
     assert.deepEqual(sent(p), {
       brand: 'claude',
-      model: 'claude-opus-4-8',
+      model: 'claude-opus-5-5',
       window: 1_000_000
     });
   });
@@ -509,9 +511,14 @@ describe('the model flyout over the real catalog', () => {
  * list a filter pill draws can never disagree about it.
  */
 describe('finding a model by typing', () => {
-  const CLAUDE = catalogFor('claude');
-  const GROK = catalogFor('grok');
+  const CLAUDE = offered('claude');
+  const GROK = offered('grok');
   const both: ModelView[] = [...labelled(CLAUDE, 'Claude'), ...labelled(GROK, 'Grok')];
+  /** Two brands that each carry Older rows; Grok has none since 1.0.116. */
+  const withOlder: ModelView[] = [
+    ...labelled(CLAUDE, 'Claude'),
+    ...labelled(offered('codex'), 'Codex')
+  ];
 
   it('offers no search box for a list short enough to read', (t) => {
     const fly = drill(openPanel(t));
@@ -569,7 +576,7 @@ describe('finding a model by typing', () => {
       [...fly.querySelectorAll<HTMLElement>('.mhead')].map((h) => h.textContent),
       []
     );
-    type(fly, '5');
+    type(fly, '4');
     assert.deepEqual(
       [...fly.querySelectorAll<HTMLElement>('[role="group"]')].map((g) =>
         g.getAttribute('aria-label')
@@ -582,9 +589,9 @@ describe('finding a model by typing', () => {
    *  `webview/board_settings.ts` says which wins and why. */
   it('reaches a row the fold was holding, without being opened first', (t) => {
     const fly = drill(openPanel(t), { models: both });
-    assert.ok(!visible(fly).includes('Opus 4.7'), 'the row was not folded away to begin with');
-    type(fly, 'opus 4.7');
-    assert.deepEqual(visible(fly), ['Opus 4.7']);
+    assert.ok(!visible(fly).includes('Opus 5.5'), 'the row was not folded away to begin with');
+    type(fly, 'opus 5.5');
+    assert.deepEqual(visible(fly), ['Opus 5.5']);
     assert.deepEqual(folds(fly), [], 'a filtered list still drew a fold');
   });
 
@@ -613,12 +620,12 @@ describe('finding a model by typing', () => {
 
   /** Cleared, the menu is the menu again — fold and all. */
   it('puts the fold back when the needle goes', (t) => {
-    const fly = drill(openPanel(t), { models: both });
-    type(fly, 'opus 4.7');
+    const fly = drill(openPanel(t), { models: withOlder });
+    type(fly, 'opus 5.5');
     type(fly, '');
     assert.equal(folds(fly).length, 2);
-    assert.ok(!visible(fly).includes('Opus 4.7'));
-    assert.ok(!visible(fly).includes('Grok 4.6'));
+    assert.ok(!visible(fly).includes('Opus 5.5'));
+    assert.ok(!visible(fly).includes('Sol 6.1'));
   });
 
   /**
@@ -682,8 +689,8 @@ describe('finding a model by typing', () => {
 /** Which CLI a row is, on the row. Why, and why only past one brand:
  *  `manyBrands` in `webview/board_settings.ts`. */
 describe('the brand mark on a model row', () => {
-  const CLAUDE = catalogFor('claude');
-  const GROK = catalogFor('grok');
+  const CLAUDE = offered('claude');
+  const GROK = offered('grok');
 
   it('marks every row when the board offers more than one brand', (t) => {
     const fly = drill(openPanel(t), {
@@ -709,7 +716,7 @@ describe('the brand mark on a model row', () => {
    *  names it, one row below its heading. */
   it('marks no fold', (t) => {
     const fly = drill(openPanel(t), {
-      models: [...labelled(CLAUDE, 'Claude'), ...labelled(GROK, 'Grok')]
+      models: [...labelled(CLAUDE, 'Claude'), ...labelled(offered('codex'), 'Codex')]
     });
     assert.equal(folds(fly).length, 2);
     for (const row of folds(fly)) assert.equal(row.querySelector('.bmwrap'), null);
@@ -718,32 +725,22 @@ describe('the brand mark on a model row', () => {
 
 describe('the model flyout over the Codex catalog shape', () => {
   it('shows Astra 6.3 first and keeps earlier Codex releases in Older', (t) => {
-    const fly = drill(openPanel(t), { models: [...catalogFor('codex')] });
-    assert.deepEqual(visible(fly), ['Astra 6.3', 'Sol 6.2', 'Astra 6.2', 'Terra 6.1', 'Luna 6']);
+    const fly = drill(openPanel(t), { models: [...offered('codex')] });
+    assert.deepEqual(visible(fly), ['Astra 6.3', 'Sol 6.2', 'Terra 6.1', 'Luna 6']);
     fold(fly).click();
-    assert.deepEqual(visible(fly).slice(5), [
+    assert.deepEqual(visible(fly).slice(4), [
+      'Astra 6.2',
       'Sol 6.1',
       'Astra 6',
       'Sol 6',
-      'Sol 5.6',
       'Terra 5.6',
-      'Luna 5.6',
-      'GPT-5.5',
-      'GPT-5.4',
-      'Mini 5.4',
-      'Spark 5.3'
+      'Luna 5.6'
     ]);
   });
 
   it('draws Haiku 5.5 with the current models and keeps Haiku 4.5 under Older', (t) => {
-    const fly = drill(openPanel(t), { models: [...catalogFor('claude')] });
-    assert.deepEqual(visible(fly), [
-      'Opus 5.5',
-      'Sonnet 5.5',
-      'Haiku 5.5',
-      'Fable 5.2',
-      'Fable 5.1'
-    ]);
+    const fly = drill(openPanel(t), { models: [...offered('claude')] });
+    assert.deepEqual(visible(fly), ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5', 'Fable 5.2']);
     assert.deepEqual(pills(fly, 'Haiku 5.5'), ['1M', '200k']);
     fold(fly).click();
     assert.ok(visible(fly).includes('Haiku 4.5'));
@@ -755,7 +752,7 @@ describe('the model flyout over the Codex catalog shape', () => {
   ] as const) {
     it(`posts Haiku 5.5 with its ${label} window and catalog effort`, (t) => {
       const p = openPanel(t);
-      const fly = drill(p, { models: [...catalogFor('claude')] });
+      const fly = drill(p, { models: [...offered('claude')] });
       pick(fly, 'Haiku 5.5', label).click();
       assert.deepEqual(sent(p), {
         brand: 'claude',
@@ -776,7 +773,7 @@ describe('the model flyout over the Codex catalog shape', () => {
   ] as const) {
     it(`draws ${name}'s runtime window and posts the same value with the model`, (t) => {
       const p = openPanel(t);
-      const fly = drill(p, { models: [...catalogFor('codex')] });
+      const fly = drill(p, { models: [...offered('codex')] });
       fold(fly).click();
       assert.deepEqual(pills(fly, name), [label]);
       pick(fly, name, label).click();
@@ -804,7 +801,7 @@ describe('the model flyout over the Codex catalog shape', () => {
  */
 describe('the model flyout is never fixed', () => {
   it('draws every window of the real catalog pickable', (t) => {
-    const fly = drill(openPanel(t), { models: [...catalogFor('claude')] });
+    const fly = drill(openPanel(t), { models: [...offered('claude')] });
     assert.ok(fly.querySelectorAll('.wp').length > 0, 'the flyout drew no pills at all');
     const dimmed = [...fly.querySelectorAll<HTMLElement>('.wp')].filter(
       (w) => w.classList.contains('off') || w.getAttribute('aria-disabled') === 'true'
@@ -814,8 +811,8 @@ describe('the model flyout is never fixed', () => {
 });
 
 describe('the flyout over more than one brand', () => {
-  const CLAUDE = catalogFor('claude');
-  const GROK = catalogFor('grok');
+  const CLAUDE = offered('claude');
+  const GROK = offered('grok');
   const both: ModelView[] = [...labelled(CLAUDE, 'Claude'), ...labelled(GROK, 'Grok')];
   const mixed = (p: Panel): HTMLElement => drill(p, { models: both });
 
@@ -848,35 +845,39 @@ describe('the flyout over more than one brand', () => {
     );
   });
 
-  /** Each brand folds its own older rows, without reaching the next brand. */
+  /** Each brand folds its own older rows, without reaching the next brand.
+   *  Claude and Codex, because both catalogs carry Older rows and Grok's does
+   *  not since 1.0.116. */
   it('folds the older rows of a brand without reaching the next brand', (t) => {
-    const fly = mixed(openPanel(t));
+    const CODEX = offered('codex');
+    const fly = drill(openPanel(t), {
+      models: [...labelled(CLAUDE, 'Claude'), ...labelled(CODEX, 'Codex')]
+    });
     const order = flow(fly);
     const oldClaude = new Set(CLAUDE.filter((m) => m.legacy).map((m) => m.name)).size;
-    const oldGrok = new Set(GROK.filter((m) => m.legacy).map((m) => m.name)).size;
+    const oldCodex = new Set(CODEX.filter((m) => m.legacy).map((m) => m.name)).size;
     assert.ok(oldClaude > 0, 'the Claude catalog carries no legacy row to fold');
-    assert.equal(oldGrok, 2, 'Grok 4.5 and 4.6 should be Older');
+    assert.ok(oldCodex > 0, 'the Codex catalog carries no legacy row to fold');
     const own = folds(fly);
     assert.deepEqual(
       own.map((row) => row.closest('[role="group"]')?.getAttribute('aria-label')),
-      ['Claude', 'Grok']
+      ['Claude', 'Codex']
     );
     const at = order.indexOf(`>${oldClaude} older`);
-    const grokFold = order.indexOf(`>${oldGrok} older`);
-    const grokAt = order.indexOf('#Grok');
+    const codexAt = order.indexOf('#Codex');
+    // From the Codex heading: both brands may fold the same count.
+    const codexFold = order.indexOf(`>${oldCodex} older`, codexAt);
     const spot = (m: { name: string }): number => order.indexOf(m.name);
     assert.ok(at < Math.min(...CLAUDE.filter((m) => m.legacy).map(spot)));
     assert.ok(at > Math.max(...CLAUDE.filter((m) => !m.legacy).map(spot)));
-    assert.ok(at < grokAt, 'the fold fell into the Grok run');
-    assert.ok(grokFold > Math.max(...GROK.filter((m) => !m.legacy).map(spot)));
-    assert.ok(grokFold < Math.min(...GROK.filter((m) => m.legacy).map(spot)));
-    const grokRun = own[1]?.closest<HTMLElement>('[role="group"]');
-    assert.ok(grokRun);
-    assert.ok(!visible(grokRun).includes('Grok 4.6'));
-    assert.ok(!visible(grokRun).includes('Grok 4.5'));
+    assert.ok(at < codexAt, 'the fold fell into the Codex run');
+    assert.ok(codexFold > Math.max(...CODEX.filter((m) => !m.legacy).map(spot)));
+    assert.ok(codexFold < Math.min(...CODEX.filter((m) => m.legacy).map(spot)));
+    const codexRun = own[1]?.closest<HTMLElement>('[role="group"]');
+    assert.ok(codexRun);
+    assert.ok(!visible(codexRun).includes('Sol 6.1'));
     own[1]?.click();
-    assert.ok(visible(grokRun).includes('Grok 4.6'));
-    assert.ok(visible(grokRun).includes('Grok 4.5'));
+    assert.ok(visible(codexRun).includes('Sol 6.1'));
     // And no rule anywhere: the fold is the boundary now, drawn once.
     assert.equal(order.filter((n) => n === '—').length, 0);
   });

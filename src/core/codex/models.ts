@@ -1,7 +1,7 @@
 /** Account-dependent Codex model catalog, paged and replaced atomically. */
 
 import type { Model } from '../model_names';
-import { catalogFor } from '../catalog';
+import { catalogFor, withStanding } from '../catalog';
 import type { CodexRpc } from './runtime';
 
 const RANK = new Map(catalogFor('codex').map((model, index) => [model.value, index]));
@@ -132,7 +132,7 @@ export async function refreshCodexModels(client: CodexRpc): Promise<boolean> {
       ) {
         return false;
       }
-      held = next.sort(
+      held = withStanding(next).sort(
         (a, b) =>
           (RANK.get(a.value) ?? Number.MAX_SAFE_INTEGER) -
           (RANK.get(b.value) ?? Number.MAX_SAFE_INTEGER)

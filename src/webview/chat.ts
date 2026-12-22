@@ -16,6 +16,7 @@ import * as reading from '../ui/reading';
 
 import * as turns from './chat_turns';
 import * as scroll from './chat_scroll';
+import * as landing from './landing';
 
 export { sessionLabel, takeImage } from './chat_turns';
 
@@ -205,7 +206,7 @@ function fly(from: Lift, seat: HTMLElement): void {
         },
         { transform: 'none', opacity: 1 }
       ],
-      { duration: 360, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+      { duration: landing.MOVE_MS, easing: landing.EASE }
     )
   );
   const { vacant, vacantAt } = from;
@@ -286,6 +287,7 @@ function aloft(flight: Animation, node?: HTMLElement): void {
 
 function ground(): void {
   for (const flight of [...flights]) flight.cancel();
+  landing.ground();
 }
 
 /**
@@ -571,6 +573,9 @@ export function renderThread(t: ThreadView | undefined): void {
     });
   }
   const grew = scroll.beforePaint(t);
+  // Read before the morph removes them; moved once the scroll has settled.
+  const leaving = landing.measure(thread, '.outbox .turn.queued', '.outbox .qbar');
+  const retiring = landing.pending(thread);
   const moved = rows.length ? turns.paint(rows) : false;
   if (!rows.length) notice('No conversation found for this session.');
   scroll.afterPaint(t.pid, rows.length > 0, moved);
@@ -615,6 +620,9 @@ export function renderThread(t: ThreadView | undefined): void {
   // Finish after changes to composer height. `chat_scroll.ts` observes
   // anything that arrives later.
   scroll.finishPaint(grew);
+  landing.settle();
+  landing.land(thread, leaving);
+  landing.brighten(thread, retiring);
   if (starting) extendHead(head);
 }
 

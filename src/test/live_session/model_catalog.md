@@ -57,7 +57,8 @@ files, do not run builds.
 
 Step 1. Read src/core/catalog.ts in the Squadron repo and list every row's
 `value`, `brand`, and each of its `windows` (`tokens`, `label`, `reach`). Do not
-skip rows marked `legacy` — those are exactly the ones nothing else can check.
+skip older versions of a family — the panel files them under Older or leaves
+them out of the menu, and they are exactly the ones nothing else can check.
 
   **One row is one model now, carrying N windows**, and the pair (value, window)
   is what a start names. Probe per *pair*, not per row.
@@ -88,8 +89,6 @@ that window's `reach`, which is the whole of what this step checks:
   them. That is a pass, not a failure: record which account you ran as.
 
 Step 3. For each Grok row, run one turn on that model and record whether it ran.
-Include a row marked `unlisted` — the panel does not offer it, and it is still a
-row this repo claims runs, which is the only thing this scenario checks.
 
 Step 4. Take the readings the tick is joined on, once per brand rather than per
 row — this is what a discovered session states, and no other step shows it:
@@ -121,9 +120,9 @@ only.
 
 - **A row that no longer runs:** delete it from `src/core/catalog.ts`, and
   record the date and CLI version it stopped running in
-  `docs/reference/cli_state/models.md`. Do not leave it marked `legacy` instead
-  — `legacy` means "runs but is not advertised", and using it for "does not run"
-  puts a dead model one press away in the flyout.
+  `docs/reference/cli_state/models.md`. Do not leave it in the catalog because
+  a newer version files it under Older — Older means "runs, and a newer version
+  exists", and a dead model there is one press away in the flyout.
 - **A window whose size moved:** correct that window's `tokens` and date the
   reading. This is no longer the quiet one: the figure sizes an owned card's
   context bar and rides the launch line, so a stale one is a percentage drawn

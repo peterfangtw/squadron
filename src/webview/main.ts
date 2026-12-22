@@ -292,6 +292,12 @@ window.addEventListener('message', (e: MessageEvent<PanelMessage>) => {
     settleSent(msg.pid, msg.startedAt, msg.requestId, msg.ok, msg.reason);
     return;
   }
+  if (msg.type === 'sendNowResult') {
+    // The host has published the thread its Send now caused, so from here the
+    // block reads the host's own `sendingNow`.
+    if (chats.settleSendNow(msg.pid, msg.startedAt) && ui.selected === msg.pid) renderActive();
+    return;
+  }
   if (msg.type === 'sendResult') {
     // Accepted, and the host says what it actually delivered — which is not
     // what was typed when the send carried a mention: the workflow line is

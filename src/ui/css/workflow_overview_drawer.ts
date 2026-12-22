@@ -67,11 +67,10 @@ export const css = /* css */ `
 
   /* Gutter for the marker so every label lines up. */
   .strow { display: grid; grid-template-columns: 22px 1fr; gap: 0 8px;
-           padding: 8px 12px 8px 10px; border-left: 3px solid transparent; }
+           padding: 8px 12px 8px 13px; }
   .strow + .strow { border-top: 1px solid var(--av-border); }
   .strow > :not(.smark) { grid-column: 2; }
-  .strow.now { border-left-color: var(--av-blue);
-               background: color-mix(in srgb, var(--av-blue) 8%, transparent); }
+  .strow.now { background: color-mix(in srgb, var(--av-blue) 8%, transparent); }
   .smark { grid-row: 1 / -1; grid-column: 1; justify-self: center; margin-top: 2px;
            width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%;
            border: 1px solid var(--av-fg-3); font-size: 9px; line-height: 11px;

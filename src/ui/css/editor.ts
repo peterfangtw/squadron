@@ -90,7 +90,7 @@ export const css = /* css */ `
   #wfeditor .weback, #wfeditor .wesave, #wfeditor .wedelete {
     font: inherit; font-size: var(--av-fs-md); cursor: pointer;
     border-radius: 6px; padding: 5px 12px;
-    border: 1px solid var(--av-border); background: transparent; color: var(--av-fg);
+    border: 1px solid var(--av-btn-outline); background: transparent; color: var(--av-fg);
   }
   #wfeditor .weback { color: var(--av-fg-3); }
   #wfeditor .weback:hover:not(:disabled) {
@@ -104,7 +104,7 @@ export const css = /* css */ `
   }
   #wfeditor .wesave {
     background: var(--av-btn-bg, var(--vscode-button-background, #0078d4));
-    border-color: transparent;
+    border-color: var(--av-btn-border);
     color: var(--av-btn-fg, var(--vscode-button-foreground, #fff));
     font-weight: 600;
   }

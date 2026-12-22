@@ -368,6 +368,127 @@ section('Grok from the draft’s own pick, in the real IDE', () => {
   });
 
   /**
+   * **Send now says Sending until the held row lands** — and a held row's text
+   * stands where a sent turn's does. Both are layout and paint over a real
+   * host: jsdom (`chat_outbox.test.ts`) holds the states, not the boxes.
+   *
+   * The sampler is the same idea as the case above: the bar is read every
+   * frame, because between Confirm and the drain is a beat Playwright could
+   * sample either side of. "held · Send now" coming back in that beat is the
+   * bug this exists for.
+   *
+   * Leaves the card open and idle, as it found it.
+   */
+  step('says Sending from Confirm until the held row lands', async () => {
+    await grokCard().click();
+    await composer().waitFor({ timeout: 10_000 });
+    await grokIdle();
+    await send('slow');
+    await grokCard().and(panel().locator('.busy')).waitFor({ timeout: 30_000 });
+    await send('slow, and this one goes now');
+    const outbox = panel().locator('#thread .outbox');
+    await outbox.waitFor({ timeout: 30_000 });
+
+    const thread = panel().locator('#thread');
+    const offset = await thread.evaluate((node) => {
+      const left = (selector: string): number | undefined =>
+        [...node.querySelectorAll<HTMLElement>(selector)].at(-1)?.getBoundingClientRect().left;
+      const held = left('.outbox .turn.queued .body > :first-child');
+      const sent = left('.turn.user:not(.queued) .body > :first-child');
+      return held === undefined || sent === undefined ? undefined : held - sent;
+    });
+    assert.ok(offset !== undefined, 'no held row or no sent turn to measure');
+    assert.ok(Math.abs(offset) < 0.5, `held text is ${offset}px off a sent turn's`);
+
+    await thread.evaluate((node) => {
+      const view = node.ownerDocument.defaultView as unknown as Record<string, unknown>;
+      view.__fellBack = 0;
+      view.__armed = false;
+      view.__live = true;
+      const sample = (): void => {
+        if (!view.__live) return;
+        if (view.__armed && node.querySelector('.outbox .qbar:not(.conf):not(.sending)'))
+          view.__fellBack = (view.__fellBack as number) + 1;
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await panel().locator('#thread .qbar .qact', { hasText: 'Send now' }).click();
+    // Read in the same task as the click: the host can finish the whole send,
+    // drain and reply included, inside one frame, so the sampler alone may
+    // never see Sending at all.
+    const drawn = await panel()
+      .locator('#thread .qbar .qact', { hasText: 'Confirm' })
+      .evaluate((button) => {
+        const view = button.ownerDocument.defaultView as unknown as Record<string, unknown>;
+        view.__armed = true;
+        (button as HTMLButtonElement).click();
+        return !!button.ownerDocument.querySelector('#thread .outbox.sending');
+      });
+    assert.ok(drawn, 'Confirm did not draw Sending');
+    await outbox.waitFor({ state: 'hidden', timeout: 30_000 });
+    await panel()
+      .locator('#thread .turn.user', { hasText: 'this one goes now' })
+      .waitFor({ timeout: 30_000 });
+    const watched = await thread.evaluate((node) => {
+      const view = node.ownerDocument.defaultView as unknown as Record<string, unknown>;
+      view.__live = false;
+      return { fellBack: view.__fellBack as number };
+    });
+    assert.equal(watched.fellBack, 0, 'the bar fell back to held before the row landed');
+
+    // The drained `slow` is a turn of its own.
+    await panel().locator('#chat-interrupt').click();
+    await grokIdle();
+  });
+
+  /**
+   * **A sent turn's words stand where they were typed.** The send's flight
+   * only translates a copy of the turn's first block from the box's, so any
+   * edge the two columns do not share is drift on screen: the left one moves
+   * the words sideways, the right one re-wraps them at take-off, and so does
+   * white space wrapped another way. Measured with the host's theme: its
+   * input border and the turn's rail are part of both insets. Read at a
+   * wide dock and under the 360 px container step, where the composer's
+   * gutter narrows.
+   *
+   * Restores the dock's width and leaves the card as it found it.
+   */
+  step("lines a sent turn's words up with the box's", async () => {
+    const off = await panel()
+      .locator('#dock')
+      .evaluate((dock: HTMLElement) => {
+        const before = dock.style.width;
+        const last = (selector: string): HTMLElement | undefined =>
+          [...dock.querySelectorAll<HTMLElement>(selector)].at(-1);
+        const read = (width: number) => {
+          dock.style.width = `${width}px`;
+          const typed = last('#input .ProseMirror > :first-child');
+          const sent = last('#thread .turn.user:not(.queued) .body > :first-child');
+          if (!typed || !sent) return undefined;
+          const [from, to] = [typed.getBoundingClientRect(), sent.getBoundingClientRect()];
+          return {
+            width,
+            left: from.left - to.left,
+            right: from.right - to.right,
+            wraps: [getComputedStyle(typed).whiteSpace, getComputedStyle(sent).whiteSpace]
+          };
+        };
+        const rows = [read(380), read(300)];
+        dock.style.width = before;
+        return rows;
+      });
+    for (const row of off) {
+      assert.ok(row, 'no box paragraph or no sent turn to measure');
+      assert.ok(
+        Math.abs(row.left) < 0.5 && Math.abs(row.right) < 0.5,
+        `at ${row.width}px the box's column is ${row.left}px / ${row.right}px off a sent turn's`
+      );
+      assert.equal(row.wraps[0], row.wraps[1], 'the box and a sent turn wrap white space apart');
+    }
+  });
+
+  /**
    * **A turn Grok started itself, in a real panel.** The hand-check Step 3 of
    * `TASK_done_grok_self_started_turn.md` asked for, automated.
    *

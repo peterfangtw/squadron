@@ -71,7 +71,7 @@ describe('model discovery', () => {
     }
   });
 
-  it('keeps unknown availability distinct from a known negative and preserves context gates', () => {
+  it('keeps unknown availability distinct from a known negative and drops retired generations', () => {
     const result = listing.modelListing([
       { brand: 'claude' },
       { brand: 'grok', installed: false, signedIn: true },
@@ -89,11 +89,9 @@ describe('model discovery', () => {
       result.models.filter((row) => row.model === 'claude-opus-5').map((row) => row.context),
       [1_000_000, 200_000]
     );
-    assert.equal(
-      result.models.find((row) => row.model === 'claude-sonnet-4-6' && row.context === 1_000_000)
-        ?.gated,
-      true
-    );
+    // Sonnet 4.6 carried the catalog's only gated window; past the third
+    // Sonnet generation it is listed nowhere, gate and all.
+    assert.ok(result.models.every((row) => row.model !== 'claude-sonnet-4-6'));
     assert.ok(result.models.every((row) => !row.model.includes('[1m]')));
   });
 

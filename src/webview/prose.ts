@@ -654,7 +654,15 @@ function richExtensions(read: () => ProseOptions): AnyExtension[] {
         };
       }
     }),
-    ListItem,
+    ListItem.extend({
+      addKeyboardShortcuts() {
+        return {
+          ...this.parent?.(),
+          Tab: () => blocks.changeListIndent(this.editor.view, this.type, 'in'),
+          'Shift-Tab': () => blocks.changeListIndent(this.editor.view, this.type, 'out')
+        };
+      }
+    }),
     ListKeymap,
     UndoRedo,
     Dropcursor,

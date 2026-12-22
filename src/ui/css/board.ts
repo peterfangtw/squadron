@@ -364,7 +364,7 @@ export const css = /* css */ `
   .startup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .startup-actions button { font: inherit; font-size: var(--av-fs-md); min-height: 24px;
                            padding: 3px 8px; color: var(--av-fg-2); background: none;
-                           border: 1px solid var(--av-border); border-radius: 4px;
+                           border: 1px solid var(--av-btn-outline); border-radius: 4px;
                            cursor: pointer; }
   .startup-actions button:hover { color: var(--av-fg); background: var(--av-hover); }
   .startup-actions button:focus-visible { outline: 1px solid var(--av-focus); outline-offset: 2px; }

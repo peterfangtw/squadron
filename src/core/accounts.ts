@@ -11,6 +11,7 @@ import type { BrandId, RateLimits } from './model';
 
 /** One row of the accounts list, already in panel vocabulary. */
 export type AccountRow = {
+  canSetPath?: boolean;
   brand: BrandId;
   /** Display name. The webview must not invent this from `brand`. */
   name: string;
@@ -131,6 +132,7 @@ export function completeAccountPoll(
 
 /** Identity and extras a status parse does not carry. `plan` is Claude's. */
 export type AccountBrandFacts = {
+  canSetPath?: boolean;
   brand: BrandId;
   sessionCount: number;
   usage?: RateLimits;
@@ -182,6 +184,7 @@ export function accountRow(status: AccountStatus, brandFacts: AccountBrandFacts)
       name,
       mark: brandFacts.brand,
       state: 'not_installed',
+      ...(brandFacts.canSetPath !== undefined ? { canSetPath: brandFacts.canSetPath } : {}),
       label: 'Not installed',
       detail: brandFacts.installHost ? `${name} · installs from ${brandFacts.installHost}` : name
     };

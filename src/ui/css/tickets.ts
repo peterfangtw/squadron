@@ -75,13 +75,14 @@ export const css = /* css */ `
      above it gives way.
 
      Every colour on this band is mixed from a pair the element already owns —
-     menu fg into menu bg for the quiet half, button fg into button bg for the
-     filled one. Nothing here reads --av-border, which is --vscode-panel-border:
-     a line measured against the *board* behind the menu, and on a stock dark
-     theme darker than the dropdown it would be drawn on. Nothing reads
-     --av-menu-border either, which stock Dark+ sets equal to the dropdown
-     background — an edge the theme declines to draw, and the button nobody
-     could see that was reported on the fork. A mix cannot collapse either way.
+     menu fg into menu bg for the rule, the foreground over the menu for
+     Clear's edge (--av-btn-outline). Nothing here reads --av-border, which is
+     --vscode-panel-border: a line measured against the *board* behind the
+     menu, and on a stock dark theme darker than the dropdown it would be drawn
+     on. Nothing reads --av-menu-border either, which stock Dark+ sets equal to
+     the dropdown background — an edge the theme declines to draw, and the
+     button nobody could see that was reported on the fork. A mix cannot
+     collapse either way.
      The seven themes are measured in docs/mockups/menu-footer-buttons.html. */
   .ffoot { flex: none; display: flex; align-items: center; gap: 6px;
              margin-top: 4px; padding-top: 5px;
@@ -101,8 +102,7 @@ export const css = /* css */ `
              display: inline-flex; align-items: center; min-height: 24px;
              padding: 3px 10px; border-radius: 5px; cursor: pointer;
              color: inherit; background: none;
-             border: 1px solid
-               color-mix(in srgb, var(--av-menu-fg) 55%, var(--av-menu-bg)); }
+             border: 1px solid var(--av-btn-outline); }
   .fbtn:hover { background:
                color-mix(in srgb, var(--av-menu-fg) 12%, var(--av-menu-bg)); }
   /* An outline rather than a border swap: the border is load-bearing here, so
@@ -112,8 +112,7 @@ export const css = /* css */ `
   .faction { margin-left: auto; font-weight: 600;
              color: var(--av-btn-fg);
              background: var(--av-btn-bg);
-             border-color:
-               color-mix(in srgb, var(--av-btn-fg) 35%, var(--av-btn-bg)); }
+             border-color: var(--av-btn-border); }
   .faction:hover { background:
                color-mix(in srgb, var(--av-btn-fg) 14%, var(--av-btn-bg)); }
   /* Border-box, both here and on .mitem: the panel has no global rule, so a
@@ -413,7 +412,7 @@ export const css = /* css */ `
   .tkempty { color: var(--av-fg-2); font-size: var(--av-fs-lg); margin: auto; text-align: center; padding: 0 22px;
              line-height: 1.6; display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .tkconnect { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 14px; border-radius: 6px;
-               cursor: pointer; border: 1px solid var(--av-focus);
+               cursor: pointer; border: 1px solid var(--av-btn-border);
                background: var(--av-btn-bg); color: var(--av-btn-fg); }
   /* The way out of a filter that matched nothing. Quiet, and deliberately not
      .tkconnect: this is a correction, and a second filled button would cost the
@@ -590,7 +589,7 @@ export const css = /* css */ `
   .td-description .body > :first-child { margin-top: 0; }
   .td-description .body > :last-child { margin-bottom: 0; }
   .td-notice { margin: 0 0 12px; font-size: var(--av-fs-md); color: var(--av-fg-2); }
-  .td-retry { min-height: 28px; padding: 4px 12px; border: 1px solid var(--av-border);
+  .td-retry { min-height: 28px; padding: 4px 12px; border: 1px solid var(--av-btn-outline);
     border-radius: 4px; color: var(--av-fg); background: var(--av-card); font: inherit;
     font-size: var(--av-fs-md); cursor: pointer; }
   .td-retry:hover { border-color: var(--av-focus); }

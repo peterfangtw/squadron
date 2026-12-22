@@ -135,12 +135,19 @@ for (const [kind, helper] of [
           'fixture'
         );
         git('worktree', 'add', '--quiet', '--detach', linked);
-        const references = helper.buildEnvironment(origin, CLEAN)[`${prefix}_REFERENCES`]!;
-        const available = helper.buildEnvironment(root)[`${prefix}_REFERENCES`]!;
+        const referencesKey = `${prefix}_REFERENCES`;
+        const compilerKey = `${prefix}_TOOLCHAIN`;
+        const configured = helper.buildEnvironment(root);
+        const references = helper.buildEnvironment(origin, CLEAN)[referencesKey];
+        const available =
+          configured[referencesKey] ?? helper.buildEnvironment(root, CLEAN)[referencesKey];
+        assert.ok(references && available);
         fs.cpSync(available, references, { recursive: true });
+        const compiler = configured[compilerKey];
+        const nativeEnv = compiler ? { ...CLEAN, [compilerKey]: compiler } : CLEAN;
         for (const [directory, environment] of [
-          [linked, CLEAN],
-          [archive, { ...CLEAN, ...helper.buildEnvironment(linked, CLEAN) }]
+          [linked, nativeEnv],
+          [archive, { ...nativeEnv, ...helper.buildEnvironment(linked, nativeEnv) }]
         ] as const) {
           if (directory === archive) fixture.source(root, archive, kind);
           const result = cp.spawnSync(process.execPath, [`scripts/${kind}-helper.mjs`], {

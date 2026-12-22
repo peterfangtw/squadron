@@ -10,6 +10,10 @@ logEnvironment();
 
 const mode = process.env.FAKE_CODEX_MODE ?? 'normal';
 const argv = process.argv.slice(2);
+if (argv.includes('--version')) {
+  console.log('codex-cli 0.177.4');
+  process.exit(0);
+}
 const fakeHome = process.env.HOME ?? process.cwd();
 const authFile = path.join(fakeHome, '.codex', 'fake-auth.json');
 /** Every decision this fake matched to one of its own requests, one per line. */

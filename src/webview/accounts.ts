@@ -99,7 +99,7 @@ export const brandMark = (mark: string, muted = false): HTMLElement => {
 };
 
 /** Log in only when no live brand is signed in. A coming-soon row is ignored. */
-export function anySignedOut(): boolean {
+export function noneSignedIn(): boolean {
   const live = (ui.state.accounts ?? []).filter((a) => a.state !== 'coming_soon');
   return live.length > 0 && !live.some((a) => a.state === 'signed_in');
 }
@@ -608,13 +608,16 @@ export function accountRow(
       e.stopPropagation();
       vscode.postMessage({ type: 'installCli', brand: acct.brand });
     };
-    const setPath = btn('act path', 'Set path');
-    setPath.onclick = (e) => {
-      e.stopPropagation();
-      vscode.postMessage({ type: 'setCliPath', brand: acct.brand });
-    };
     const acts = el('span', 'acts');
-    acts.append(install, setPath);
+    acts.append(install);
+    if (acct.canSetPath !== false) {
+      const setPath = btn('act path', 'Set path');
+      setPath.onclick = (e) => {
+        e.stopPropagation();
+        vscode.postMessage({ type: 'setCliPath', brand: acct.brand });
+      };
+      acts.append(setPath);
+    }
     row.append(acts);
   }
 
@@ -689,10 +692,10 @@ export function accountsControl(fill: (btn: HTMLElement) => void): HTMLElement {
   wrap.addEventListener('pointerleave', () => {
     usageHover = false;
   });
-  const signedOut = anySignedOut();
-  const control = btn(signedOut ? 'lim login' : 'lim');
-  control.setAttribute('aria-label', signedOut ? 'Log in' : 'Accounts');
-  if (signedOut) {
+  const noneIn = noneSignedIn();
+  const control = btn(noneIn ? 'lim login' : 'lim');
+  control.setAttribute('aria-label', noneIn ? 'Log in' : 'Accounts');
+  if (noneIn) {
     control.textContent = 'Log in';
   } else {
     fill(control);

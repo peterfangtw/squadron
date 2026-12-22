@@ -48,10 +48,10 @@
  * **Order, every brand alike.** Newest version first; where two rows share a
  * version, by model name — the family's rank, strongest first, not the
  * alphabet. So Opus 5.5 sits above Fable 5.1, but Fable 5 above Opus 5; and
- * Sol 6.1, Terra 6.1, Astra 6, Luna 6, then Sol 5.6. Current rows and Older
- * rows each follow it within their own block, since `legacy` sinks a row below
- * every current one whatever its version. The first current row is also what a
- * new draft opens on. A row that breaks the rule says why beside it.
+ * Sol 6.1, Terra 6.1, Astra 6, Luna 6, then Sol 5.6. Current and Older rows
+ * each follow it within their own block, since Older (`withStanding`) sinks a
+ * row below every current one whatever its version. The first current row is
+ * also what a new draft opens on. A row that breaks the rule says why beside it.
  *
  * Provenance, and the checklist for adding model metadata:
  * `docs/reference/cli_state/models.md`. The rows are proved to still *run* by
@@ -182,18 +182,6 @@ export interface CatalogRow {
   /** Every spelling that names this row and no other. Always includes `value`.
    *  A spelling that names one *window* of it goes on that window instead. */
   readings: readonly string[];
-  /** Places the row under Older. Claude uses the rows `list_models` trails
-   *  after its picker's own (absence from it, before 2.1.284), plus Haiku 4.5
-   *  by choice; Grok keeps prior generations there; Codex uses the
-   *  maintained version cutoff documented on CODEX_MODELS. */
-  legacy?: true;
-  /**
-   * Keep the row for sessions arriving via squadron-spawn or CLI defaults, so
-   * joins can still supply its name and window. offeredModels drops it from
-   * the menu before it reaches the wire, unlike gated or fixed rows.
-   * See grok-4.7-build-fast for why its row is unlisted.
-   */
-  unlisted?: true;
   /** Native effort values verified for this exact row, **strongest first** —
    *  which is the menu's order, and the reverse of how most CLIs state theirs. */
   efforts?: Model['efforts'];
@@ -256,18 +244,22 @@ const CLAUDE_OPUS_FABLE_EFFORT = 'medium';
  *
  * Fable 5.2 arrived listed by full id on 2.1.316, 2026-11-10, while the `fable`
  * alias still resolves to 5.1 — both lead the list, so neither is demoted.
+ *
+ * Opus 5.6 and Sonnet 5.6 arrived on 2.1.354, 2026-12-22, behind the `opus` and
+ * `sonnet` aliases; 5.5 stays listed by full id beside each. The `fable` alias
+ * moved to 5.2 in the same list.
  */
 export const CLAUDE_MODELS: readonly CatalogRow[] = [
   {
-    value: 'claude-opus-5-5',
-    name: 'Opus 5.5',
-    id: 'claude-opus-5-5',
+    value: 'claude-opus-5-6',
+    name: 'Opus 5.6',
+    id: 'claude-opus-5-6',
     brand: 'claude',
-    // Probed 2026-09-23 on 2.1.280: plain and `[1m]` both state 1,000,000, so
-    // the suffix buys no window and earns no row — `cli_state/models.md`
-    // § *Opus 5.5*. It sits in `readings` because the drift check cannot see
-    // this row without it; that section says why.
-    readings: ['claude-opus-5-5', 'claude-opus-5-5[1m]'],
+    // Probed 2026-12-22 on 2.1.354: bare and `[1m]` both 1,000,000, the
+    // disable-1M setting 200k. Unlike 5.5, `[1m]` no longer survives into
+    // `init.model` or the usage key; it stays a reading so a workflow naming
+    // it still joins this row. `cli_state/models.md` § *Opus 5.6 and Sonnet 5.6*.
+    readings: ['claude-opus-5-6', 'claude-opus-5-6[1m]'],
     efforts: CLAUDE_EFFORTS,
     defaultEffort: CLAUDE_OPUS_FABLE_EFFORT,
     windows: [
@@ -276,13 +268,12 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     ]
   },
   {
-    value: 'claude-sonnet-5-5',
-    name: 'Sonnet 5.5',
-    id: 'claude-sonnet-5-5',
+    value: 'claude-sonnet-5-6',
+    name: 'Sonnet 5.6',
+    id: 'claude-sonnet-5-6',
     brand: 'claude',
-    // Opus 5.5's shape, probed 2026-09-29 on 2.1.284: `[1m]` states the same
-    // million as the bare id, and sits in `readings` for the drift check.
-    readings: ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]'],
+    // Opus 5.6's shape, probed the same sitting.
+    readings: ['claude-sonnet-5-6', 'claude-sonnet-5-6[1m]'],
     efforts: CLAUDE_EFFORTS,
     defaultEffort: CLAUDE_DEFAULT_EFFORT,
     windows: [
@@ -322,6 +313,38 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     ]
   },
   {
+    value: 'claude-opus-5-5',
+    name: 'Opus 5.5',
+    id: 'claude-opus-5-5',
+    brand: 'claude',
+    // Probed 2026-09-23 on 2.1.280: plain and `[1m]` both state 1,000,000, so
+    // the suffix buys no window and earns no row — `cli_state/models.md`
+    // § *Opus 5.5*. It sits in `readings` because the drift check cannot see
+    // this row without it; that section says why.
+    readings: ['claude-opus-5-5', 'claude-opus-5-5[1m]'],
+    efforts: CLAUDE_EFFORTS,
+    defaultEffort: CLAUDE_OPUS_FABLE_EFFORT,
+    windows: [
+      { tokens: 1_000_000, reach: 'plain' },
+      { tokens: 200_000, reach: 'flag' }
+    ]
+  },
+  {
+    value: 'claude-sonnet-5-5',
+    name: 'Sonnet 5.5',
+    id: 'claude-sonnet-5-5',
+    brand: 'claude',
+    // Opus 5.5's shape, probed 2026-09-29 on 2.1.284: `[1m]` states the same
+    // million as the bare id, and sits in `readings` for the drift check.
+    readings: ['claude-sonnet-5-5', 'claude-sonnet-5-5[1m]'],
+    efforts: CLAUDE_EFFORTS,
+    defaultEffort: CLAUDE_DEFAULT_EFFORT,
+    windows: [
+      { tokens: 1_000_000, reach: 'plain' },
+      { tokens: 200_000, reach: 'flag' }
+    ]
+  },
+  {
     value: 'claude-fable-5-1',
     name: 'Fable 5.1',
     id: 'claude-fable-5-1',
@@ -335,17 +358,12 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     ]
   },
 
-  // Below here: Older. Runnable, and — Haiku 4.5 aside — not among the rows
-  // `list_models` leads with. Until 2.1.284 that meant absent from it: Fable 5
-  // demoted on 2.1.258 the day 5.1 took its place in the picker, Opus 5 on
-  // 2.1.280 the day 5.5 did, the rest probed on 2.1.241 and found already gone.
-  // 2.1.284 lists all of them again, after `haiku` and with nothing marking the
-  // split, so Sonnet 5 — demoted the day Sonnet 5.5 arrived — was demoted by
-  // hand, and the drift check's "advertised again" bucket is now expected.
-  // `cli_state/models.md` § *Sonnet 5.5*.
+  // Below here: rows with a newer version in their family, so `withStanding`
+  // puts them under Older. All still run. Since 2.1.284 `list_models` lists
+  // them again, after its picker's rows. `cli_state/models.md` § *Sonnet 5.5*.
 
-  // Legacy since 2026-09-02, and the first row to *become* legacy while this
-  // catalog watched. 2.1.257 added Fable 5.1 and 2.1.258's `list_models`
+  // Left the picker 2026-09-02, the first row seen to go while this catalog
+  // watched. 2.1.257 added Fable 5.1 and 2.1.258's `list_models`
   // answers with it in Fable 5's place — no row for `claude-fable-5` in any
   // spelling — while `--model claude-fable-5` still runs and still reports a
   // million. Exactly the gap this file exists to hold open, arriving for once
@@ -356,7 +374,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-fable-5',
     brand: 'claude',
     readings: ['claude-fable-5'],
-    legacy: true,
     windows: [
       { tokens: 1_000_000, reach: 'plain' },
       { tokens: 200_000, reach: 'flag' }
@@ -370,7 +387,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     readings: ['claude-opus-5'],
     efforts: CLAUDE_EFFORTS,
     defaultEffort: CLAUDE_OPUS_FABLE_EFFORT,
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -388,7 +404,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     readings: ['claude-sonnet-5'],
     efforts: CLAUDE_EFFORTS,
     defaultEffort: CLAUDE_DEFAULT_EFFORT,
-    legacy: true,
     windows: [
       { tokens: 1_000_000, reach: 'plain' },
       { tokens: 200_000, reach: 'flag' }
@@ -400,7 +415,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-opus-4-8',
     brand: 'claude',
     readings: ['claude-opus-4-8'],
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -416,7 +430,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-opus-4-7',
     brand: 'claude',
     readings: ['claude-opus-4-7'],
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -432,7 +445,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-opus-4-6',
     brand: 'claude',
     readings: ['claude-opus-4-6'],
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -448,7 +460,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-sonnet-4-6',
     brand: 'claude',
     readings: ['claude-sonnet-4-6'],
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -465,7 +476,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-opus-4-5',
     brand: 'claude',
     readings: ['claude-opus-4-5', 'claude-opus-4-5-20251101'],
-    legacy: true,
     windows: [{ tokens: 200_000, reach: 'plain' }]
   },
   {
@@ -474,7 +484,6 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
     id: 'claude-sonnet-4-5',
     brand: 'claude',
     readings: ['claude-sonnet-4-5', 'claude-sonnet-4-5-20250929'],
-    legacy: true,
     windows: [
       {
         tokens: 1_000_000,
@@ -484,15 +493,12 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
       { tokens: 200_000, reach: 'plain' }
     ]
   },
-  // Still listed by `list_models`; under Older by choice rather than the CLI's
-  // (asked 2026-09-27).
   {
     value: 'claude-haiku-4-5',
     name: 'Haiku 4.5',
     id: 'claude-haiku-4-5',
     brand: 'claude',
     readings: ['claude-haiku-4-5', 'claude-haiku-4-5-20251001'],
-    legacy: true,
     windows: [{ tokens: 200_000, reach: 'plain' }]
   }
 ];
@@ -531,6 +537,11 @@ export const CLAUDE_MODELS: readonly CatalogRow[] = [
  * at the real limit. So a machine that sets it desyncs this figure without
  * changing what the model will hold, and there is no source that reports the
  * effective value per session.
+ *
+ * **Re-checked 2026-12-22 on 1.0.116, and three rows died.** `grok models` and
+ * the handshake name `grok-4.7` alone, at 256,000. `grok-4.7-build-fast`, 4.6
+ * and 4.5 are refused at launch with *"unknown model id"*, so they were
+ * deleted rather than marked `legacy`. `cli_state/models.md` § *Grok*.
  */
 export const GROK_MODELS: readonly CatalogRow[] = [
   {
@@ -541,50 +552,9 @@ export const GROK_MODELS: readonly CatalogRow[] = [
     readings: ['grok-4.7'],
     efforts: [{ value: 'xhigh' }, { value: 'high' }, { value: 'medium' }, { value: 'low' }],
     defaultEffort: 'high',
-    windows: [{ tokens: 500_000, reach: 'plain' }]
-  },
-  {
-    // `name` is the CLI's own, off `availableModels[].name` (1.0.40) — the one
-    // row here whose name is not its value in title case.
-    //
-    // **`unlisted` because the CLI calls it "Fast variant. 2x the price." and
-    // no surface of ours can say so.** Offered, it would sit one press under
-    // the default with nothing to mark the difference; `ModelView` has no field
-    // for a price and inventing one is a protocol change, not a catalog edit.
-    // So the row is kept for what it knows — the name, the window, the efforts,
-    // and the reading a session that does arrive on it joins by — and the
-    // flyout never puts it in front of anyone. User's call, 2026-09-22.
-    value: 'grok-4.7-build-fast',
-    name: 'Grok 4.7 Fast',
-    id: 'grok-4.7-build-fast',
-    brand: 'grok',
-    unlisted: true,
-    readings: ['grok-4.7-build-fast'],
-    efforts: [{ value: 'xhigh' }, { value: 'high' }, { value: 'medium' }, { value: 'low' }],
-    defaultEffort: 'high',
-    windows: [{ tokens: 500_000, reach: 'plain' }]
-  },
-  {
-    value: 'grok-4.6',
-    name: 'Grok 4.6',
-    id: 'grok-4.6',
-    brand: 'grok',
-    legacy: true,
-    readings: ['grok-4.6'],
-    efforts: [{ value: 'xhigh' }, { value: 'high' }, { value: 'medium' }, { value: 'low' }],
-    defaultEffort: 'high',
-    windows: [{ tokens: 500_000, reach: 'plain' }]
-  },
-  {
-    value: 'grok-4.5',
-    name: 'Grok 4.5',
-    id: 'grok-4.5',
-    brand: 'grok',
-    legacy: true,
-    readings: ['grok-4.5'],
-    efforts: [{ value: 'high' }, { value: 'medium' }, { value: 'low' }],
-    defaultEffort: 'high',
-    windows: [{ tokens: 500_000, reach: 'plain' }]
+    // The handshake's `totalContextTokens`, 2026-12-22 on 1.0.116; 1.0.40 read
+    // 500,000.
+    windows: [{ tokens: 256_000, reach: 'plain' }]
   }
 ];
 
@@ -620,7 +590,9 @@ export const GROK_MODELS: readonly CatalogRow[] = [
  * 95% effective context, giving the same 475000 budget as Sol 6.1.
  * `cli_state/models.md` § *Codex* records the cache evidence.
  *
- * Older is a picker grouping independent of CLI retirement. Observed `upgrade`
+ * Older is derived from the name (`withStanding`), independent of CLI
+ * retirement. Rows the CLI deprecated and stopped listing (GPT-5.5, GPT-5.4,
+ * Mini 5.4, Spark 5.3) were deleted 2026-12-22 on 0.179.0. Observed `upgrade`
  * fields are recorded in `cli_state/codex/usage.md` § *Deprecation is a field*.
  */
 export const CODEX_MODELS: readonly CatalogRow[] = [
@@ -654,7 +626,6 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-6.1-sol',
     brand: 'codex',
     readings: ['gpt-6.1-sol'],
-    legacy: true,
     windows: [{ tokens: 475_000, reach: 'plain' }]
   },
   {
@@ -671,7 +642,6 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-6-astra',
     brand: 'codex',
     readings: ['gpt-6-astra'],
-    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
   },
   {
@@ -688,7 +658,6 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-6-sol',
     brand: 'codex',
     readings: ['gpt-6-sol'],
-    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
   },
   {
@@ -697,7 +666,6 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-5.6-sol',
     brand: 'codex',
     readings: ['gpt-5.6-sol'],
-    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
   },
   {
@@ -706,7 +674,6 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-5.6-terra',
     brand: 'codex',
     readings: ['gpt-5.6-terra'],
-    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
   },
   {
@@ -715,46 +682,7 @@ export const CODEX_MODELS: readonly CatalogRow[] = [
     id: 'gpt-5.6-luna',
     brand: 'codex',
     readings: ['gpt-5.6-luna'],
-    legacy: true,
     windows: [{ tokens: 258_400, reach: 'plain' }]
-  },
-  {
-    value: 'gpt-5.5',
-    name: 'GPT-5.5',
-    id: 'gpt-5.5',
-    brand: 'codex',
-    readings: ['gpt-5.5'],
-    legacy: true,
-    windows: [{ tokens: 258_400, reach: 'plain' }]
-  },
-  {
-    value: 'gpt-5.4',
-    name: 'GPT-5.4',
-    id: 'gpt-5.4',
-    brand: 'codex',
-    readings: ['gpt-5.4'],
-    // `upgrade` names gpt-5.6-terra, 2026-08-31T19:00:00Z.
-    legacy: true,
-    windows: [{ tokens: 258_400, reach: 'plain' }]
-  },
-  {
-    value: 'gpt-5.4-mini',
-    name: 'Mini 5.4',
-    id: 'gpt-5.4-mini',
-    brand: 'codex',
-    readings: ['gpt-5.4-mini'],
-    // `upgrade` names gpt-5.6-luna, 2026-08-31T19:00:00Z.
-    legacy: true,
-    windows: [{ tokens: 258_400, reach: 'plain' }]
-  },
-  {
-    value: 'gpt-5.3-codex-spark',
-    name: 'Spark 5.3',
-    id: 'gpt-5.3-codex-spark',
-    brand: 'codex',
-    readings: ['gpt-5.3-codex-spark'],
-    legacy: true,
-    windows: [{ tokens: 121_600, reach: 'plain' }]
   }
 ];
 
@@ -783,23 +711,102 @@ const BY_BRAND: Readonly<Record<string, readonly CatalogRow[]>> = {
  * see `CatalogWindow.readings`.
  */
 function flatten(rows: readonly CatalogRow[]): readonly Model[] {
-  return rows.flatMap((row) =>
-    row.windows.map((w) => ({
-      value: row.value,
-      id: row.id,
-      name: row.name,
-      brand: row.brand,
-      readings: w.readings ?? row.readings,
-      window: w.tokens,
-      // Omit unset fields: promote's {...twin, ...record} lets a present
-      // undefined value overwrite a real one on the left.
-      ...(row.legacy ? { legacy: row.legacy } : {}),
-      ...(row.unlisted ? { unlisted: row.unlisted } : {}),
-      ...(row.efforts ? { efforts: row.efforts } : {}),
-      ...(row.defaultEffort ? { defaultEffort: row.defaultEffort } : {}),
-      ...(w.gated ? { gated: w.gated } : {})
-    }))
+  return withStanding(
+    rows.flatMap((row) =>
+      row.windows.map((w) => ({
+        value: row.value,
+        id: row.id,
+        name: row.name,
+        brand: row.brand,
+        readings: w.readings ?? row.readings,
+        window: w.tokens,
+        // Omit unset fields: promote's {...twin, ...record} lets a present
+        // undefined value overwrite a real one on the left.
+        ...(row.efforts ? { efforts: row.efforts } : {}),
+        ...(row.defaultEffort ? { defaultEffort: row.defaultEffort } : {}),
+        ...(w.gated ? { gated: w.gated } : {})
+      }))
+    )
   );
+}
+
+/**
+ * Where a row stands in its family is derived from `name`, never authored: any
+ * newer version of the same family puts it under Older, and
+ * OFFERED_GENERATIONS newer ones take it out of every menu. So adding Opus 5.7
+ * moves Opus 5.6 under Older and Opus 5 out of the menu with no edit to either
+ * row. User's call, 2026-12-22.
+ *
+ * A row out of the menu is unlisted, not deleted: it still runs, and a session
+ * already on it still reads its name and window. A row that stops running is
+ * deleted instead (`cli_state/models.md` § *When a row stops working*).
+ */
+export const OFFERED_GENERATIONS = 3;
+
+/**
+ * A row's family and version, read off its `name` — `Opus 5.6` is Opus at
+ * 5.6, `GPT-5.5` is GPT at 5.5. Names are ours, and `catalog.test.ts` holds
+ * every row to this shape, so `undefined` is a test failure, not a runtime case.
+ */
+export function generationOf(
+  row: Pick<CatalogRow, 'brand' | 'name'>
+): { family: string; version: readonly number[] } | undefined {
+  const match = /^(.+?)[ -](\d+(?:\.\d+)*)$/.exec(row.name);
+  if (!match?.[1] || !match[2]) return undefined;
+  return { family: `${row.brand}:${match[1]}`, version: match[2].split('.').map(Number) };
+}
+
+/**
+ * The same entries with `legacy` and `unlisted` set from their names alone,
+ * whatever they carried before. The catalog runs it at flatten; Codex runs it
+ * again over the account's whole live list, so a live model the catalog has no
+ * row for still moves its family's older rows.
+ */
+export function withStanding<T extends Model>(entries: readonly T[]): T[] {
+  const behind = generationsBehind(entries);
+  return entries.map((entry) => {
+    const stood = { ...entry };
+    delete stood.legacy;
+    delete stood.unlisted;
+    const newer = behind.get(entry) ?? 0;
+    if (newer > 0) stood.legacy = true;
+    if (newer >= OFFERED_GENERATIONS) stood.unlisted = true;
+    return stood;
+  });
+}
+
+/** How many distinct newer versions each entry's family holds. Entries of one
+ *  model share a version, so its windows count once. */
+export function generationsBehind<T extends Pick<CatalogRow, 'brand' | 'name'>>(
+  entries: readonly T[]
+): ReadonlyMap<T, number> {
+  const versions = new Map<string, number[][]>();
+  for (const entry of entries) {
+    const gen = generationOf(entry);
+    if (!gen) continue;
+    const seen = versions.get(gen.family) ?? [];
+    if (!seen.some((v) => compareVersions(v, gen.version) === 0)) seen.push([...gen.version]);
+    versions.set(gen.family, seen);
+  }
+  const counts = new Map<T, number>();
+  for (const entry of entries) {
+    const gen = generationOf(entry);
+    if (!gen) continue;
+    const newer = (versions.get(gen.family) ?? []).filter(
+      (v) => compareVersions(v, gen.version) > 0
+    ).length;
+    counts.set(entry, newer);
+  }
+  return counts;
+}
+
+/** 5 and 5.0 are one version; 5.5 is newer than 5. Positive when `a` is newer. */
+function compareVersions(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }
 
 /**

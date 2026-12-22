@@ -136,6 +136,17 @@ export const css = /* css */ `
     --av-code-fg: var(--vscode-textPreformat-foreground, var(--av-hl-string));
     --av-btn-bg: var(--vscode-button-background);
     --av-btn-fg: var(--vscode-button-foreground);
+    /* Every filled button's border, so none picks its own. The host states one
+       for high-contrast themes; a preset states one only when its fill does
+       not separate from its card. */
+    --av-btn-border: var(--vscode-button-border, transparent);
+    /* Every outlined button's neutral edge. A share of the foreground over
+       whatever is under it, so it holds on card and menu alike, where
+       --av-border and --av-menu-border each collapse on some host theme
+       (css/tickets.ts .ffoot). 40%: 3.4:1 on every dark preset, 2.5:1 on paper
+       and polaroid. Restated per preset because var(--av-fg) resolves where
+       the token is declared. */
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: var(--vscode-inputValidation-warningBackground);
     --av-warn-border: var(--vscode-inputValidation-warningBorder, var(--vscode-charts-orange));
     /* Text that lands *on* a filled accent, where the accent's own contrast
@@ -249,6 +260,8 @@ export const css = /* css */ `
     --av-code-fg: #e8a87c;
     --av-btn-bg: #2563eb;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #2b1f08;
     --av-warn-border: #e5a54b;
     --av-on-blue: #ffffff;
@@ -300,6 +313,8 @@ export const css = /* css */ `
     --av-code-fg: #efae87;
     --av-btn-bg: #3b6fd4;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #33260d;
     --av-warn-border: #f0a94c;
     /* Pale accents, so what sits on them is the dark end, not the light one. */
@@ -364,6 +379,8 @@ export const css = /* css */ `
     --av-code-fg: #a51e57;
     --av-btn-bg: #0a66c2;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #fdf1dc;
     --av-warn-border: #a55a00;
     /* Every accent here is dark enough to carry white — including the amber,
@@ -418,6 +435,10 @@ export const css = /* css */ `
     --av-code-fg: #6ff0c4;
     --av-btn-bg: #0f3d33;
     --av-btn-fg: #7ff5cd;
+    /* The fill is 1.55:1 on --av-card, under the 3:1 a control boundary needs
+       (WCAG 1.4.11); the edge is what makes it a button. */
+    --av-btn-border: var(--av-focus);
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #2a1f06;
     --av-warn-border: #ffb02e;
     --av-on-blue: #041014;
@@ -473,6 +494,8 @@ export const css = /* css */ `
     --av-code-fg: #a51e57;
     --av-btn-bg: #e31c23;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #fdf1dc;
     --av-warn-border: #c46a00;
     --av-on-blue: #ffffff;
@@ -526,6 +549,8 @@ export const css = /* css */ `
     --av-code-fg: #f5c518;
     --av-btn-bg: #e52521;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #3a2a0a;
     --av-warn-border: #f5c518;
     --av-on-blue: #061018;
@@ -580,6 +605,8 @@ export const css = /* css */ `
     --av-code-fg: #fcee0a;
     --av-btn-bg: #fcee0a;
     --av-btn-fg: #0a0a0c;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #2a1a06;
     --av-warn-border: #ff9f1a;
     --av-on-blue: #041018;
@@ -635,6 +662,8 @@ export const css = /* css */ `
     --av-code-fg: #ff8aa0;
     --av-btn-bg: #ff003c;
     --av-btn-fg: #ffffff;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #2a1408;
     --av-warn-border: #ff9f1a;
     --av-on-blue: #061018;
@@ -701,6 +730,8 @@ export const css = /* css */ `
     --av-code-fg: #cfe3b8;
     --av-btn-bg: #7ba05b;
     --av-btn-fg: #08231b;
+    --av-btn-border: transparent;
+    --av-btn-outline: color-mix(in srgb, var(--av-fg) 40%, transparent);
     --av-warn-bg: #33260f;
     --av-warn-border: #e0a353;
     /* Pale accents, so what sits on them is the dark end. */

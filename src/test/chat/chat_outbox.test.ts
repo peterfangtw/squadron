@@ -8,7 +8,8 @@ import {
   openPanel,
   openThread,
   stateMessage,
-  threadView
+  threadView,
+  type Panel
 } from '../harness';
 
 describe('the outbox', () => {
@@ -302,5 +303,239 @@ describe('the outbox', () => {
     assert.match(peer?.querySelector('.who')?.textContent ?? '', /^peer/);
     assert.equal(peer?.querySelector('.attr')?.textContent, 'sess-abc');
     assert.equal(peer?.querySelector('.body')?.textContent, 'take this one');
+  });
+});
+
+describe('a Send now under way', () => {
+  const groups = [groupView({ sessions: [cardView({ pid: 101 })] })];
+  const two = [
+    { id: 'a', text: 'one' },
+    { id: 'b', text: 'two' }
+  ];
+  const doc = (p: Panel): Document => p.window.document;
+  const press = (p: Panel, label: string): void => {
+    const button = [...doc(p).querySelectorAll<HTMLButtonElement>('.qbar .qact')].find(
+      (b) => b.textContent === label
+    );
+    assert.ok(button, `no ${label}`);
+    button.click();
+  };
+  const confirm = (p: Panel): void => {
+    press(p, 'Send now');
+    press(p, 'Confirm');
+  };
+  const label = (p: Panel): string => doc(p).querySelector('#thread .qbar .lbl')?.textContent ?? '';
+  const sending = (p: Panel): boolean => !!doc(p).querySelector('#thread .outbox.sending');
+  const replied = (p: Panel): void =>
+    p.push({ type: 'sendNowResult', pid: 101, startedAt: threadView().startedAt });
+
+  it('says Sending at once on Confirm, with no button left to press', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    confirm(p);
+    assert.ok(sending(p), 'the block is .outbox.sending');
+    assert.ok(doc(p).querySelector('#thread .qbar.sending'));
+    assert.match(label(p), /^Sending all 2 · stopping the turn/);
+    assert.equal(doc(p).querySelectorAll('#thread .qbar .qact').length, 0, 'a button survived');
+    assert.equal(doc(p).querySelectorAll('#thread .outbox .qact').length, 0, 'a Dismiss survived');
+    const tags = [...doc(p).querySelectorAll('#thread .outbox .turn.queued .tag')].map(
+      (tag) => tag.textContent
+    );
+    assert.deepEqual(tags, ['sending', 'sending']);
+  });
+
+  it('offers Send now again once Sending has stood for 3 seconds', (t) => {
+    // The way out of an interrupt the CLI acknowledges and never closes:
+    // pressing again drops a write it never took (human decision, 2026-12-22).
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    Object.defineProperty(p.window.performance, 'now', { value: () => Date.now() });
+    confirm(p);
+    p.push(
+      stateMessage(groups, { thread: threadView({ status: 'busy', queued: two, sendingNow: 2 }) })
+    );
+    replied(p);
+    t.mock.timers.tick(2999);
+    assert.equal(doc(p).querySelectorAll('#thread .qbar .qact').length, 0, 'offered too soon');
+    t.mock.timers.tick(1);
+    assert.ok(sending(p), 'still says Sending');
+    const before = p.posted.length;
+    press(p, 'Send now');
+    assert.equal(p.posted.length, before + 1, 'no second confirm before the retry');
+    assert.deepEqual(assertedMessageBody(p.posted.at(-1)), { type: 'sendNow', pid: 101 });
+    assert.equal(doc(p).querySelectorAll('#thread .qbar .qact').length, 0, 'the clock restarts');
+  });
+
+  it('starts the retry clock again for the next Send now', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    Object.defineProperty(p.window.performance, 'now', { value: () => Date.now() });
+    confirm(p);
+    replied(p);
+    t.mock.timers.tick(5000);
+    p.push(stateMessage(groups, { thread: threadView({ status: 'busy', queued: two }) }));
+    confirm(p);
+    assert.equal(doc(p).querySelectorAll('#thread .qbar .qact').length, 0, 'an old clock carried');
+  });
+
+  it('says Sending for one row without a count', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }] }));
+    confirm(p);
+    assert.match(label(p), /^Sending · stopping the turn/);
+  });
+
+  it('keeps the block when the turn stops and one row is left to go', (t) => {
+    // Idle with one row is the `draining` reading, which draws the row as a
+    // sent turn. While the send is under way the block holds instead, so the
+    // row does not jump out of it and back before it lands.
+    const p = openThread(t, threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }] }));
+    confirm(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'idle', queued: [{ id: 'a', text: 'one' }], sendingNow: 1 })
+      })
+    );
+    assert.ok(sending(p));
+    assert.match(label(p), /^Sending/);
+    assert.doesNotMatch(label(p), /stopping the turn/, 'nothing left to stop');
+    assert.equal(doc(p).querySelector('#thread .turn.user.sending'), null);
+  });
+
+  it('holds on the host’s word after the reply, and gives up when the host stops saying it', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    confirm(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', queued: two, sendingNow: 2 })
+      })
+    );
+    replied(p);
+    assert.ok(sending(p), 'the host still says it is under way');
+    p.push(stateMessage(groups, { thread: threadView({ status: 'busy', queued: two }) }));
+    assert.equal(sending(p), false, 'the host gave the send up');
+    assert.match(label(p), /^2 held/);
+    assert.ok(
+      [...doc(p).querySelectorAll('#thread .qbar .qact')].some((b) => b.textContent === 'Send now')
+    );
+  });
+
+  it('says how many are going when a wall keeps the rest back', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    confirm(p);
+    p.push(
+      stateMessage(groups, { thread: threadView({ status: 'busy', queued: two, sendingNow: 1 }) })
+    );
+    assert.match(label(p), /^Sending 1 of 2/);
+    const tags = [...doc(p).querySelectorAll('#thread .outbox .turn.queued .tag')].map(
+      (tag) => tag.textContent
+    );
+    assert.deepEqual(tags, ['sending', 'queued']);
+  });
+
+  it('falls back to held once the reply comes with nothing under way', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    confirm(p);
+    replied(p);
+    assert.equal(sending(p), false);
+    assert.match(label(p), /^2 held/);
+  });
+
+  it('goes with the queue once the drain has taken it', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    confirm(p);
+    p.push(stateMessage(groups, { thread: threadView({ status: 'busy', queued: [] }) }));
+    assert.equal(doc(p).querySelector('#thread .outbox'), null);
+  });
+
+  it('takes a reader who scrolled up back to the end on Confirm', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    const thread = doc(p).getElementById('thread');
+    assert.ok(thread);
+    Object.defineProperty(thread, 'scrollHeight', { value: 5000, configurable: true });
+    thread.scrollTop = 100;
+    thread.dispatchEvent(new p.window.Event('scroll'));
+    confirm(p);
+    assert.equal(
+      thread.scrollTop,
+      5000 - thread.clientHeight,
+      'Confirm left the reader up the thread'
+    );
+  });
+});
+
+describe('a held message landing in the thread', () => {
+  const groups = [groupView({ sessions: [cardView({ pid: 101 })] })];
+  const said = (text: string): ExchangeView => ({
+    role: 'user',
+    text,
+    at: Date.now(),
+    blocks: [{ prose: text }]
+  });
+
+  /** jsdom has no WAAPI and lays nothing out: record each call, and stand
+   *  every held row 300px below where the turns land. */
+  function motion(p: Panel): { node: Element; frames: Keyframe[] }[] {
+    const calls: { node: Element; frames: Keyframe[] }[] = [];
+    const proto = p.window.Element.prototype as unknown as {
+      animate: (frames: Keyframe[]) => Partial<Animation>;
+      getBoundingClientRect: () => DOMRect;
+    };
+    proto.animate = function (this: Element, frames: Keyframe[]) {
+      calls.push({ node: this, frames });
+      return { onfinish: null, oncancel: null };
+    };
+    proto.getBoundingClientRect = function (this: Element) {
+      const top = this.closest('.outbox') ? 400 : 100;
+      return { left: 20, top, width: 300, height: 20, right: 320, bottom: top + 20 } as DOMRect;
+    };
+    return calls;
+  }
+
+  it('moves each row’s words to the turn that replaced it, and keeps the thread’s children its own', (t) => {
+    const two = [
+      { id: 'a', text: 'one' },
+      { id: 'b', text: 'two' }
+    ];
+    const p = openThread(
+      t,
+      threadView({ status: 'busy', queued: two, exchanges: [said('first')] })
+    );
+    const calls = motion(p);
+    const thread = p.window.document.getElementById('thread');
+    assert.ok(thread);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          status: 'busy',
+          queued: [],
+          exchanges: [said('first'), said('one'), said('two')]
+        })
+      })
+    );
+    const shifted = calls.filter(({ frames }) =>
+      String(frames[0]?.transform ?? '').includes('300px')
+    );
+    // The words move, not the whole turn; the tag over them travels too.
+    const words = shifted.filter(({ node }) => node.closest('.body'));
+    assert.deepEqual(
+      words.map(({ node }) => node.closest('.turn')?.querySelector('.body')?.textContent),
+      ['one', 'two'],
+      'each row lands on its own turn, in order'
+    );
+    assert.equal(shifted.length - words.length, 2, 'one travelling tag per turn');
+    assert.equal(p.window.document.querySelectorAll('#thread .flytag').length, 2);
+    assert.ok(p.window.document.querySelector('#threadwrap > .qghost'), 'the bar fades in place');
+    assert.equal(thread.querySelector('.qghost'), null, 'a ghost inside #thread shifts its keys');
+    assert.equal(thread.querySelector('.outbox'), null);
+  });
+
+  it('moves nothing when no held row left', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }] }));
+    const calls = motion(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }], sendingNow: 1 })
+      })
+    );
+    assert.equal(calls.length, 0);
   });
 });

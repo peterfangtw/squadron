@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { before, describe, it } from 'node:test';
-import { claudeBinary, codexBinary, grokBinary, type BinaryFound } from '../../core/bin';
+import { claudeBinary, grokBinary, type BinaryFound } from '../../core/bin';
 import { executableEffects } from '../../core/platform';
 import type { Executables, Search } from '../../core/platform/executables';
 import * as darwin from '../../core/platform/executables/darwin';
@@ -136,36 +136,5 @@ describe('grokBinary', () => {
     const found = await grokBinary(undefined, { PATH: '/nowhere/at/all' }, POSIX);
     assert.equal(found.ok, false);
     assert.match(found.ok ? '' : found.reason, /squadron\.grokPath/);
-  });
-});
-
-describe('codexBinary', () => {
-  it('finds the standalone installer symlink under ~/.local/bin', async () => {
-    const file = await put(path.join(home, '.local/bin'), 'codex');
-    const found = await codexBinary(undefined, { PATH: '/usr/bin:/bin' }, POSIX);
-    assert.deepEqual(shown(found), { ok: true, path: file, source: 'home' });
-  });
-
-  it('falls back to PATH when the installer path is missing', async () => {
-    await fs.rm(path.join(home, '.local/bin/codex'), { force: true });
-    const dir = path.join(home, 'path-codex');
-    const file = await put(dir, 'codex');
-    const found = await codexBinary(undefined, { PATH: dir }, POSIX);
-    assert.deepEqual(shown(found), { ok: true, path: file, source: 'path' });
-  });
-
-  it('refuses an explicit path rather than searching past it', async () => {
-    await put(path.join(home, '.local/bin'), 'codex');
-    const found = await codexBinary(path.join(elsewhere, 'nope'), {}, POSIX);
-    assert.equal(found.ok, false);
-    assert.match(found.ok ? '' : found.reason, /settings/);
-    assert.match(found.ok ? '' : found.reason, /nope/);
-  });
-
-  it('refuses a missing binary with the Codex setting to fix', async () => {
-    await fs.rm(path.join(home, '.local/bin/codex'), { force: true });
-    const found = await codexBinary(undefined, { PATH: '/nowhere/at/all' }, POSIX);
-    assert.equal(found.ok, false);
-    assert.match(found.ok ? '' : found.reason, /squadron\.codexPath/);
   });
 });

@@ -97,6 +97,8 @@ export type SessionState = {
   target?: Readonly<SendTarget>;
   recache: boolean;
   sendNowConfirm: boolean;
+  /** Confirm was pressed and the host's `sendNowResult` has not come back. */
+  sendNowPending: boolean;
   refusal?: string;
 };
 
@@ -137,6 +139,7 @@ type ChatRecord = ComposeState & {
   targetSent?: string;
   recache: boolean;
   sendNowConfirm: boolean;
+  sendNowPending: boolean;
   refusal?: string;
   anchors?: readonly Anchor[];
   unfolded: Set<string>;
@@ -253,6 +256,7 @@ const sessionFields = (): Pick<
   | 'dialogs'
   | 'recache'
   | 'sendNowConfirm'
+  | 'sendNowPending'
   | 'unfolded'
   | 'revealed'
   | 'workflowFolds'
@@ -265,6 +269,7 @@ const sessionFields = (): Pick<
   dialogs: new Map(),
   recache: false,
   sendNowConfirm: false,
+  sendNowPending: false,
   unfolded: new Set(),
   revealed: new Set(),
   workflowFolds: new Set(),
@@ -395,6 +400,7 @@ export class ChatState {
       target: record.target ? { ...record.target } : undefined,
       recache: record.recache,
       sendNowConfirm: record.sendNowConfirm,
+      sendNowPending: record.sendNowPending,
       refusal: record.refusal
     };
   }
@@ -744,6 +750,26 @@ export class ChatState {
   setSendNowConfirm(pid: number, on: boolean): void {
     const record = this.sessions.get(pid);
     if (record) record.sendNowConfirm = on;
+  }
+
+  /** Confirm pressed: the bar says Sending until this incarnation's reply. */
+  beginSendNow(pid: number): void {
+    const record = this.sessions.get(pid);
+    if (record) record.sendNowPending = true;
+  }
+
+  /** The host's `sendNowResult`. A reply for an earlier incarnation of the pid
+   *  is not this one's. Returns whether anything changed. */
+  settleSendNow(pid: number, startedAt: number): boolean {
+    const record = this.sessions.get(pid);
+    if (
+      !record?.sendNowPending ||
+      !record.identity ||
+      !sameSessionStart(record.identity.startedAt, startedAt)
+    )
+      return false;
+    record.sendNowPending = false;
+    return true;
   }
 
   beginSend(pid: number, input: SendInput): BegunSend | undefined {
@@ -1147,6 +1173,7 @@ export class ChatState {
       draft.targetSent = existing.targetSent;
       draft.recache = existing.recache;
       draft.sendNowConfirm = existing.sendNowConfirm;
+      draft.sendNowPending = existing.sendNowPending;
       draft.refusal = existing.refusal;
       draft.anchors = existing.anchors;
       draft.unfolded = existing.unfolded;
@@ -1245,6 +1272,9 @@ export class ChatState {
     record.targetSent = undefined;
     record.recache = false;
     record.sendNowConfirm = false;
+    // The host's `sendingNow` says it again on return while the drain is
+    // still under way; this only bridges the click to that push.
+    record.sendNowPending = false;
   }
 
   private sameIdentity(a: ChatIdentity | null, b: ChatIdentity): boolean {

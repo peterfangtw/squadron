@@ -134,6 +134,63 @@ function copy(m: Mounted): Map<string, string> {
   return written;
 }
 
+describe('prose: list indentation', () => {
+  for (const [label, original, nested] of [
+    ['bullets', '- a\n- b\n- c\n- d', '- a\n  - b\n  - c\n- d'],
+    ['numbers', '1. a\n2. b\n3. c\n4. d', '1. a\n   1. b\n   2. c\n2. d']
+  ] as const) {
+    it(`Tab indents the selected ${label} together and Shift+Tab lifts them`, (t) => {
+      const m = mount(t);
+      m.prose.importMarkdown(original);
+      m.prose.select(8, 14);
+      assert.equal(key(m, 'Tab').defaultPrevented, true);
+      assert.equal(m.prose.value(), nested);
+      assert.equal(key(m, 'Tab', { shift: true }).defaultPrevented, true);
+      assert.equal(m.prose.value(), original);
+    });
+
+    it(`Tab leaves the ${label} at the selection boundaries alone`, (t) => {
+      const m = mount(t);
+      m.prose.importMarkdown(original);
+      // Backward selection from the start of d to the end of a.
+      m.prose.select(18, 4);
+      assert.equal(key(m, 'Tab').defaultPrevented, true);
+      assert.equal(m.prose.value(), nested);
+      undo(m);
+      assert.equal(m.prose.value(), original);
+    });
+  }
+
+  it('Tab indents one bullet when the selection ends at the start of the next', (t) => {
+    const m = mount(t);
+    m.prose.importMarkdown('- a\n- b\n- c');
+    m.prose.select(8, 13);
+    assert.equal(key(m, 'Tab').defaultPrevented, true);
+    assert.equal(m.prose.value(), '- a\n  - b\n- c');
+  });
+
+  it('Tab and Shift+Tab leave focus navigation available in ordinary prose', (t) => {
+    const m = mount(t);
+    m.prose.importMarkdown('plain');
+    assert.equal(key(m, 'Tab').defaultPrevented, false);
+    assert.equal(key(m, 'Tab', { shift: true }).defaultPrevented, false);
+  });
+
+  for (const [shortcut, from, to, shift] of [
+    ['Tab', 9, 13, false],
+    ['Shift+Tab', 4, 8, true]
+  ] as const) {
+    it(`${shortcut} leaves the list alone when only a row break is selected`, (t) => {
+      const m = mount(t);
+      const original = '- a\n- b\n- c';
+      m.prose.importMarkdown(original);
+      m.prose.select(from, to);
+      assert.equal(key(m, 'Tab', { shift }).defaultPrevented, false);
+      assert.equal(m.prose.value(), original);
+    });
+  }
+});
+
 describe('prose: typed text is sent as typed', () => {
   const literal = [
     'snake_case and _private_ and __dunder__',

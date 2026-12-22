@@ -46,7 +46,9 @@ import {
   answered,
   canDrain,
   closeWarm,
+  beginSendNow,
   dequeueHead,
+  endSendNow,
   dismissQueued,
   enqueue,
   failWarm,
@@ -488,11 +490,15 @@ export class OwnedSession implements SessionHandle {
    */
   async sendNow(): Promise<void> {
     if (this.writePending) this.loseReplyOwnership();
+    this.apply(beginSendNow(this.live));
     this.sending = true;
     try {
       if (this.live.running || this.live.pending.length) {
         await this.interrupt();
       }
+    } catch (error) {
+      this.apply(endSendNow(this.live));
+      throw error;
     } finally {
       this.sending = false;
     }
@@ -1112,6 +1118,8 @@ export class OwnedSession implements SessionHandle {
     );
     const head = this.live.queued[0];
     if (!head || this.refusedTargets.has(head.id)) {
+      // A refused head holds the batch until it is dismissed: not "Sending".
+      if (head) this.apply(endSendNow(this.live));
       return;
     }
     // Rule 1: the baseline is taken **before the turn is released**, not after
@@ -1201,6 +1209,7 @@ export class OwnedSession implements SessionHandle {
     let head = this.live.queued[0];
     if (!head || this.refusedTargets.has(head.id)) {
       this.capture.discard();
+      if (head) this.apply(endSendNow(this.live));
       return;
     }
     if (!this.committedTargets.has(head.id) && head.target !== undefined) {

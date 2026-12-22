@@ -63,7 +63,17 @@ const WINDOWS_SHELLS = new Set(['bash', 'powershell']);
  * nothing here looks upward.
  */
 export function isShellProcess(command: string): boolean {
-  return SHELLS.has(posixNamed(command).name);
+  return SHELLS.has(posixNamed(command).name) && !isLifetimeWrapper(command);
+}
+
+/**
+ * Claude's stdin-lifetime wrapper, `sh -c 'exec 3<&0; "$@" & watcher=$!;
+ * (read -r _ <&3; kill 0) & …' sh <helper…>`: a helper held for the session's
+ * life, not a command. Observed 2026-12-22, CLI 2.1.346, holding
+ * `git fsmonitor--daemon run`; tool shells are `zsh -c source …` instead.
+ */
+function isLifetimeWrapper(command: string): boolean {
+  return /^\S+\s+-c\s+exec 3<&0;\s*"\$@"\s*&/.test(command);
 }
 
 /** `ps` prints argv joined by spaces, so a path with a space is not told apart. */
@@ -362,7 +372,8 @@ export function tableOf(snapshot: processes.Snapshot): ProcessTable {
       Number.isFinite(startedAt) &&
       parentStart > startedAt;
     table.parents.set(pid, refuted ? undefined : ppid);
-    if (!refuted && shells.has(named.name)) table.shellParents.add(ppid);
+    if (!refuted && shells.has(named.name) && !isLifetimeWrapper(row.command ?? ''))
+      table.shellParents.add(ppid);
   }
   return table;
 }

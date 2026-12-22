@@ -38,8 +38,8 @@ section(
     const missing = path.join(ctx.profile, 'no-such-cli');
     return {
       'squadron.claudePath': missing,
-      'squadron.codexPath': missing,
       'squadron.grokPath': missing
     };
-  }
+  },
+  { withoutCodex: true }
 );

@@ -18,6 +18,7 @@ import {
   isQuestion,
   PendingRequest,
   type LiveState,
+  releaseCount,
   type QueuedMessage,
   type WarmTurn
 } from '../core/live';
@@ -571,6 +572,9 @@ export type ThreadInputs = {
   /** The row that just left the outbox. Its parts retire against their own
    *  recorded turns; `queuedAt` excludes older copies of the same words. */
   inFlight?: QueuedMessage;
+  /** Send now pressed and its batch not yet out (`LiveState.sendNow`): how
+   *  many rows from the head it writes (`releaseCount`). */
+  sendingNow?: number;
   /** Every request an owned session is blocked on, oldest first. */
   pending?: readonly PendingRequest[];
   /** Lineage from the whole poll: this single-session fold cannot find the parent. */
@@ -832,6 +836,13 @@ export function composeThread(
     // has dropped the row there, the turn is already in the file it reads. The
     // gap is ours alone: our own state pops the row and repaints on the same tick.
     inFlight: live?.inFlight,
+    // In drawn rows: a drain merges before its awaits, and a merged entry is
+    // drawn as one row per part (`toThread`).
+    sendingNow: live?.sendNow
+      ? live.queued
+          .slice(0, releaseCount(live.queued))
+          .reduce((rows, entry) => rows + (entry.parts?.length ?? 1), 0)
+      : undefined,
     // The requests the session is blocked on, straight off its pipe — the
     // only place a question the panel can answer ever comes from.
     pending: live?.pending,
@@ -1027,6 +1038,10 @@ export function toThread(session: Session, inputs: ThreadInputs): ThreadView {
     // Held outbox is already the truth — no text-match retire against the thread.
     queued: queued.length ? queued : undefined,
     sending: sending.length ? sending : undefined,
+    // Only over rows it describes: an emptied outbox says nothing is sending.
+    ...(inputs.sendingNow && queued.length
+      ? { sendingNow: Math.min(inputs.sendingNow, queued.length) }
+      : {}),
     pending: inputs.pending?.length ? inputs.pending.map(toPendingView) : undefined,
     // Background sessions cannot send, regardless of caller reachability.
     canSend,

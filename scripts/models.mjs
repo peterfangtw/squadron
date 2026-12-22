@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const OUT = path.join(import.meta.dirname, '..', 'out');
 
-const { CLAUDE_MODELS, GROK_MODELS } = await import(
+const { CLAUDE_MODELS, GROK_MODELS, generationsBehind } = await import(
   pathToFileURL(path.join(OUT, 'core', 'catalog.js')).href
 );
 const { listModels } = await import(
@@ -106,9 +106,8 @@ async function probeClaude(id) {
  * added, and reporting only one of them is how a catalog rots.
  *
  * Neither direction is a failure on its own. A row missing from `list_models`
- * is *expected* for everything marked `legacy` — that gap is why the catalog
- * exists — so the report separates the rows that were already known to be
- * unlisted from the ones that just fell out of it.
+ * is *expected* for an older version of a family — that gap is why the catalog
+ * exists — so only the newest version of each family is reported missing.
  */
 async function claudeDrift() {
   const found = await claudeBinary();
@@ -137,25 +136,18 @@ async function claudeDrift() {
   say(`list_models answered ${listed.length} rows; the catalog carries ${CLAUDE_MODELS.length}.`);
   say();
 
-  // Ours → theirs. A `legacy` row absent from the list is the arrangement
-  // working, not drift; a *current* row that has fallen out of it is news.
+  // Ours → theirs. An older version absent from the list is the arrangement
+  // working, not drift; the newest of a family falling out of it is news.
+  const behind = generationsBehind(CLAUDE_MODELS);
   const fellOut = CLAUDE_MODELS.filter(
-    (row) => !row.legacy && !spellingsOf(row).some((name) => advertised.has(name))
+    (row) => !behind.get(row) && !spellingsOf(row).some((name) => advertised.has(name))
   );
   if (fellOut.length) {
     drifted = true;
-    say('Current rows the CLI no longer advertises — mark them `legacy` or drop them:');
+    say(
+      'Newest rows of their family the CLI no longer advertises — check for a successor or drop them:'
+    );
     for (const row of fellOut) say(`  - ${row.value}`);
-    say();
-  }
-
-  const stillGone = CLAUDE_MODELS.filter(
-    (row) => row.legacy && spellingsOf(row).some((name) => advertised.has(name))
-  );
-  if (stillGone.length) {
-    drifted = true;
-    say('Rows marked `legacy` that the CLI advertises again — drop the `legacy` flag:');
-    for (const row of stillGone) say(`  - ${row.value}`);
     say();
   }
 

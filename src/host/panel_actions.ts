@@ -60,6 +60,11 @@ export type PanelActions = {
   /** The webview panel — reveal, postMessage for image bytes. */
   panel: vscode.WebviewPanel;
   refresh(): Promise<void>;
+  /** The selected thread read again. Settles with whether that read reached
+   *  the publisher; false when it was refused, e.g. for a board not yet posted.
+   *  The selected session's, which may no longer be the caller's: a reply keyed
+   *  by pid and start (Send now's) is unharmed by either answer. */
+  refreshThread(): Promise<boolean>;
   post(message: PanelMessage): void;
   /** Every brand's start list, concatenated. The thread filters by brand. */
   models: Model[];

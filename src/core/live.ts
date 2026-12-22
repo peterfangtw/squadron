@@ -290,6 +290,15 @@ export type LiveState = {
    * entirely, leaving an echo with no deadline standing for the whole session.
    */
   inFlight?: QueuedMessage;
+  /**
+   * Send now was pressed and the held batch has not gone out yet. Set by the
+   * brand's `sendNow` before it interrupts. The drain taking the batch clears it
+   * (`dequeueHead`), and so do an exit and the last row being dismissed. Where a
+   * brand's drain gives up on the batch rather than waiting for an idle edge,
+   * the brand clears it (`endSendNow`), or the dock would say "Sending" over
+   * rows nothing is going to send.
+   */
+  sendNow?: true;
   /** Every open request, oldest first. Plural because `initialize` carries
    *  `pending_permission_requests` as a list; a client that renders only the
    *  first would leave a session blocked on one nobody can see. */
@@ -549,7 +558,7 @@ export function inTurn(state: LiveState, over: Partial<LiveState>): LiveState {
       : warm?.phase === 'open'
         ? warm
         : undefined;
-  return {
+  const next: LiveState = {
     ...state,
     ...over,
     messageTurn: !state.running && !state.inFlight ? undefined : state.messageTurn,
@@ -559,6 +568,13 @@ export function inTurn(state: LiveState, over: Partial<LiveState>): LiveState {
     running: true,
     status: statusOf(true, pending)
   };
+  // A turn opening under a Send now, with none of our writes waiting for its
+  // turn (`inFlight`, retired by `endTurn`), is not ours: the drain dequeues,
+  // and so clears the flag, before its own turn's first frame, and a write made
+  // before the press is `inFlight` until its turn closes. Something else took
+  // the session, and the rows wait for the next idle edge as held rows, with
+  // Send now offered again.
+  return !state.running && !state.inFlight && state.sendNow ? endSendNow(next) : next;
 }
 
 /** A ping is in flight: written and not yet admitted ended. */
@@ -812,7 +828,7 @@ export function applyEvent(state: LiveState, event: SessionEvent): LiveState {
     case 'exit':
       // Clear requests before endTurn, or statusOf leaves a dead session waiting
       // on a question nothing can answer.
-      return {
+      return endSendNow({
         ...closeWarm(closeTurn({ ...messageFacts.abandon(state), pending: [] }), warming(state)),
         exit: { code: event.code, signal: event.signal },
         uncounted: undefined,
@@ -822,7 +838,7 @@ export function applyEvent(state: LiveState, event: SessionEvent): LiveState {
         // an in-flight message from a running turn, and none of these will be answered.
         queued: [],
         inFlight: undefined
-      };
+      });
   }
 }
 
@@ -935,17 +951,50 @@ function walls(entry: QueuedMessage): boolean {
 
 export function dismissQueued(state: LiveState, id: string): LiveState {
   const queued = state.queued.filter((q) => q.id !== id);
-  return queued.length === state.queued.length
-    ? state
-    : {
-        ...messageFacts.update(
-          state,
-          state.queued.filter((q) => q.id === id).flatMap((q) => messageFacts.correlations(q)),
-          'unsuccessful',
-          true
-        ),
-        queued
-      };
+  if (queued.length === state.queued.length) return state;
+  const next: LiveState = {
+    ...messageFacts.update(
+      state,
+      state.queued.filter((q) => q.id === id).flatMap((q) => messageFacts.correlations(q)),
+      'unsuccessful',
+      true
+    ),
+    queued
+  };
+  return queued.length ? next : endSendNow(next);
+}
+
+/** Send now was pressed: say so until the batch goes out. Nothing held, nothing to say. */
+export function beginSendNow(state: LiveState): LiveState {
+  return state.queued.length && !state.sendNow ? { ...state, sendNow: true } : state;
+}
+
+/** The brand's drain gave up on the batch: the rows are held again. */
+export function endSendNow(state: LiveState): LiveState {
+  if (!('sendNow' in state)) return state;
+  const next = { ...state };
+  delete next.sendNow;
+  return next;
+}
+
+/**
+ * How many rows from the head the next drain writes as one turn: up to the
+ * first wall — a walled row, or a different model, window or effort, so the
+ * reader's submitted order holds. A walled head goes alone.
+ */
+export function releaseCount(queued: readonly QueuedMessage[]): number {
+  const [head] = queued;
+  if (!head) return 0;
+  if (walls(head)) return 1;
+  const wall = queued.findIndex(
+    (entry, index) =>
+      index > 0 &&
+      (walls(entry) ||
+        entry.target?.model !== head.target?.model ||
+        entry.target?.window !== head.target?.window ||
+        entry.target?.effort !== head.target?.effort)
+  );
+  return wall === -1 ? queued.length : wall;
 }
 
 /**
@@ -1000,23 +1049,12 @@ export function mergeQueued(state: LiveState, skip?: ReadonlySet<string>): LiveS
     return parked.length === 0 ? merged : { ...merged, queued: [...merged.queued, ...parked] };
   }
   const [head] = state.queued;
-  if (!head || state.queued.length < 2 || walls(head)) {
+  const end = releaseCount(state.queued);
+  if (!head || end < 2) {
     return state;
   }
-  // Do not merge around a boundary: keep the reader's submitted order.
-  const wall = state.queued.findIndex(
-    (entry, index) =>
-      index > 0 &&
-      (walls(entry) ||
-        entry.target?.model !== head.target?.model ||
-        entry.target?.window !== head.target?.window ||
-        entry.target?.effort !== head.target?.effort)
-  );
-  const merging = wall === -1 ? state.queued : state.queued.slice(0, wall);
-  const rest = wall === -1 ? [] : state.queued.slice(wall);
-  if (merging.length < 2) {
-    return state;
-  }
+  const merging = state.queued.slice(0, end);
+  const rest = state.queued.slice(end);
   const images = merging.flatMap((q) => q.images ?? []);
   const texts: string[] = [];
   let sent = 0;
@@ -1101,14 +1139,14 @@ export function dequeueHead(state: LiveState): LiveState {
   // prompt already sent reads as the failure of it. `running` is left alone,
   // on every brand: it is the CLI's turn, which `canDrain` and closeTurn's
   // guard on Claude's stale `idle` read; `shownStatus` reads busy from here.
-  return {
+  return endSendNow({
     ...messageFacts.update(state, messageFacts.correlations(head), 'processing'),
     messageTurn: messageFacts.correlations(head),
     queued: state.queued.slice(1),
     inFlight: head,
     lastOutcome: undefined,
     warmTurn: undefined
-  };
+  });
 }
 
 /**
@@ -1243,7 +1281,7 @@ export function toSession(state: LiveState, held: OwnedFacts, windowId: string):
     nameSource: wears ? sourceOf(wears.rung) : 'derived',
     status,
     hasCommand: false,
-    waitingFor: blocked ? (blocked.ask ? 'input needed' : 'permission prompt') : undefined,
+    waitingFor: blocked ? (blocked.ask ? 'question' : 'approval') : undefined,
     // Spread for `promote`'s sake, as the sizes below are.
     ...(state.lastOutcome === undefined ? {} : { turnOutcome: state.lastOutcome }),
     turnsEnded: state.turnsEnded,

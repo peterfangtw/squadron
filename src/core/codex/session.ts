@@ -27,7 +27,9 @@ import {
   canDrain,
   closeWarm,
   closesTurn,
+  beginSendNow,
   dequeueHead,
+  endSendNow,
   dismissQueued,
   enqueue,
   enqueueAhead,
@@ -445,6 +447,7 @@ export class CodexSession implements SessionHandle {
   }
 
   async sendNow(): Promise<void> {
+    this.apply(beginSendNow(this.live));
     this.sending = true;
     try {
       if (this.live.running || this.currentTurnId || this.turnRequest || warming(this.live))
@@ -453,6 +456,9 @@ export class CodexSession implements SessionHandle {
       // One that did ends on that turn's completion, which still holds the drain.
       if (warming(this.live) && !this.currentTurnId && !this.writePending)
         this.apply(closeWarm(this.live, true));
+    } catch (error) {
+      this.apply(endSendNow(this.live));
+      throw error;
     } finally {
       this.sending = false;
     }
@@ -956,6 +962,8 @@ export class CodexSession implements SessionHandle {
       this.apply(dequeueHead(this.live), 'prompt');
       await this.startTurn(head, input);
     } catch (error) {
+      // Thrown before the write, the batch is still held: not "Sending".
+      if (this.live.queued[0]?.id === head.id) this.apply(endSendNow(this.live));
       this.startFailed(head, error);
     } finally {
       this.capturing = false;

@@ -299,6 +299,19 @@ describe('a Grok turn outcome, owned turn by turn', () => {
     assert.deepEqual(reads(session), { outcome: 'done', status: 'idle', inFlight: undefined });
   });
 
+  it('says a Send now is under way until the drain takes the batch', async (t) => {
+    const { peer, session } = await opened();
+    t.after(() => session.close());
+    session.send('A');
+    await prompted(peer, 1);
+    session.send('B');
+    const sendNow = session.sendNow();
+    assert.equal(session.state.sendNow, true, 'marked before the cancel goes out');
+    await sendNow;
+    await prompted(peer, 2);
+    assert.equal(session.state.sendNow, undefined, 'the drain took the batch');
+  });
+
   it("ignores the old turn's reply and close after Send now", async (t) => {
     const { peer, session } = await opened();
     t.after(() => session.close());

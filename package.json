@@ -2,7 +2,8 @@
   "name": "squadron",
   "displayName": "Squadron",
   "description": "Run Claude Code, Codex and Grok in the same UI on your editor, and let them work with each other autonomously.",
-  "version": "0.7.5",
+  "version": "0.7.7",
+  "squadronBuild": "posix-staging",
   "publisher": "peterfangtw",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -349,12 +350,6 @@
           "default": "",
           "scope": "application",
           "markdownDescription": "Path to the `grok` executable Squadron starts sessions with. Leave empty to look in `~/.grok/bin` and then on the extension host's `PATH`. A path set here that does not exist is refused rather than searched past."
-        },
-        "squadron.codexPath": {
-          "type": "string",
-          "default": "",
-          "scope": "application",
-          "markdownDescription": "Path to the `codex` executable Squadron starts app-server sessions with. Leave empty to look in `~/.local/bin` and then on the extension host's `PATH`. A path set here that does not exist is refused rather than searched past."
         },
         "squadron.theme": {
           "type": "string",

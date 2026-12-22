@@ -2925,7 +2925,8 @@ section('a session the panel owns, in the real IDE', () => {
     // literal here would pass whatever the catalog said, and `CLAUDE_MODELS`
     // would be right by accident today and wrong the day a model gains a
     // window.
-    const offered = catalogFor('claude');
+    // Unlisted entries are filtered out by `offeredModels` before the wire.
+    const offered = catalogFor('claude').filter((m) => !m.unlisted);
     // `:not(.mfold)` because the row a brand's older models fold behind is an
     // `.mitem` itself (`drawRun`, `webview/board_settings.ts`) — a control, not
     // a model, and counting it read this eleven-model list as twelve.
@@ -3002,11 +3003,12 @@ section('a session the panel owns, in the real IDE', () => {
     await menu.waitFor({ timeout: 30_000 });
 
     // Read off the offered list, not the authoring rows: what must be reachable
-    // is a legacy row *this menu draws*. De-duplicated by `value` because the
-    // fold counts rows and the catalog carries one entry per window.
+    // is a legacy row *this menu draws*, and `offeredModels` sends no unlisted
+    // one. De-duplicated by `value` because the fold counts rows and the
+    // catalog carries one entry per window.
     const legacy = new Set(
       catalogFor('claude')
-        .filter((m) => m.legacy)
+        .filter((m) => m.legacy && !m.unlisted)
         .map((m) => m.value)
     );
     assert.ok(legacy.size, 'the catalog carries no legacy row to reach');

@@ -4,6 +4,7 @@ import { DEFAULT_WORKER, PredictionPipe, workerChoice } from '../../core/claude/
 import { childTransport } from '../../core/session';
 import * as executables from '../../core/platform/executables';
 import type { ReplySourceTurn } from '../../core/adapter';
+import { testPlatform } from '../home';
 
 const source: ReplySourceTurn = {
   id: 'turn',
@@ -20,6 +21,7 @@ const prediction = (authorize = () => true) => ({
 
 function wire(model = DEFAULT_WORKER.model) {
   let receive: (value: unknown) => void = () => undefined;
+  let endOutput: () => void = () => undefined;
   const writes: unknown[] = [];
   let stops = 0;
   const pipe = new PredictionPipe(
@@ -31,6 +33,9 @@ function wire(model = DEFAULT_WORKER.model) {
         receive = callback;
       },
       onExit: () => undefined,
+      onEnd: (callback) => {
+        endOutput = callback;
+      },
       close: () => undefined
     },
     model,
@@ -64,6 +69,7 @@ function wire(model = DEFAULT_WORKER.model) {
     init,
     result,
     stops: () => stops,
+    endOutput: () => endOutput(),
     receive: (value: unknown) => receive(value)
   };
 }
@@ -264,9 +270,21 @@ it('retires on malformed JSON before otherwise valid reset proof', { timeout: 30
   await assert.rejects(pipe.predict(source, prediction()), /stopped/);
 });
 
+it('retires on output EOF without a process exit', async () => {
+  const { endOutput, pipe, stops } = wire();
+  const pending = pipe.predict(source, prediction());
+  endOutput();
+  await assert.rejects(pending, /stopped/);
+  await pipe.stop();
+  assert.equal(stops(), 1);
+});
+
 it(
   'retires on stdout EOF even when the child is still reading stdin',
-  { timeout: 3000 },
+  {
+    timeout: 3000,
+    skip: testPlatform() === 'win32' && 'win32: closing Node?s fd 1 leaves the inherited pipe open'
+  },
   async (t) => {
     const transport = childTransport({
       bin: executables.named(process.execPath),

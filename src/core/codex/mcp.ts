@@ -16,7 +16,7 @@ import { type ChildProcessByStdio } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Readable } from 'node:stream';
-import { codexBinary } from '../bin';
+import { codexBinary } from './binary';
 import * as platform from '../platform';
 // The one thing borrowed across a brand seam, and deliberately: an authorize
 // url carrying `code_challenge` is OAuth's spelling, not Claude's, and the
@@ -201,10 +201,9 @@ function rowOf(
 export async function readCodexMcp(opts: {
   roots: readonly string[];
   home?: string;
-  binOverride?: string;
   exec?: CodexMcpRunner;
 }): Promise<McpSnapshot> {
-  const exec = opts.exec ?? (await binRunner(opts.binOverride));
+  const exec = opts.exec ?? (await binRunner());
   if (!exec) return { rows: [], opensBoard: false };
   const home = opts.home ?? os.homedir();
 
@@ -236,11 +235,14 @@ export async function readCodexMcp(opts: {
 }
 
 /** The resolved binary as a runner, or nothing when Codex is not installed. */
-async function binRunner(override?: string): Promise<CodexMcpRunner | undefined> {
-  const bin = await codexBinary(override);
-  if (!bin.ok) return undefined;
+async function binRunner(): Promise<CodexMcpRunner | undefined> {
+  const bin = await codexBinary();
+  return bin.ok ? runner(bin.program) : undefined;
+}
+
+function runner(program: import('../platform/executables').Program): CodexMcpRunner {
   return async (args, cwd) => {
-    const { stdout } = await platform.executables.exec(bin.program, args, {
+    const { stdout } = await platform.executables.exec(program, args, {
       cwd,
       timeout: LIST_MS,
       maxBuffer: 4 * 1024 * 1024
@@ -258,9 +260,9 @@ async function binRunner(override?: string): Promise<CodexMcpRunner | undefined>
  */
 export async function codexMcpLogout(
   target: McpActionTarget,
-  opts: { binOverride?: string; exec?: CodexMcpRunner } = {}
+  opts: { exec?: CodexMcpRunner } = {}
 ): Promise<void> {
-  const exec = opts.exec ?? (await binRunner(opts.binOverride));
+  const exec = opts.exec ?? (await binRunner());
   if (!exec) return;
   await checkMcpTarget(target, exec);
   try {
@@ -283,14 +285,11 @@ export async function codexMcpLogout(
  */
 export async function prepareCodexMcpLogin(opts: {
   target: McpActionTarget;
-  binOverride?: string;
 }): Promise<McpLoginPrepared | { ok: false; reason: string }> {
-  const bin = await codexBinary(opts.binOverride);
+  const bin = await codexBinary();
   if (!bin.ok) return { ok: false, reason: bin.reason };
   try {
-    const exec = await binRunner(opts.binOverride);
-    if (!exec) throw new Error('Codex is unavailable.');
-    await checkMcpTarget(opts.target, exec);
+    await checkMcpTarget(opts.target, runner(bin.program));
   } catch {
     return {
       ok: false,

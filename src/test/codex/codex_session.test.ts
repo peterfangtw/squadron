@@ -521,6 +521,40 @@ describe('the Codex adapter', () => {
     await until(handle, 'merged turn idle', (state) => state.status === 'idle');
   });
 
+  it('says a Send now is under way until the drain takes the batch', async () => {
+    const handle = start();
+    assert.equal((await handle.opening)?.ok, true);
+    assert.ok(handle.messages);
+    handle.messages.send('slow first');
+    await until(
+      handle,
+      'first turn',
+      (state) => state.title?.startsWith('sent:slow first') === true
+    );
+    handle.messages.send('second');
+    const sendNow = handle.messages.sendNow();
+    assert.equal(handle.state.sendNow, true, 'marked before the interrupt resolves');
+    await sendNow;
+    await until(handle, 'the batch sent', (state) => state.queued.length === 0);
+    assert.equal(handle.state.sendNow, undefined);
+  });
+
+  it('gives a Send now up when its interrupt is refused', async () => {
+    const handle = start({ mode: 'error-interrupt' });
+    assert.equal((await handle.opening)?.ok, true);
+    assert.ok(handle.messages);
+    handle.messages.send('slow first');
+    await until(
+      handle,
+      'first turn',
+      (state) => state.title?.startsWith('sent:slow first') === true
+    );
+    handle.messages.send('second');
+    await assert.rejects(handle.messages.sendNow(), /fake interrupt refusal/);
+    assert.equal(handle.state.sendNow, undefined);
+    assert.equal(handle.state.queued.length, 1, 'held again, not sent');
+  });
+
   it('renames over thread/name/set and applies a send target to the next turn', async () => {
     const handle = start();
     assert.equal((await handle.opening)?.ok, true);

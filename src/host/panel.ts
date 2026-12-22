@@ -1138,7 +1138,7 @@ export class OverviewPanel {
   private publishedRead = 0;
   private ownedKey: string | undefined;
   private threadMetadata: { pid: number; key: string } | undefined;
-  private threadReading: Promise<void> | undefined;
+  private threadReading: Promise<boolean> | undefined;
   private threadAgain = false;
   private boardReading: Promise<void> | undefined;
   private readonly boardRequests = new Set<RefreshVia>();
@@ -1561,27 +1561,31 @@ export class OverviewPanel {
     }
   }
 
-  private refreshThread(): Promise<void> {
-    if (this.disposed) return Promise.resolve();
+  /** Settles with whether the last read reached the publisher: posted, or
+   *  found the webview already holding it. False when the read was refused. */
+  refreshThread(): Promise<boolean> {
+    if (this.disposed) return Promise.resolve(false);
     this.threadAgain = true;
     this.threadReading ??= this.readThreads();
     return this.threadReading;
   }
 
-  private async readThreads(): Promise<void> {
+  private async readThreads(): Promise<boolean> {
+    let published = false;
     try {
       while (this.threadAgain && !this.disposed) {
         this.threadAgain = false;
-        await this.readThread();
+        published = await this.readThread();
       }
     } finally {
       this.threadReading = undefined;
     }
+    return published;
   }
 
-  private async readThread(): Promise<void> {
+  private async readThread(): Promise<boolean> {
     const selection = this.selectionRequest;
-    if (!this.panel.visible || this.selected === undefined || selection === undefined) return;
+    if (!this.panel.visible || this.selected === undefined || selection === undefined) return false;
     const pid = this.selected;
     const owned = ownedSession(pid);
     const source = owned?.state.startedAt === this.selectedStartedAt ? owned : undefined;
@@ -1598,7 +1602,7 @@ export class OverviewPanel {
     if (metadata?.pid !== pid || key !== metadata.key) {
       // Board completion requests recovery; a new conversation cannot borrow
       // its workflow or model menu from the preceding cached conversation.
-      return;
+      return false;
     }
     const epoch = this.selectionEpoch;
     const polled = ownedStamp(ownedSession(pid));
@@ -1618,22 +1622,28 @@ export class OverviewPanel {
       metadata !== this.threadMetadata ||
       key !== this.discoveryKey(this.ownedCards().filter((card) => card.pid === pid))
     )
-      return;
+      return false;
     const held = built.capture;
     if (held) {
       const current = ownedSession(pid)?.state;
       // Answer/queue changes can leave the board key unchanged. Do not revive
       // their older controls after an acknowledgement already reached the UI.
+      // Read again rather than drop it: a caller awaiting this read (Send now's
+      // reply) needs the thread the change produced to be published first.
       if (
         held.live.pending !== current?.pending ||
         held.live.queued !== current.queued ||
-        held.live.inFlight !== current.inFlight
-      )
-        return;
-      if (!publishable(held, polled, ownedStamp(ownedSession(pid)), this.publishedRead)) return;
+        held.live.inFlight !== current.inFlight ||
+        held.live.sendNow !== current.sendNow
+      ) {
+        this.threadAgain = true;
+        return false;
+      }
+      if (!publishable(held, polled, ownedStamp(ownedSession(pid)), this.publishedRead))
+        return false;
       this.publishedRead = held.order;
     }
-    if (!built.thread) return;
+    if (!built.thread) return false;
     this.fullHistory = !!built.thread.fullHistory;
     const suggestions = OverviewPanel.replySuggestions?.options(
       ownedSession(pid) === source ? source : undefined
@@ -1644,9 +1654,10 @@ export class OverviewPanel {
       held?.generation ?? 0,
       Date.now()
     );
-    if (!message) return;
+    if (!message) return true;
     record('thread', 0, Buffer.byteLength(JSON.stringify(message)));
     this.post(message);
+    return true;
   }
 
   private async refreshOnce(): Promise<void> {

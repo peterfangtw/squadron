@@ -294,7 +294,7 @@ export type Session = {
    * a session is otherwise idle, and the process table sees it in every state.
    */
   hasCommand: boolean;
-  /** Present when status is `waiting`: "input needed", "permission prompt". */
+  /** Present when status is `waiting`: "question", "approval". */
   waitingFor?: string;
   /** How this session's last turn ended, when its CLI said so on the pipe —
    *  `LiveState.lastOutcome`. Owned sessions only; absent until a turn has

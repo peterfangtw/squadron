@@ -108,7 +108,7 @@ export type Model = {
    * can carry it — `offeredModels` drops the row before anything is pushed, so
    * `ModelView` has no counterpart and `webview/` never sees one. It is on
    * `Model` because the flatten produces `Model` and the filter reads it there.
-   * What the flag means is `CatalogRow.unlisted`'s to say (`core/catalog.ts`).
+   * The catalog derives it from the row's name (`OFFERED_GENERATIONS`, `core/catalog.ts`).
    */
   unlisted?: true;
   /**
@@ -123,8 +123,8 @@ export type Model = {
    */
   readings?: readonly string[];
   /**
-   * What the flyout's separator sorts on. What the flag means is
-   * `CatalogRow.legacy`'s to say (`core/catalog.ts`).
+   * What the flyout's separator sorts on. The catalog derives it from the
+   * row's name (`withStanding`, `core/catalog.ts`).
    *
    * Here for `readings`' second reason alone: the rows reach the panel as
    * `ModelView`, and the port between them hands back `Model[]`. It survives

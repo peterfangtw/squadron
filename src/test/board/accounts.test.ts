@@ -1668,16 +1668,17 @@ describe('accounts — hold open across state push', () => {
 });
 
 describe('accounts — a CLI that is not installed', () => {
-  const openCodexMissing = (t: TestContext) => {
+  const openMissing = (t: TestContext, canSetPath = false, brand: BrandId = 'codex') => {
     const p = openPanel(t);
     p.push(
       stateMessage([groupView()], {
         accounts: [
           {
-            brand: 'codex',
+            brand,
             name: 'Codex',
             mark: 'codex',
             state: 'not_installed',
+            canSetPath,
             label: 'Not installed',
             detail: 'Codex'
           }
@@ -1693,7 +1694,7 @@ describe('accounts — a CLI that is not installed', () => {
   };
 
   it('says so, muted, and offers no sign-in', (t) => {
-    const { row } = openCodexMissing(t);
+    const { row } = openMissing(t);
     assert.ok(row);
     assert.match(row.textContent ?? '', /Not installed/);
     assert.ok(row.querySelector('.bmwrap.muted'));
@@ -1702,14 +1703,20 @@ describe('accounts — a CLI that is not installed', () => {
   });
 
   it('opens that brand’s install page from Install', (t) => {
-    const { p, row } = openCodexMissing(t);
+    const { p, row } = openMissing(t);
     row?.querySelector<HTMLButtonElement>('button.act.install')?.click();
     assert.deepEqual(p.posted.at(-1), { type: 'installCli', brand: 'codex' });
   });
 
   it('opens that brand’s path setting from Set path', (t) => {
-    const { p, row } = openCodexMissing(t);
+    const { p, row } = openMissing(t, true, 'grok');
     row?.querySelector<HTMLButtonElement>('button.act.path')?.click();
-    assert.deepEqual(p.posted.at(-1), { type: 'setCliPath', brand: 'codex' });
+    assert.deepEqual(p.posted.at(-1), { type: 'setCliPath', brand: 'grok' });
+  });
+
+  it('offers Install without a path override when the host uses automatic discovery', (t) => {
+    const { row } = openMissing(t);
+    assert.ok(row?.querySelector('button.act.install'));
+    assert.equal(row?.querySelector('button.act.path'), null);
   });
 });

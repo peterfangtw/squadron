@@ -41,7 +41,9 @@ import {
   canDrain,
   closeWarm,
   closesTurn,
+  beginSendNow,
   dequeueHead,
+  endSendNow,
   dismissQueued,
   enqueue,
   failWarm,
@@ -872,6 +874,9 @@ export class GrokSession implements SessionHandle {
   }
 
   async sendNow(): Promise<void> {
+    // Grok's interrupt is a notify and cannot throw, so only a refused head
+    // abandons this (`tryDrain`).
+    this.apply(beginSendNow(this.live));
     this.sending = true;
     try {
       // `ownedTurn`: our prompt is on the wire before its turn opens, and a
@@ -1318,6 +1323,8 @@ export class GrokSession implements SessionHandle {
     // a baseline for an idle edge whose turn never began in that window.
     // mergeQueued still re-reads after the capture.
     if (!this.live.queued.some((row) => !this.refusedTargets.has(row.id))) {
+      // Every held row was refused: they wait for a dismiss, not "Sending".
+      this.apply(endSendNow(this.live));
       return;
     }
     // Rule 1: the baseline is taken **before the turn is released**, not after
@@ -1418,6 +1425,7 @@ export class GrokSession implements SessionHandle {
       // baseline for is gone, so the baseline is too. `mergeQueued` cannot
       // empty a non-empty outbox, so this is only reachable after the await.
       this.capture.discard();
+      if (head) this.apply(endSendNow(this.live));
       return;
     }
     this.writePending = true;

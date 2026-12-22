@@ -642,6 +642,16 @@ export async function dismissQueued(
  * Confirm is in the webview — this is the act after Confirm.
  */
 export async function sendNow(panel: PanelActions, pid: number, startedAt: number): Promise<void> {
+  try {
+    await sendHeld(panel, pid, startedAt);
+  } finally {
+    // The webview's own "Sending" holds until this reply, on every path. The
+    // thread it already has says `sendingNow` while a drain is still under way.
+    panel.post({ type: 'sendNowResult', pid, startedAt });
+  }
+}
+
+async function sendHeld(panel: PanelActions, pid: number, startedAt: number): Promise<void> {
   if (!sameIncarnation(panel, pid, startedAt)) return;
   const routed = routeTo(pid);
   if (isRefused(routed)) {
@@ -658,7 +668,22 @@ export async function sendNow(panel: PanelActions, pid: number, startedAt: numbe
   if (!result.ok) {
     vscode.window.showWarningMessage(result.reason);
   }
-  void panel.refresh();
+  await publishAfter(panel);
+}
+
+/**
+ * Publish the thread a change produced before replying to it. A thread read is
+ * refused until the board has posted the card's new key, and a Send now moves
+ * that key (the turn it stops, the one it drains), so the board goes first and
+ * a refused read is retried behind another board pass. Bounded: a panel hidden
+ * or moved to another session refuses every read, and the reply then clears a
+ * flag nobody is looking at.
+ */
+async function publishAfter(panel: PanelActions): Promise<void> {
+  for (let tries = 0; tries < 3; tries++) {
+    await panel.refresh();
+    if (await panel.refreshThread()) return;
+  }
 }
 
 export async function interruptSession(

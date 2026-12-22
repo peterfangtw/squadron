@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { Session } from '../../core/model';
-import { initial, LiveState, PendingRequest } from '../../core/live';
+import { initial, LiveState, mergeQueued, PendingRequest } from '../../core/live';
 import { WARM_PROMPT, wrapMessage, wrapWait, wrapWarm } from '../../core/coordination/send';
 import { composeThread, toThread } from '../../ui/views';
 import { session } from '../views_helpers';
@@ -162,6 +162,78 @@ describe('toThread', () => {
       { id: 'a', text: 'delivered' },
       { id: 'b', text: 'still waiting' }
     ]);
+  });
+
+  it('says Send now is under way only while rows are held', () => {
+    const held = toThread(session({ source: 'owned', status: 'busy' }), {
+      reachable: true,
+      exchanges: [],
+      queued: [{ id: 'a', text: 'held' }],
+      sendingNow: 1
+    });
+    assert.equal(held.sendingNow, 1);
+    const emptied = toThread(session({ source: 'owned', status: 'busy' }), {
+      reachable: true,
+      exchanges: [],
+      sendingNow: 1
+    });
+    assert.equal('sendingNow' in emptied, false);
+  });
+
+  it("carries the pipe's Send now onto the thread", () => {
+    const live: LiveState = {
+      ...initial({ cwd: '/repo', startedAt: 1 }),
+      queued: [{ id: 'a', text: 'held', queuedAt: 1 }],
+      sendNow: true
+    };
+    const view = composeThread(
+      session({ source: 'owned' }),
+      { history: { exchanges: [] }, live },
+      {}
+    );
+    assert.equal(view.sendingNow, 1);
+  });
+
+  it('says how many a Send now writes when a wall splits the outbox', () => {
+    // The drain writes up to the first wall and leaves the rest for the next
+    // idle edge, so the count is that run and not the whole outbox.
+    const live: LiveState = {
+      ...initial({ cwd: '/repo', startedAt: 1 }),
+      queued: [
+        { id: 'a', text: 'one', queuedAt: 1 },
+        { id: 'b', text: 'two', queuedAt: 2 },
+        { id: 'c', text: 'three', queuedAt: 3, target: { model: 'claude-haiku-5-5' } }
+      ],
+      sendNow: true
+    };
+    const view = composeThread(
+      session({ source: 'owned' }),
+      { history: { exchanges: [] }, live },
+      {}
+    );
+    assert.equal(view.sendingNow, 2);
+  });
+
+  it('counts a merged delivery by the rows it is drawn as', () => {
+    // Every drain merges before its awaits, with the flag still set. The count
+    // must not drop from two to one there, or the bar says "1 of 2" mid-send.
+    const live: LiveState = mergeQueued({
+      ...initial({ cwd: '/repo', startedAt: 1 }),
+      queued: [
+        { id: 'a', text: 'one', queuedAt: 1 },
+        { id: 'b', text: 'two', queuedAt: 2 },
+        { id: 'c', text: 'three', queuedAt: 3, target: { model: 'claude-haiku-5-5' } }
+      ],
+      sendNow: true
+    });
+    assert.equal(live.queued.length, 2, 'the fixture merged');
+    const view = composeThread(
+      session({ source: 'owned' }),
+      { history: { exchanges: [] }, live },
+      {}
+    );
+    assert.equal(view.queued?.length, 3);
+    assert.equal(view.sendingNow, 2, 'the merged pair, not the wall behind it');
   });
 
   it('draws an outbox row by its words and its author, never by its envelope', () => {

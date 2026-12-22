@@ -176,8 +176,7 @@ function setup(): HTMLElement[] {
   }
   const hint = el('p', 'ashint');
   hint.append(
-    'Installed but listed as not installed? An editor opened from the Dock doesn’t see your ' +
-      'shell’s PATH — use ',
+    'Installed but not found? Restart the editor after changing your shell’s PATH. Where available, use ',
     el('b', null, 'Set path'),
     '.'
   );

@@ -188,9 +188,7 @@ describe('the adapter registry', () => {
   it("keeps a running session's catalog when that brand is filtered from starts", () => {
     assert.deepEqual(
       mod.modelsForSession('grok', []).map((m) => m.value),
-      // No `grok-4.7-build-fast`: the fallback reads the catalog raw, and this
-      // is a list to pick from. `catalogFor` still carries it.
-      ['grok-4.7', 'grok-4.6', 'grok-4.5']
+      ['grok-4.7']
     );
   });
 
@@ -317,24 +315,6 @@ describe('the adapter registry', () => {
     it('keeps a brand that is installed but not yet asked about', () => {
       const rows = mod.offeredModels([{ brand: 'claude', installed: true }]);
       assert.deepEqual(brandsIn(rows), ['claude']);
-    });
-
-    /**
-     * `unlisted` is the one flag that decides a row is never seen rather than
-     * how it is drawn, so the assertion is a pair: absent from what the panel
-     * may offer, present in what a join reads. Deleting the row would satisfy
-     * the first half alone, which is what this holds down.
-     */
-    it('offers no unlisted row, and leaves it in the catalog for the join', () => {
-      const rows = mod.offeredModels([{ brand: 'grok', installed: true, signedIn: true }]);
-      assert.equal(
-        rows.find((row) => row.value === 'grok-4.7-build-fast'),
-        undefined
-      );
-      assert.ok(rows.some((row) => row.value === 'grok-4.7'));
-      const kept = catalogFor('grok').find((row) => row.value === 'grok-4.7-build-fast');
-      assert.equal(kept?.unlisted, true);
-      assert.equal(kept?.window, 500_000);
     });
 
     it('carries the readings the join needs all the way through', () => {
@@ -887,6 +867,11 @@ describe('the Claude adapter', () => {
     ) as { contributes: { configuration: { properties: Record<string, unknown> } } };
     for (const brand of brands.BRANDS) {
       const setting = mod.adapter(brand)?.pathSetting;
+      if (brand === 'codex') {
+        assert.equal(setting, undefined, 'Codex discovers installed versions automatically');
+        assert.equal('squadron.codexPath' in manifest.contributes.configuration.properties, false);
+        continue;
+      }
       assert.ok(setting, `${brand} names no setting its binary path lives in`);
       assert.ok(
         `squadron.${setting}` in manifest.contributes.configuration.properties,

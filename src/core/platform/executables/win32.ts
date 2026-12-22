@@ -36,6 +36,9 @@ const BATCH = new Set(['.cmd', '.bat']);
 const DEFAULT_PATHEXT = ['.com', '.exe', '.bat', '.cmd'];
 
 function locator(effects: Effects): Locator {
+  function variants(file: string, env: NodeJS.ProcessEnv): string[] {
+    return path.win32.extname(file) ? [file] : pathExt(env).map((ext) => file + ext);
+  }
   async function isFile(file: string): Promise<boolean> {
     try {
       return (await effects.stat(file)).isFile();
@@ -47,7 +50,7 @@ function locator(effects: Effects): Locator {
   /** A name, tried as win32 tries it: with each `PATHEXT` extension unless it
    *  already carries one, in `PATHEXT`'s order. */
   async function locate(file: string, env: NodeJS.ProcessEnv): Promise<Located> {
-    const candidates = path.win32.extname(file) ? [file] : pathExt(env).map((ext) => file + ext);
+    const candidates = variants(file, env);
     let refused: Located | undefined;
     for (const candidate of candidates) {
       const found = await classify(candidate, env);
@@ -132,6 +135,7 @@ function locator(effects: Effects): Locator {
 
   return {
     join: (dir, name) => path.win32.join(dir, name),
+    variants,
     // win32 people type `~\`.
     expand: (file) =>
       /^~(?=$|[\\/])/.test(file)

@@ -1,17 +1,19 @@
 /**
  * Which hard-break lines a selection includes, and how a quote, a code
- * block, or a list is rebuilt around that cut. `prose.ts` calls nine
- * operations from the rich command overrides, the block input rules, and
- * Shift+Enter's empty-quote exit. This module imports TipTap only.
+ * block, or a list is rebuilt around that cut. Supports the rich command
+ * overrides, block input rules, and shortcuts for list indentation and
+ * leaving an empty quote. This module imports TipTap only.
  */
 
-import { InputRule, isNodeActive } from '@tiptap/core';
+import { createChainableState, InputRule, isNodeActive } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import { Fragment, NodeRange } from '@tiptap/pm/model';
 import type { NodeType, Node as PMNode, ResolvedPos, Schema } from '@tiptap/pm/model';
+import * as lists from '@tiptap/pm/schema-list';
 import { TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
 import { findWrapping, liftTarget } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
 
 /** Whether a code block made here would take a chip with it: one on a line
  *  the selection touches, since only those lines are taken. */
@@ -280,6 +282,35 @@ function touchedBlocks(selection: Selection): Placed[] {
   const holds = ({ pos, node }: Placed): boolean => pos + 1 < to && pos + node.nodeSize - 1 > from;
   const held = blocks.filter(holds);
   return held.length ? held : blocks.slice(0, 1);
+}
+
+/** ProseMirror's list commands count rows at both endpoints, even when the
+ * selection holds no text from an endpoint row. Trim those edges before moving
+ * the items so a drag to the start of the next row leaves that row alone. */
+export function changeListIndent(
+  view: EditorView,
+  item: NodeType,
+  direction: 'in' | 'out'
+): boolean {
+  const { state, dispatch } = view;
+  const command = direction === 'in' ? lists.sinkListItem(item) : lists.liftListItem(item);
+  const { selection } = state;
+  if (!(selection instanceof TextSelection) || selection.empty) return command(state, dispatch);
+
+  const blocks = touchedBlocks(selection);
+  const first = blocks[0];
+  const last = blocks.at(-1);
+  if (!first || !last) return false;
+
+  const from = Math.max(selection.from, first.pos + 1);
+  const to = Math.min(selection.to, last.pos + last.node.nodeSize - 1);
+  if (from >= to) return false;
+  if (from === selection.from && to === selection.to) return command(state, dispatch);
+
+  const forward = selection.anchor < selection.head;
+  const narrowed = TextSelection.create(state.doc, forward ? from : to, forward ? to : from);
+  const transaction = state.tr.setSelection(narrowed);
+  return command(createChainableState({ state, transaction }), dispatch);
 }
 
 /**

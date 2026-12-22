@@ -282,13 +282,13 @@ export const css = /* css */ `
   .spick:hover { border-color: var(--av-fg-3); color: var(--av-fg); }
   .sact { font: inherit; font-size: var(--av-fs-sm); min-height: 24px; padding: 2px 9px;
           border-radius: 5px; cursor: pointer; white-space: nowrap; color: var(--av-fg-2);
-          background: var(--av-card); border: 1px solid var(--av-border); }
+          background: var(--av-card); border: 1px solid var(--av-btn-outline); }
   .sact:hover { border-color: var(--av-fg-3); color: var(--av-fg); }
   /* The paint #send wears, on the one row whose port is being chosen. Several
      solid buttons on a sheet would each claim to be the next step. */
   .sact.go { font-weight: 600; font-size: var(--av-fs-md); padding: 3px 12px; border-radius: 6px;
              font-variant-numeric: tabular-nums; color: var(--av-btn-fg);
-             background: var(--av-btn-bg); border-color: var(--av-focus); }
+             background: var(--av-btn-bg); border-color: var(--av-btn-border); }
   .sact.go:hover { filter: brightness(1.12); }
 
   .sports { margin: 0 -6px 2px; padding: 4px 8px 9px; border-radius: 0 0 7px 7px;
@@ -453,12 +453,12 @@ export const css = /* css */ `
      something that outlives this call, deny because it is a refusal and neither
      is an error. */
   .pallow { font-family: inherit; font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px;
-            border-radius: 6px; cursor: pointer; border: 1px solid var(--av-focus);
+            border-radius: 6px; cursor: pointer; border: 1px solid var(--av-btn-border);
             background: var(--av-btn-bg); color: var(--av-btn-fg); }
   .palways, .pdeny, .pdeny-go { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 12px;
                      border-radius: 6px; cursor: pointer; background: none;
                      color: var(--av-fg-2); white-space: nowrap;
-                     border: 1px solid var(--av-border); }
+                     border: 1px solid var(--av-btn-outline); }
   .palways:hover, .pdeny:hover, .pdeny-go:hover { color: var(--av-fg);
                                                   border-color: var(--av-focus); }
   /* The deny opens its reason rather than deciding, so it says so while it is
@@ -588,8 +588,7 @@ export const css = /* css */ `
   /* The note, read back rather than typed: the box becomes its words. */
   .qnote.seen { display: flex; flex-direction: column; gap: 4px; }
   .qnote-said { font-size: var(--av-fs-md); line-height: 1.5; color: var(--av-fg-2);
-                padding: 6px 9px; border-radius: 5px; background: var(--av-code-bg);
-                border-left: 2px solid var(--av-border); }
+                padding: 6px 9px; border-radius: 5px; background: var(--av-code-bg); }
   /* The footer keeps the row the CTA sat in, so the box does not change height
      between the live dialog and its record. */
   .qrow.seen { display: flex; align-items: center; gap: 12px; padding-top: 10px; }
@@ -643,7 +642,7 @@ export const css = /* css */ `
   /* The same filled button as .tkconnect, written out for the same reason .step
      is: 220 lines apart, and a reader here should not have to go and find it. */
   .cta { font-family: inherit; font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px;
-         border-radius: 6px; cursor: pointer; border: 1px solid var(--av-focus);
+         border-radius: 6px; cursor: pointer; border: 1px solid var(--av-btn-border);
          background: var(--av-btn-bg); color: var(--av-btn-fg); }
   .cta:disabled { opacity: .4; cursor: not-allowed; }
   /* The button is the last stop on the same walk the option rows are on, so it
@@ -743,8 +742,7 @@ export const css = /* css */ `
   .qbail-t .why { color: var(--av-fg-3); font-size: var(--av-fs-md); }
   .qbail-open { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px;
                 border-radius: 6px; background: var(--av-card);
-                border: 1px solid var(--av-border);
-                border-left: 3px solid var(--av-fg-3); }
+                border: 1px solid var(--av-border); }
   .qbail-cap { font-size: var(--av-fs-sm); text-transform: uppercase; letter-spacing: .06em;
                color: var(--av-fg-3); }
   .qbail-why { font-size: var(--av-fs-md); line-height: 1.5; color: var(--av-fg-2); }
@@ -783,7 +781,7 @@ export const css = /* css */ `
   .qcancel { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 10px;
              border-radius: 6px; cursor: pointer; background: none; white-space: nowrap;
              color: var(--av-fg-3); border: 1px solid transparent; }
-  .qcancel:hover { color: var(--av-fg-2); border-color: var(--av-border); }
+  .qcancel:hover { color: var(--av-fg-2); border-color: var(--av-btn-outline); }
   .qrow .qcancel { margin-left: auto; }
   #blocked { font-size: var(--av-fs-md); opacity: .75; color: var(--av-orange); }
   .compose-selectors { display: flex; align-items: flex-start; gap: 6px; }
@@ -798,7 +796,6 @@ export const css = /* css */ `
     background: transparent; border: 0; color: var(--av-fg);
   }
   .compose-selectors .fwrap:has(.icon), #wattach .armed { background: var(--av-card); }
-  #composer .compose-selectors .fpill:is(:hover, [aria-expanded="true"]) { background: var(--av-hover); }
   #composer .compose-selectors .fpill:disabled { cursor: default; color: var(--av-fg-3); }
   .compose-selectors svg { color: var(--av-link); flex: none; }
   .compose-selectors .sarr:empty { display: none; }
@@ -872,6 +869,17 @@ export const css = /* css */ `
   .workflow-control .verb, .workflow-control .q { flex: none; color: var(--st); font-weight: 600; }
   .workflow-control .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .workflow-control .wask .sname, .workflow-control .paused .sname { display: none; }
+  /* A control drawn as segments in one 6px frame — the group pill and its ×,
+     the live workflow chip with Retry and × — fills a hovered segment out to
+     the frame's inner edge: 5px (the frame less its 1px border) where it meets
+     the frame, square where it meets the next segment. The model and effort
+     pills are the one-segment case, their own 6px frame, and take the same
+     fill. */
+  #composer .compose-selectors .fpill { border-radius: 5px; }
+  #composer .compose-selectors .fwrap:has(> .icon) > .fpill,
+  .workflow-control > .wflow.live, .workflow-control > .wask { border-radius: 5px 0 0 5px; }
+  :is(#composer, .compose-root) :is(.compose-selectors, #hintrow, .compose-footer)
+    .fpill:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--av-hover); }
   @container workflow (width < 349px) {
     .wflow.live .sname { display: none; }
   }
@@ -936,7 +944,9 @@ export const css = /* css */ `
            font-family: inherit; font-size: var(--av-fs-lg);
            background: none; color: var(--av-input-fg); border: 0;
            position: relative; z-index: 1; }
-  :is(#input, .compose-editor) .ProseMirror { min-height: 1lh; padding: 1px 3px; }
+  /* 4px: the placeholder's inset, and with the shell's border and padding the
+     11px a user turn's rail and padding put before its words. */
+  :is(#input, .compose-editor) .ProseMirror { min-height: 1lh; padding: 1px 4px; }
   :is(#input, .compose-editor).empty .ProseMirror pre { background: none; border-color: transparent; padding: 0; }
   :is(#input, .compose-editor) .pchip { display: inline-block; box-sizing: border-box; max-width: 100%;
                  white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }
@@ -1071,13 +1081,19 @@ export const css = /* css */ `
           min-width: 48px; height: 28px; min-height: 0; padding: 0 10px;
           display: inline-flex; align-items: center; justify-content: center;
           border-radius: 6px; cursor: pointer;
-          border: 1px solid var(--av-focus);
+          border: 1px solid var(--av-btn-border);
           background: var(--av-btn-bg); color: var(--av-btn-fg); }
   :is(#send, .compose-send):hover:not(:disabled) { filter: brightness(1.12); }
   :is(#send, .compose-send) > * { pointer-events: none; }
   :is(#send, .compose-send):disabled { opacity: .4; cursor: not-allowed; filter: none; }
   @container chat (max-width: 359px) {
     :is(#composer, .compose-root) { padding-inline: 10px; }
+    /* The dock's other columns narrow with the composer: a sent message flies
+       from the box to its turn by translation alone, so a gutter they do not
+       share is sideways drift on landing. */
+    #chat-head, #thread { padding-inline: 10px; }
+    #prompt-bar { padding-left: 10px; }
+    #chat-needs:not(:empty) { margin-inline: 10px; }
     :is(#hintrow, .compose-footer) { gap: 6px; }
     #hintrow:has(#chat-handoff:not([hidden])) { flex-wrap: wrap; row-gap: 8px; }
     #hintrow:has(#chat-handoff:not([hidden])) #ctools { flex: 1 1 100%; flex-wrap: wrap; }

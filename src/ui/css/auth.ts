@@ -421,8 +421,9 @@ export const css = /* css */ `
   }
   :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.pri {
     background: var(--av-btn-bg); color: var(--av-btn-fg); font-weight: 500;
+    border-color: var(--av-btn-border);
   }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec { border-color: var(--av-input-border); }
+  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec { border-color: var(--av-btn-outline); }
   :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec:hover { background: var(--av-hover); }
   :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.dgr { border-color: #f4585b55; color: var(--av-red); }
   :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.dgr:hover { background: #f4585b1a; }

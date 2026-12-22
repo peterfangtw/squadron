@@ -1,7 +1,7 @@
 import { HOST_OWNED } from './host_owned';
 import * as fixtureRoots from '../../../scripts/fixture-roots.cjs';
 import { execFileSync, type ChildProcess } from 'node:child_process';
-import { constants, readFileSync, writeFileSync } from 'node:fs';
+import { constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as path from 'node:path';
@@ -272,6 +272,7 @@ let seed: string;
 let workspace: string | undefined;
 /** Every scenario's settings, written at launch and again by every reset. */
 let launchSettings: Record<string, unknown>;
+let codexShim: string;
 /** No section has run on this host yet, so there is nothing to reset. */
 let fresh = true;
 /** A section ended without every step passing; the next one gets a new host. */
@@ -400,6 +401,14 @@ export async function patchSettings(patch: Record<string, unknown>): Promise<voi
   const current = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>;
   await writeJson(file, { ...current, ...patch });
   await new Promise((resolve) => setTimeout(resolve, 1500));
+}
+
+export async function setCodexInstalled(installed: boolean): Promise<void> {
+  if (existsSync(codexShim) === installed) return;
+  await fs.rename(
+    installed ? codexShim + '.missing' : codexShim,
+    installed ? codexShim : codexShim + '.missing'
+  );
 }
 
 /** The one ticket the canned tracker serves, named where a test can read it. */
@@ -603,10 +612,24 @@ function ideEnv(overrides: Record<string, string> = {}): Record<string, string> 
     if (key === 'ELECTRON_RUN_AS_NODE' || key.startsWith('VSCODE_')) continue;
     env[key] = value;
   }
+  const pathKey = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
+  env[pathKey] = (env[pathKey] ?? '')
+    .split(path.delimiter)
+    .filter((dir) => {
+      const root = dir.trim().replace(/^"(.*)"$/, '$1');
+      return !['codex', 'codex.exe', 'codex.com', 'codex.cmd', 'codex.bat'].some((name) =>
+        existsSync(path.join(root, name))
+      );
+    })
+    .join(path.delimiter);
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'LOCALAPPDATA') delete env[key];
+  }
+  env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
   if (testPlatform() === 'win32') {
     // The fake CLIs' `.cmd` shims run `node` by name (`writeShim`).
     const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'Path';
-    env[key] = [path.dirname(process.execPath), env[key]].filter(Boolean).join(path.delimiter);
+    env[key] = [path.join(profile, 'runtime'), env[key]].filter(Boolean).join(path.delimiter);
   }
   return {
     ...env,
@@ -916,7 +939,15 @@ before(async () => {
     FAKE_CLI_ARGV: argvLog,
     FAKE_ENV_LOG: envLog
   });
-  const codexShim = await writeShim(path.join(profile, 'codex'), FAKE_CODEX, {
+  const codexBin = path.join(home, '.local', 'bin');
+  await fs.mkdir(codexBin, { recursive: true });
+  if (testPlatform() === 'win32') {
+    const runtime = path.join(profile, 'runtime');
+    await fs.mkdir(runtime, { recursive: true });
+    const node = path.join(runtime, 'node.exe');
+    await fs.link(process.execPath, node).catch(() => fs.copyFile(process.execPath, node));
+  }
+  codexShim = await writeShim(path.join(codexBin, 'codex'), FAKE_CODEX, {
     FAKE_CODEX_STORE: path.join(home, '.codex', 'fake-threads.json')
   });
   // In the profile rather than at `~/.grok/bin/grok`, so `squadron.grokPath`
@@ -937,7 +968,6 @@ before(async () => {
   // per-scenario. A key the loaded scenarios never touch costs nothing.
   launchSettings = {
     'squadron.claudePath': shim,
-    'squadron.codexPath': codexShim,
     'squadron.grokPath': grokShim,
     'squadron.linear.endpoint': served.endpoint,
     'squadron.github.endpoint': served.endpoint,
@@ -1349,7 +1379,7 @@ export function section(
   name: string,
   body: () => void,
   settings?: () => Record<string, unknown>,
-  options: { folderless?: boolean } = {}
+  options: { folderless?: boolean; withoutCodex?: boolean } = {}
 ): void {
   rememberSection(name);
   describe(name, () => {
@@ -1357,11 +1387,15 @@ export function section(
     // No hook timeout: node:test would abandon a reset still launching, and the
     // next section's would start a second IDE on the same profile. Every await
     // inside is bounded instead.
-    before(() =>
-      observation.measure('smoke:reset', () => resetHost(settings?.(), options.folderless), {
-        section: name
-      })
-    );
+    before(async () => {
+      return observation.measure(
+        'smoke:reset',
+        () => resetHost(settings?.(), options.folderless, options.withoutCodex),
+        {
+          section: name
+        }
+      );
+    });
     // Registered before body(): observed Node 23 after hooks run in this order,
     // so a timeout's capture precedes the scenario's cleanup and the next reset.
     after(async () => {
@@ -1580,7 +1614,12 @@ async function evidence(
  * a custom-style modal or a wedged drag is alive and still unresettable, and
  * one path for "dead" and "wedged" is simpler than telling them apart.
  */
-async function resetHost(settings?: Record<string, unknown>, folderless = false): Promise<void> {
+async function resetHost(
+  settings?: Record<string, unknown>,
+  folderless = false,
+  withoutCodex = false
+): Promise<void> {
+  await setCodexInstalled(!withoutCodex);
   const selectedSettings = { ...launchSettings, ...settings };
   const target = folderless ? undefined : path.join(home, 'project');
   const workspaceChanged = workspace !== target;
@@ -1605,6 +1644,7 @@ async function resetHost(settings?: Record<string, unknown>, folderless = false)
   dirty = false;
   await closeHost();
   restoreHome();
+  await setCodexInstalled(!withoutCodex);
   await fs.rm(path.join(home, '.vscode-shared'), { recursive: true, force: true });
   // Every claim is the dead host's now, and one is live on its timestamp for
   // `CLAIM_STALE_MS` — a second window to anything that routes by claim.

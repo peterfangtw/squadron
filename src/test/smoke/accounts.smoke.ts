@@ -11,6 +11,7 @@ import {
   panel,
   patchSettings,
   section,
+  setCodexInstalled,
   step
 } from './boot';
 import { composer, endCard, FIXTURE_NAME, fixtureSession, startFromDraft } from './kit';
@@ -998,6 +999,7 @@ section('accounts auth surfaces, in the real IDE', () => {
   });
 
   step('signs Codex in, reads usage, and signs out through the live row', async () => {
+    await patchSettings({ 'squadron.codexPath': path.join(ctx.profile, 'obsolete-release') });
     await openAccountsMenu('login');
     await codexRow().locator('button.act.in').click();
     await scrim().locator('.ucode').waitFor({ timeout: 15_000 });
@@ -1028,20 +1030,34 @@ section('accounts auth surfaces, in the real IDE', () => {
    * than on one grid cell. Nothing is clicked — Install opens a browser.
    */
   step('says a CLI whose path resolves to nothing is not installed', async () => {
-    await patchSettings({ 'squadron.codexPath': path.join(ctx.profile, 'no-such-codex') });
+    await patchSettings({ 'squadron.grokPath': path.join(ctx.profile, 'no-such-grok') });
     try {
       // The installed reading rides the auth tick (`AUTH_MS`), so a whole one
       // and some. Every brand is signed out by the step before: Log in mode.
       await waitMenuText(/Not installed/, 'a Not installed row', 45_000, 'login');
-      assert.match((await codexRow().textContent()) ?? '', /Not installed/);
-      const install = await codexRow().locator('button.act.install').boundingBox();
-      const setPath = await codexRow().locator('button.act.path').boundingBox();
+      assert.match((await grokRow().textContent()) ?? '', /Not installed/);
+      const install = await grokRow().locator('button.act.install').boundingBox();
+      const setPath = await grokRow().locator('button.act.path').boundingBox();
       assert.ok(install && setPath);
       assert.ok(install.x + install.width <= setPath.x, 'Install and Set path overlap');
       assert.ok(install.height >= 24 && setPath.height >= 24, 'an act is under 24px tall');
     } finally {
       await closeMenuIfOpen();
-      await patchSettings({ 'squadron.codexPath': path.join(ctx.profile, 'codex') });
+      await patchSettings({ 'squadron.grokPath': path.join(ctx.profile, 'grok') });
+    }
+  });
+
+  step('offers Install without Set path when Codex is absent', async () => {
+    await setCodexInstalled(false);
+    try {
+      await waitMenuText(/Not installed/, 'Codex installation missing', 45_000, 'login');
+      assert.match((await codexRow().textContent()) ?? '', /Not installed/);
+      assert.equal(await codexRow().locator('button.act.path').count(), 0);
+      const install = await codexRow().locator('button.act.install').boundingBox();
+      assert.ok(install && install.height >= 24);
+    } finally {
+      await closeMenuIfOpen();
+      await setCodexInstalled(true);
     }
   });
 });

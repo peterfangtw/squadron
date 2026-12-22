@@ -9,6 +9,7 @@ import { findCard } from './board_card';
 import { openReplay, recordKey } from './question';
 import { focusBox, renderMention, retryHeld, setBox } from './composer';
 import { renderActive } from './chat';
+import * as chatScroll from './chat_scroll';
 import { icon, iconForFile } from '../ui/icons';
 import { withoutImageMarkers } from '../core/markers';
 import { refLabel } from '../core/session_ref';
@@ -248,6 +249,8 @@ function sentTurn(kind: string, row: QueuedView): Turn {
         authorLabel(row, ''),
         row.workflowLaunch?.subject ?? row.text
       );
+      // What `landing.ts` pairs the held row with when the host draws it here.
+      turn.dataset.outboxId = row.id;
       if (row.workflowLaunch) q(turn, '.body').append(workflowQueued(row.workflowLaunch.label));
       outboxAttr(q(turn, '.who'), row);
       // A paste with no prose is a legal send, and its row would otherwise be
@@ -796,13 +799,63 @@ function echoMatches(echo: Readonly<SentEcho>, candidate: EchoCandidate): boolea
 }
 
 /**
+ * How long Sending stands before Send now is offered again (human decision,
+ * 2026-12-22). The way out of an interrupt the CLI acknowledges and never
+ * closes: a second press drops a write the CLI never took and drains anyway.
+ */
+const RETRY_MS = 3000;
+
+/** When each incarnation's Sending was first drawn, by `pid:startedAt`. */
+const sendingSince = new Map<string, number>();
+
+const clockOf = (t: ThreadView): string => `${t.pid}:${t.startedAt}`;
+
+/** A Send now pressed here: its own three seconds, from now. */
+function restartClock(t: ThreadView): void {
+  sendingSince.delete(clockOf(t));
+}
+
+/**
+ * Whether this Sending has stood long enough to offer the retry. The first
+ * paint that draws it starts the clock and one timer to repaint at the mark;
+ * a paint without it stops the clock.
+ */
+function retryDue(t: ThreadView, sending: boolean): boolean {
+  const clock = clockOf(t);
+  if (!sending) {
+    sendingSince.delete(clock);
+    return false;
+  }
+  const since = sendingSince.get(clock);
+  if (since === undefined) {
+    const now = performance.now();
+    sendingSince.set(clock, now);
+    setTimeout(() => {
+      if (sendingSince.get(clock) === now && ui.selected === t.pid) renderActive();
+    }, RETRY_MS);
+    return false;
+  }
+  return performance.now() - since >= RETRY_MS;
+}
+
+/**
  * The held outbox block: amber rail, rows with Dismiss, subheader with Send now.
  * Pinned to the composer divider via CSS (`margin-top: auto` on `.outbox`).
+ * `going` is how many rows from the head a Send now under way is writing: zero
+ * when none is, every row until the host has said otherwise. `retry` offers
+ * Send now again beside Sending, once it has stood `RETRY_MS`.
  */
-function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
-  const block = el('div', 'outbox');
-  for (const item of items) {
+function queueBlock(
+  t: ThreadView,
+  items: QueuedView[],
+  going: number,
+  retry: boolean
+): HTMLElement {
+  const sending = going > 0;
+  const block = el('div', sending ? 'outbox sending' : 'outbox');
+  for (const [index, item] of items.entries()) {
     const turn = el('div', `turn ${outboxClass(item)} queued`);
+    turn.dataset.outboxId = item.id;
     const who = el('div', 'who');
     // Only when it is not the reader's. A held row they typed is already
     // labelled by the block it sits in, and "you" over every one of them is
@@ -811,7 +864,11 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
       who.append(el('span', 'qwho', authorLabel(item, '')));
       outboxAttr(who, item);
     }
-    who.append(el('span', 'tag', 'queued'));
+    who.append(el('span', 'tag', index < going ? 'sending' : 'queued'));
+    turn.append(who);
+    turn.append(queuedBody(item));
+    block.append(turn);
+    if (sending) continue;
     const dismiss = el('button', 'qact') as HTMLButtonElement;
     dismiss.type = 'button';
     dismiss.textContent = 'Dismiss';
@@ -828,23 +885,39 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
     const acts = el('span', 'qacts');
     acts.append(dismiss);
     who.append(acts);
-    turn.append(who);
-    const bodyEl = el('div', 'body');
-    const words = item.workflowLaunch?.subject ?? item.text;
-    if (words) bodyEl.append(delivery(words));
-    if (item.workflowLaunch) bodyEl.append(workflowQueued(item.workflowLaunch.label));
-    // A paste with no prose is a legal send, so a row can have nothing to
-    // quote. Say what it is carrying rather than drawing an empty rail.
-    if (item.images) {
-      bodyEl.append(el('div', 'qshots', `${item.images} image${item.images > 1 ? 's' : ''}`));
-    }
-    turn.append(bodyEl);
-    block.append(turn);
   }
   const bar = el('div', 'qbar');
   const n = items.length;
   const confirming = chats.session(t.pid)?.sendNowConfirm === true;
-  if (confirming) {
+  if (sending) {
+    // Nothing to press: the batch is already on its way, and a second Send now
+    // or a Dismiss would race the drain that is taking these rows.
+    bar.classList.add('sending');
+    const lbl = el('span', 'lbl');
+    const stopping = isMidTurn(t.status) ? ' · stopping the turn' : '';
+    const what = going < n ? `Sending ${going} of ${n}` : n === 1 ? 'Sending' : `Sending all ${n}`;
+    lbl.innerHTML = `<b>${what}</b>${stopping}`;
+    const dots = el('span', 'working');
+    dots.append(el('i'), el('i'), el('i'));
+    lbl.append(dots);
+    bar.append(lbl);
+    if (retry) {
+      // Already confirmed once: this is the same act again, not a new one.
+      const acts = el('span', 'acts');
+      const again = el('button', 'qact danger') as HTMLButtonElement;
+      again.type = 'button';
+      again.textContent = 'Send now';
+      again.onclick = (e) => {
+        e.stopPropagation();
+        chats.beginSendNow(t.pid);
+        restartClock(t);
+        renderActive();
+        vscode.postMessage({ type: 'sendNow', pid: t.pid, startedAt: t.startedAt });
+      };
+      acts.append(again);
+      bar.append(acts);
+    }
+  } else if (confirming) {
     bar.classList.add('conf');
     const lbl = el('span', 'lbl');
     lbl.innerHTML =
@@ -857,8 +930,11 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
     go.onclick = (e) => {
       e.stopPropagation();
       chats.setSendNowConfirm(t.pid, false);
+      chats.beginSendNow(t.pid);
+      restartClock(t);
       chats.dismissReplyOptions(t.pid);
       renderActive();
+      chatScroll.followEnd();
       vscode.postMessage({ type: 'sendNow', pid: t.pid, startedAt: t.startedAt });
     };
     const cancel = el('button', 'qact') as HTMLButtonElement;
@@ -896,6 +972,20 @@ function queueBlock(t: ThreadView, items: QueuedView[]): HTMLElement {
   }
   block.append(bar);
   return block;
+}
+
+/** A held row's words, or what it carries when it has none. */
+function queuedBody(item: QueuedView): HTMLElement {
+  const bodyEl = el('div', 'body');
+  const words = item.workflowLaunch?.subject ?? item.text;
+  if (words) bodyEl.append(delivery(words));
+  if (item.workflowLaunch) bodyEl.append(workflowQueued(item.workflowLaunch.label));
+  // A paste with no prose is a legal send, so a row can have nothing to
+  // quote. Say what it is carrying rather than drawing an empty rail.
+  if (item.images) {
+    bodyEl.append(el('div', 'qshots', `${item.images} image${item.images > 1 ? 's' : ''}`));
+  }
+  return bodyEl;
 }
 
 /**
@@ -1076,7 +1166,16 @@ export function renderTurns(
   const held = t.queued ?? [];
   const queues = isMidTurn(t.status);
   const [only] = held;
-  const draining = !queues && !t.sending && held.length === 1 && only !== undefined;
+  // A Send now under way holds the block until the drain takes its rows, so a
+  // lone row does not leave it for a sent turn and come back.
+  // How many rows a Send now under way writes: the host's count once it has
+  // said, every row while only this click has.
+  const going = !held.length
+    ? 0
+    : (t.sendingNow ?? (chats.session(t.pid)?.sendNowPending === true ? held.length : 0));
+  const sendingNow = going > 0;
+  const retry = retryDue(t, sendingNow);
+  const draining = !sendingNow && !queues && !t.sending && held.length === 1 && only !== undefined;
   // The same bubble for the same message one step further along: the host has
   // written it and the transcript has yet to say so. Nothing guards against the
   // local echo above drawing it twice, because `reconcileEchoes` has already retired
@@ -1121,9 +1220,13 @@ export function renderTurns(
     chats.setSendNowConfirm(t.pid, false);
   }
   if (agentHolds) {
-    const conf = chats.session(t.pid)?.sendNowConfirm ? '1' : '0';
+    const conf = sendingNow
+      ? `s${going}${retry ? 'r' : ''}`
+      : chats.session(t.pid)?.sendNowConfirm
+        ? '1'
+        : '0';
     const key = `outbox|${conf}|${held.map((i) => `${i.id}:${i.images ?? 0}:${i.text}`).join('|')}|${t.status}|${mentionsKey(...held.map((i) => i.text))}`;
-    turns.push({ key, make: () => queueBlock(t, held) });
+    turns.push({ key, make: () => queueBlock(t, held, going, retry) });
   }
   // Proactive signed-out CTA (H53), for a session this window drives — the only
   // kind with somewhere to put the answer. One another window drives is told

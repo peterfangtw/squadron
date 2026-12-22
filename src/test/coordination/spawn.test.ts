@@ -494,13 +494,13 @@ describe('the effort a spawn names', () => {
 
   it('refuses an effort the model does not offer, naming the ones it does', () => {
     const decided = resolveSpawnIdentity(
-      { brand: 'grok', model: 'grok-4.5', effort: 'xhigh' },
+      { brand: 'grok', model: 'grok-4.7', effort: 'max' },
       undefined,
       models
     );
     assert.equal(decided.ok, false);
-    assert.match(decided.ok ? '' : decided.reason, /--effort xhigh/);
-    assert.match(decided.ok ? '' : decided.reason, /high, medium, low/);
+    assert.match(decided.ok ? '' : decided.reason, /--effort max/);
+    assert.match(decided.ok ? '' : decided.reason, /xhigh, high, medium, low/);
   });
 
   /** Dropping a value the caller named would be the silent substitution the
@@ -520,20 +520,20 @@ describe('the effort a spawn names', () => {
   });
 
   it('checks an inherited model the same way', () => {
-    const parent = { brand: 'grok' as const, modelPick: 'grok-4.5' };
+    const parent = { brand: 'grok' as const, modelPick: 'grok-4.7' };
     assert.deepEqual(resolveSpawnIdentity({}, parent, models), {
       ok: true,
       brand: 'grok',
-      model: 'grok-4.5',
+      model: 'grok-4.7',
       effort: 'high'
     });
     assert.deepEqual(resolveSpawnIdentity({ effort: 'low' }, parent, models), {
       ok: true,
       brand: 'grok',
-      model: 'grok-4.5',
+      model: 'grok-4.7',
       effort: 'low'
     });
-    assert.equal(resolveSpawnIdentity({ effort: 'xhigh' }, parent, models).ok, false);
+    assert.equal(resolveSpawnIdentity({ effort: 'max' }, parent, models).ok, false);
   });
 
   /** The stance `--model` and `--context` take: a row we have not added is

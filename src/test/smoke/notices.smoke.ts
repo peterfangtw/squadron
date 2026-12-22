@@ -161,7 +161,7 @@ section('what the panel says, and where', () => {
    * file; since row 71 the board is this window's own children, and an owned
    * session's state is what its frames say. So the turn is a real one: the fake
    * CLI's `write` script opens a `Write` permission, which `core/live.ts` reads
-   * as `waiting` with `permission prompt` behind it.
+   * as `waiting` with `approval` behind it.
    *
    * Answered in a `finally` — a dialog left open puts `#scrim` over the board
    * for every later step in this section, which reads as those steps failing
@@ -176,7 +176,7 @@ section('what the panel says, and where', () => {
       const toast = ctx.page.locator(`${TOASTS} .notification-toast`).first();
       await toast.waitFor({ timeout: 30_000 });
       const text = await toast.innerText();
-      assert.match(text, /permission prompt/);
+      assert.match(text, /approval/);
       // `'Open'` is the half a status-bar line could not carry: it clicks
       // through to the session it names.
       assert.match(text, /Open/);

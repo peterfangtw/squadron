@@ -310,7 +310,7 @@ function accountSettings(): HTMLElement[] {
     dom.el(
       'p',
       null,
-      'Installed but not found? An editor opened from the Dock may not see your shell’s PATH. Use Set path to choose the executable.'
+      'Installed but not found? Restart the editor after changing your shell’s PATH. Where available, use Set path to choose the executable.'
     )
   );
   const list = dom.el('div', 'settings-accounts');

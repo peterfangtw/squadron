@@ -120,7 +120,7 @@ describe('the default model row', () => {
   it('resolves an unset value against the real catalog', (t) => {
     assert.equal(
       defaultValue(openPanel(t), { models: [...catalogFor('claude')] }),
-      'Opus 5.5 (1M)'
+      'Opus 5.6 (1M)'
     );
   });
 
@@ -130,7 +130,7 @@ describe('the default model row', () => {
   it('resolves an unset value on a Grok-only board', (t) => {
     assert.equal(
       defaultValue(openPanel(t), { models: [...catalogFor('grok')] }),
-      'Grok 4.7 (500k)'
+      'Grok 4.7 (256k)'
     );
   });
 

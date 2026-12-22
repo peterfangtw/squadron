@@ -32,6 +32,7 @@ function locator(effects: Effects): Locator {
     expand: (file) =>
       /^~(?=$|\/)/.test(file) ? path.join(effects.homedir(), file.slice(1)) : path.resolve(file),
     locate: async (file) => ((await runnable(file)) ? run(file) : NONE),
+    variants: (file) => [file],
     searchPath: (env) =>
       (env.PATH ?? '')
         .split(path.delimiter)

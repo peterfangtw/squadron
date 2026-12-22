@@ -15,7 +15,7 @@ import type {
   UsageSource
 } from '../adapter';
 import { rowStatus } from '../accounts';
-import { codexBinary } from '../bin';
+import { codexBinary } from './binary';
 import type { Session } from '../model';
 import { recordedPromptAt } from '../record';
 import type { SessionTransport } from '../session';
@@ -95,7 +95,6 @@ const account: AccountSource = {
 export const codexAdapter: CliAdapter & { readonly brand: 'codex' } = {
   execution: execution.integration,
   brand: 'codex',
-  pathSetting: 'codexPath',
   installUrl: 'https://developers.openai.com/codex/cli',
   // `$CODEX_HOME/skills` is where Codex's own skill installer writes; the
   // install default is this; discovery follows CODEX_HOME via skills.ts.
@@ -104,7 +103,7 @@ export const codexAdapter: CliAdapter & { readonly brand: 'codex' } = {
   // `account/login/start` answers with a verification URL and a code and opens
   // nothing: a device code exists to be carried to another device.
   loginOpensBrowser: false,
-  resolveBinary: (override) => codexBinary(override),
+  resolveBinary: () => codexBinary(),
   launch,
   connect,
   // This CLI publishes no transcript file. Our record is what

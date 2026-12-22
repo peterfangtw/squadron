@@ -665,6 +665,22 @@ describe('the live workflow chip', () => {
     assert.equal(waiting.window.document.querySelector('#wattach .verb')?.textContent, 'Waiting');
   });
 
+  it('fits each segment of a paused control to the frame it sits in', (t) => {
+    const p = openThread(
+      t,
+      threadView({ status: 'idle', workflow: { label: 'ship', phase: 'failed' } })
+    );
+    const radius = (selector: string): string => {
+      const node = p.window.document.querySelector(`#wattach .workflow-control > ${selector}`);
+      assert.ok(node, selector);
+      return p.window.getComputedStyle(node).borderRadius;
+    };
+    // The frame is 6px with a 1px border: an outer edge is 5px, a shared one square.
+    assert.equal(radius('.wflow.live'), '5px 0 0 5px');
+    assert.equal(radius('.wretry'), '0');
+    assert.equal(radius('.wcancel'), '0 5px 5px 0');
+  });
+
   it('stays coarse when provenance has no step marker', (t) => {
     const p = openThread(t, threadView({ status: 'busy', workflow: { label: 'Ship it' } }));
     const chip = p.window.document.querySelector('#wattach .wflow');

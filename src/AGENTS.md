@@ -550,7 +550,9 @@ src/
                  `client.ts` is the request/notify pair, `reduce.ts` maps
                  `thread/*` notifications into `events.ts`. `auth.ts` and
                  `models.ts` read the account and the product catalog, holding
-                 the last good one. `discover.ts` is the pid walk.
+                 the last good one. `binary.ts` selects the newest working
+                 installation from installer entry points and PATH; it accepts
+                 no saved executable override. `discover.ts` is the pid walk.
                  `permissions.ts` spells the two-word permission mode (policy +
                  sandbox). `mcp.ts` alone skips the app-server, for
                  `codex mcp list --json`. `projection.ts` owns open-item rows
@@ -1540,10 +1542,11 @@ src/
                  Slack's composer — for the keyboard's shortcuts too
     prose_blocks.ts  which hard-break lines a selection includes, and how a
                  quote, a code block, or a list is rebuilt around that cut.
-                 Nine operations serve the rich command overrides, the block
-                 input rules, and Shift+Enter's empty-quote exit. The module
-                 imports TipTap only. `prose.ts` imports it and keeps the
-                 schema, the chips, and the one rich parser
+                 Serves the rich command overrides, block input rules,
+                 Tab and Shift+Tab for list indentation, and Shift+Enter's
+                 empty-quote exit. The module imports TipTap only. `prose.ts`
+                 imports it and keeps the schema, the chips, and the one rich
+                 parser
     bottom_hub.ts    the capsule over the board, built from bottom_drawer_modes.ts. Its one
                  bar sync compares counts, dots, tips and expanded state before
                  writing, then lets bottom_hub_overflow.ts measure the updated words.

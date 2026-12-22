@@ -181,7 +181,7 @@ describe('the draft’s model pill', () => {
 
   it('opens on the first row of the real catalog', (t) => {
     const p = openPanel(t);
-    assert.equal(value(draft(p, { models: [...catalogFor('claude')] })), 'Opus 5.5 (1M)');
+    assert.equal(value(draft(p, { models: [...catalogFor('claude')] })), 'Opus 5.6 (1M)');
   });
 
   /** A brand with one window per model, on a machine that has only this CLI. */

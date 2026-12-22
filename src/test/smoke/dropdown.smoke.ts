@@ -340,4 +340,56 @@ boot.section('composer dropdown borders, in the real IDE', () => {
       assert.ok(menu.width > 0 && menu.left >= 0 && menu.right >= 0, JSON.stringify(menu));
     }
   });
+
+  // jsdom's cascade is source order; only Chromium's specificity says which
+  // radius wins, and only a real hover paints the fill.
+  boot.step('fills each hovered segment to the frame it sits in', async () => {
+    await boot.holdingHostState(async () => {
+      const panel = boot.panel();
+      const sessions = [101, 102].map((pid) => fixtures.cardView({ pid }));
+      await panel.locator('body').evaluate(
+        (_, data) => {
+          window.dispatchEvent(new MessageEvent('message', { data }));
+        },
+        fixtures.stateMessage([fixtures.groupView({ sessions })])
+      );
+      await kit.openDraft();
+      await panel.locator('#join-family .fpill').click();
+      await panel.locator('body > .pmenu:not([hidden]) .mitem').first().click();
+      await panel.locator('#join-family .icon').waitFor();
+
+      const read = (selector: string) =>
+        panel.locator(selector).evaluate((node) => {
+          const css = getComputedStyle(node);
+          return {
+            corners: [
+              css.borderTopLeftRadius,
+              css.borderTopRightRadius,
+              css.borderBottomRightRadius,
+              css.borderBottomLeftRadius
+            ].join(' '),
+            fill: css.backgroundColor
+          };
+        });
+      const segments: [string, string][] = [
+        ['#join-family .fpill', '5px 0px 0px 5px'],
+        ['#join-family .icon', '0px 5px 5px 0px'],
+        ['#ctools .fpill.model', '6px 6px 6px 6px']
+      ];
+      for (const [selector, corners] of segments) {
+        await panel.locator('#input').hover();
+        const resting = await read(selector);
+        assert.equal(resting.corners, corners, selector);
+        await panel.locator(selector).hover();
+        assert.notEqual((await read(selector)).fill, resting.fill, `${selector} fills on hover`);
+      }
+      const run = process.env['SQUADRON_RUN'];
+      if (run) {
+        await panel.locator('#join-family .fpill').hover();
+        await panel.locator('#composer').screenshot({ path: path.join(run, 'segments.png') });
+      }
+      await panel.locator('#join-family .icon').click();
+      await panel.locator('#join-family .fpill').getByText('Group sessions').waitFor();
+    });
+  });
 });

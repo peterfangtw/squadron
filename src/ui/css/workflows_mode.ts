@@ -84,8 +84,7 @@ export const css = /* css */ `
      a two-class selector is what puts the edge back on. */
   .wsrow .act.fbtn { opacity: 1; min-width: 0; font-size: var(--av-fs-md);
                      color: inherit; padding: 3px 10px;
-                     border: 1px solid
-                       color-mix(in srgb, var(--av-menu-fg) 55%, var(--av-menu-bg)); }
+                     border: 1px solid var(--av-btn-outline); }
   .wsrow .act.fbtn.danger { color: var(--av-warn-border);
                             border-color: var(--av-warn-border); }
   /* The row under a pending confirm already wears the hover tint, so the plain

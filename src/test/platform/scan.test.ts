@@ -25,6 +25,10 @@ function row(pid: number, ppid: number, command: string, pgid?: number): process
     : { pid, ppid, pgid, startedAt: pid * 10, command };
 }
 
+/** As `ps` printed it, 2026-12-22, CLI 2.1.346, git flags cut. */
+const LIFETIME_WRAPPER =
+  '/bin/sh -c exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & stopper=$!; wait $watcher; kill $stopper sh /usr/bin/git -c core.fsmonitor= fsmonitor--daemon run';
+
 describe('tableOf', () => {
   it('classifies each row once, into the maps every reader shares', () => {
     const table = tableOf({
@@ -49,6 +53,31 @@ describe('tableOf', () => {
     assert.equal(table.parents.get(200), 100);
     assert.equal(table.starts.get(200), 2000);
     assert.equal(table.groups.get(200), 200);
+  });
+
+  it('does not read the CLI lifetime wrapper as a running command', () => {
+    const rows = [
+      row(100, 1, '/usr/local/bin/claude'),
+      row(200, 100, LIFETIME_WRAPPER),
+      row(201, 200, LIFETIME_WRAPPER)
+    ];
+    const idle = tableOf({
+      supported: true,
+      status: 'ok',
+      value: { source: 'ps-lstart-v1', rows }
+    });
+    assert.equal(idle.shellParents.has(100), false);
+    const tool = row(
+      300,
+      100,
+      '/bin/zsh -c source /Users/me/.claude/shell-snapshots/s.sh && eval "npm test"'
+    );
+    const running = tableOf({
+      supported: true,
+      status: 'ok',
+      value: { source: 'ps-lstart-v1', rows: [...rows, tool] }
+    });
+    assert.deepEqual([...running.shellParents], [100]);
   });
 
   it('refuses contradicted shell attribution without erasing observed processes', () => {
@@ -258,6 +287,10 @@ describe('isShellProcess', () => {
     assert.equal(isShellProcess('/Users/x/.pencil/mcp/mcp-server-darwin-arm64'), false);
     assert.equal(isShellProcess('caffeinate -i'), false);
     assert.equal(isShellProcess('node /path/to/thing.js'), false);
+  });
+
+  it('rejects the CLI lifetime wrapper, a shell that holds a helper', () => {
+    assert.equal(isShellProcess(LIFETIME_WRAPPER), false);
   });
 
   it('rejects a name that merely contains one', () => {

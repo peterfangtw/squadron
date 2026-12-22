@@ -58,6 +58,17 @@ const model = (id: string, over: Record<string, unknown> = {}): Record<string, u
 });
 
 describe('Codex model catalog', () => {
+  it('keeps a retired generation out of the menu when the account still lists it', () => {
+    const page = modelPage({ data: [model('gpt-6.2-sol'), model('gpt-5.6-sol')] });
+    assert.deepEqual(
+      page?.models.map((m) => [m.value, m.unlisted === true]),
+      [
+        ['gpt-6.2-sol', false],
+        ['gpt-5.6-sol', true]
+      ]
+    );
+  });
+
   it('prefers catalog names and falls back to live names, then ids, for unknown models', () => {
     const rows = modelPage({
       data: [
@@ -145,10 +156,12 @@ describe('Codex model catalog', () => {
         ['gpt-5.6-sol', 258_400],
         ['gpt-5.6-terra', 258_400],
         ['gpt-5.6-luna', 258_400],
-        ['gpt-5.5', 258_400],
-        ['gpt-5.4', 258_400],
-        ['gpt-5.4-mini', 258_400],
-        ['gpt-5.3-codex-spark', 121_600]
+        // Rows deleted 2026-12-22: a live model with no catalog row has no
+        // window, so it draws no context pill.
+        ['gpt-5.5', undefined],
+        ['gpt-5.4', undefined],
+        ['gpt-5.4-mini', undefined],
+        ['gpt-5.3-codex-spark', undefined]
       ]
     );
   });
@@ -212,6 +225,22 @@ describe('Codex model catalog', () => {
     assert.deepEqual(
       codexModels().map((row) => row.value),
       ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-future']
+    );
+  });
+
+  it('moves a catalogued model under Older when the account lists a newer one we have no row for', async () => {
+    resetCodexModelsForTest();
+    noteCodexModelAccount('in:first');
+    const rpc = new FakeRpc(() => ({
+      data: [model('gpt-6.3-sol', { displayName: 'Sol 6.3' }), model('gpt-6.2-sol')]
+    }));
+    assert.equal(await refreshCodexModels(rpc), true);
+    assert.deepEqual(
+      codexModels().map((row) => [row.name, row.legacy === true]),
+      [
+        ['Sol 6.2', true],
+        ['Sol 6.3', false]
+      ]
     );
   });
 

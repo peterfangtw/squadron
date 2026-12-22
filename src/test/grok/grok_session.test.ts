@@ -575,6 +575,21 @@ describe('the Grok adapter', () => {
     );
   });
 
+  it('gives a Send now up when every held row was refused', async () => {
+    const handle = start({ env: { SQUADRON_FAKE_ACP_FAIL_CONFIG: '1' } });
+    assert.equal((await handle.opening)?.ok, true);
+    assert.ok(handle.messages);
+    handle.messages.send('refused-keep', [], undefined, false, { effort: 'low' });
+    await until(handle, 'the refused prompt stayed', (state) =>
+      state.queued.some((row) => row.text === 'refused-keep')
+    );
+    const pressed = handle.messages.sendNow();
+    assert.equal(handle.state.sendNow, true, 'never under way, so nothing to give up');
+    await pressed;
+    await until(handle, 'the Send now given up', (state) => state.sendNow === undefined);
+    assert.equal(handle.state.queued[0]?.text, 'refused-keep', 'held until dismissed');
+  });
+
   it('surfaces an effort value the CLI refuses before queueing its prompt', async () => {
     const handle = start();
     assert.equal((await handle.opening)?.ok, true);
@@ -854,7 +869,7 @@ describe('the Grok adapter', () => {
         { pid: 7, startedAt: 1000, updatedAt: 2000, brand: 'grok' },
         'window-a'
       ).waitingFor,
-      'permission prompt'
+      'approval'
     );
     assert.equal(pending.toolName, 'Write');
     assert.match(pending.label ?? '', /probe-write\.txt/);

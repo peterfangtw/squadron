@@ -677,3 +677,80 @@ describe('terminal attribution after fact eviction', () => {
     );
   });
 });
+
+describe('a Send now under way', () => {
+  const q = (id: string, text: string) => ({ id, text, queuedAt: 1 });
+  const held = () => live.enqueue(live.enqueue(run([]), q('a', 'first')), q('b', 'second'));
+
+  it('is marked while rows are held', () => {
+    assert.equal(live.beginSendNow(held()).sendNow, true);
+  });
+
+  it('keeps through the turn it is stopping', () => {
+    const running = live.beginSendNow(
+      live.applyEvent(held(), { kind: 'thought', text: 'thinking' })
+    );
+    assert.equal(running.running, true);
+    assert.equal(live.applyEvent(running, { kind: 'text', text: 'more' }).sendNow, true);
+  });
+
+  it('gives up to a turn the CLI opens before the drain writes', () => {
+    // The drain dequeues before its own turn opens, so a turn opening with the
+    // flag still set is somebody else's: a background task's wake, say.
+    const stopped = live.applyEvent(
+      live.beginSendNow(live.applyEvent(held(), { kind: 'thought', text: 'thinking' })),
+      { kind: 'turn-end', outcome: 'interrupted' }
+    );
+    assert.equal(stopped.sendNow, true, 'the stop alone is not a give-up');
+    const woken = live.applyEvent(stopped, { kind: 'thought', text: 'thinking' });
+    assert.equal('sendNow' in woken, false);
+    assert.equal(woken.queued.length, 2, 'the rows wait as held rows');
+  });
+
+  it('keeps through the opening of a turn our write made before the press', () => {
+    // A prompt already on the wire, its turn not yet open, when the reader
+    // presses: that turn is ours, and opening it is no give-up.
+    const written = live.dequeueHead(live.enqueue(run([]), q('a', 'first')));
+    const pressed = live.beginSendNow(live.enqueue(written, q('b', 'second')));
+    assert.ok(pressed.inFlight, 'the fixture has a write in flight');
+    const opened = live.applyEvent(pressed, { kind: 'thought', text: 'thinking' });
+    assert.equal(opened.sendNow, true);
+  });
+
+  it('is not marked with nothing held, since there is nothing to send', () => {
+    const empty = run([]);
+    assert.equal(live.beginSendNow(empty), empty);
+  });
+
+  it('ends when the drain takes the batch', () => {
+    const state = live.dequeueHead(live.mergeQueued(live.beginSendNow(held())));
+    assert.equal(state.sendNow, undefined);
+  });
+
+  it('ends when the last held row is dismissed', () => {
+    const one = live.beginSendNow(live.enqueue(run([]), q('a', 'only')));
+    assert.equal(live.dismissQueued(one, 'a').sendNow, undefined);
+  });
+
+  it('survives dismissing one row of several', () => {
+    assert.equal(live.dismissQueued(live.beginSendNow(held()), 'a').sendNow, true);
+  });
+
+  it('ends when the session exits', () => {
+    const gone = live.applyEvent(live.beginSendNow(held()), {
+      kind: 'exit',
+      code: 1,
+      signal: null
+    });
+    assert.equal(gone.sendNow, undefined);
+  });
+
+  it('ends when the brand gives up on the batch', () => {
+    assert.equal(live.endSendNow(live.beginSendNow(held())).sendNow, undefined);
+  });
+
+  it('leaves a state with no Send now untouched', () => {
+    const state = held();
+    assert.equal(live.endSendNow(state), state);
+  });
+});

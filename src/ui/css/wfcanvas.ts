@@ -313,7 +313,7 @@ export const css = /* css */ `
   }
   #wfcanvas .wcdone {
     margin-top: 8px; padding: 3px 10px; border-radius: 5px;
-    border: 1px solid var(--av-border); background: var(--av-btn-bg);
+    border: 1px solid var(--av-btn-border); background: var(--av-btn-bg);
     color: var(--av-btn-fg); font: inherit; font-size: var(--av-fs-md); cursor: pointer;
     min-height: 24px; box-sizing: border-box;
   }

@@ -54,7 +54,7 @@ export const css = /* css */ `
   }
   button.lim.login {
     font-weight: 600; color: var(--av-btn-fg); background: var(--av-btn-bg);
-    padding: 4px 11px;
+    border: 1px solid var(--av-btn-border); padding: 3px 10px;
   }
   button.lim.login:hover { filter: brightness(1.08); background: var(--av-btn-bg); color: var(--av-btn-fg); }
   /* Mark + 5h none · wk 100%. 13px sits in the 24px hit target. */

@@ -68,6 +68,19 @@ export function afterPaint(pid: number, hasTurns: boolean, moved: boolean): void
   }
 }
 
+/**
+ * Take the reader to the end and follow it from there: an act that sends now,
+ * so what it sends is what they should be looking at.
+ */
+export function followEnd(): void {
+  if (displayedHistory) return;
+  cursor = -1;
+  settle(endTop());
+  pinned = true;
+  // A follower `fitRoom` may carry when the composer settles after the send.
+  rested = thread.scrollTop;
+}
+
 /** After the composer and question controls have reached their painted state. */
 export function finishPaint(grew: boolean): void {
   repin(grew);

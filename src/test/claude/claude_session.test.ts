@@ -1031,6 +1031,55 @@ describe('OwnedSession', () => {
     assert.deepEqual(session.state.queued, [], 'and the outbox is empty');
   });
 
+  it('says a Send now is under way until the drain takes the batch', async () => {
+    const rig = stub();
+    const session = new claude.OwnedSession(rig.transport, { cwd: nowhere, startedAt: 1000 });
+    rig.answer(turnStarted('claude-opus-5'));
+    session.send('first held');
+    session.send('second held');
+
+    const sendNow = session.sendNow();
+    assert.equal(session.state.sendNow, true, 'marked before the interrupt resolves');
+    const request = control(rig.written, 'interrupt');
+    rig.answer(answeredOk(request?.request_id as string));
+    rig.answer({ type: 'result' });
+    await sendNow;
+    await outbox(session, 0);
+    assert.equal(session.state.sendNow, undefined, 'the drain took the batch');
+  });
+
+  it('gives a Send now up when its interrupt is refused', async () => {
+    const rig = stub();
+    const session = new claude.OwnedSession(rig.transport, { cwd: nowhere, startedAt: 1000 });
+    rig.answer(turnStarted('claude-opus-5'));
+    session.send('held');
+
+    const sendNow = session.sendNow();
+    const request = control(rig.written, 'interrupt');
+    rig.answer(answeredError(request?.request_id as string, 'no'));
+    await assert.rejects(sendNow);
+    assert.equal(session.state.sendNow, undefined);
+    assert.equal(session.state.queued.length, 1, 'the row is held again, not sent');
+  });
+
+  it('gives a Send now up when the head it would send is refused', async () => {
+    const rig = stub();
+    const session = new claude.OwnedSession(rig.transport, { cwd: nowhere, startedAt: 1000 });
+    rig.answer(turnStarted('claude-opus-5'));
+    session.send('targeted', [], undefined, false, { model: 'claude-sonnet-5' });
+
+    const sendNow = session.sendNow();
+    assert.equal(session.state.sendNow, true, 'never under way, so nothing to give up');
+    const interrupt = control(rig.written, 'interrupt');
+    rig.answer(answeredOk(interrupt?.request_id as string));
+    rig.answer({ type: 'result' });
+    await sendNow;
+    const switching = await waitForControl(rig.written, 'set_model');
+    rig.answer(answeredError(switching.request_id as string, 'no'));
+    await until(session, 'the refusal to settle', (s) => s.sendNow === undefined);
+    assert.equal(session.state.queued[0]?.text, 'targeted', 'held until dismissed');
+  });
+
   it('drains the whole outbox as one turn, with nobody pressing anything', async () => {
     // The idle edge, not send-now: three rows held while a turn ran go together
     // when it ends, the way the CLI's own TUI flushes its queue. One per idle

@@ -64,7 +64,7 @@ export const css = /* css */ `
     min-height: 26px; padding: 0 10px; border-radius: 3px; }
   #settings .chat-position-options label:hover span { background: var(--av-hover); }
   #settings .chat-position-options input:checked + span { background: color-mix(in srgb, var(--av-focus) 18%, var(--av-input-bg));
-    box-shadow: inset 0 -2px var(--av-focus); font-weight: 600; }
+    font-weight: 600; }
   #settings .chat-position-options input:focus-visible + span { outline: 1px solid var(--av-focus); outline-offset: -2px; }
   #settings .swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 0; margin-top: 20px; }
   #settings .theme-band { margin: 18px 0 0; padding: 0; font-size: var(--av-fs-sm); font-weight: 400; line-height: 1.4; letter-spacing: .08em; text-transform: uppercase; color: var(--av-fg-3); }
@@ -89,9 +89,9 @@ export const css = /* css */ `
   #settings .acct :is(.act, .acts) { grid-column: 4; }
   #settings .acct .out { margin-left: 48px; }
   #settings .acct .plan { font-size: var(--av-fs-md); height: auto; padding: 2px 5px; color: var(--av-fg); }
-  #settings .acct .act { min-height: 32px; padding: 5px 10px; border: 1px solid var(--av-menu-border); color: var(--av-fg); }
-  #settings .acct .act.in { background: var(--av-btn-bg); color: var(--av-btn-fg); border-color: transparent; }
-  #settings .acct .act.path { background: none; color: var(--av-muted); border-color: var(--av-menu-border); }
+  #settings .acct .act { min-height: 32px; padding: 5px 10px; border: 1px solid var(--av-btn-outline); color: var(--av-fg); }
+  #settings .acct .act.in { background: var(--av-btn-bg); color: var(--av-btn-fg); border-color: var(--av-btn-border); }
+  #settings .acct .act.path { background: none; color: var(--av-muted); border-color: var(--av-btn-outline); }
   #settings .acct .acts { gap: 6px; }
   #settings .account-state { display: flex; align-items: center; gap: 6px; color: var(--av-muted); margin-top: 2px; font-size: var(--av-fs-md); }
   #settings .account-state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--av-muted); }
