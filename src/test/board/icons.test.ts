@@ -1,5 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { panelStylesheet } from '../../ui/document';
 import { icon, iconForFile } from '../../ui/icons';
 
 describe('iconForFile', () => {
@@ -24,4 +25,12 @@ describe('iconForFile', () => {
       assert.equal(svg.includes('<circle'), false);
     }
   });
+});
+
+it('masks a workflow mention with the glyph the workflow control draws', () => {
+  const drawn = /<path d="([^"]+)"/.exec(icon('workflow'))?.[1];
+  assert.ok(drawn);
+  assert.ok(
+    panelStylesheet().includes(`<path d='${drawn}'/>`.replace('<', '%3C').replace('>', '%3E'))
+  );
 });

@@ -3,16 +3,17 @@ import * as echoCandidates from '../ui/echo_candidates';
 /** Keyed turn construction, sanitized content and outbox reconciliation. */
 import { sanitized } from './markdown_dom';
 import { $, ago, el, q } from './dom';
+import { action } from './kit';
 import type { ChatIdentity, SendInput, SentEcho } from '../ui/chat_state';
 import { chats, fetched, opened, setThreadKeys, thread, ui, vscode } from './state';
-import { findCard } from './board_card';
+import { findCard, findCardBySession } from './board_card';
 import { openReplay, recordKey } from './question';
 import { focusBox, renderMention, retryHeld, setBox } from './composer';
 import { renderActive } from './chat';
 import * as chatScroll from './chat_scroll';
 import { icon, iconForFile } from '../ui/icons';
 import { withoutImageMarkers } from '../core/markers';
-import { refLabel } from '../core/session_ref';
+import { refLabel, sessionName, shortId } from '../core/session_ref';
 import * as tokens from '../core/tokens';
 import { isMidTurn } from '../core/model';
 import { pipeLoginCta, signedOutFor } from './accounts';
@@ -71,7 +72,7 @@ function copyFences(root: HTMLElement): void {
 }
 
 /**
- * Every `@squadron[pid][path]` and model pick in a turn's prose, and in the
+ * Every session, ticket, workflow and model reference in a turn's prose, and in the
  * reader's own turns every skill named the way a composer pill expands, drawn
  * as pills. Code keeps them as written, since there it is quoted rather than
  * meant. An assistant naming a skill is talking about it, not loading it, so
@@ -171,6 +172,13 @@ function workflowQueued(label: string): HTMLElement {
   return el('div', 'workflow-chat-queued', label);
 }
 
+/** A press under a message that was not sent: outlined, both of them equal. */
+function rowAction(label: string): HTMLButtonElement {
+  const button = action({ kind: 'line', tone: 'none' }, label);
+  button.classList.add('fbtn');
+  return button;
+}
+
 export function heldTurn(
   held: Readonly<SendInput>,
   identity: ChatIdentity,
@@ -178,10 +186,10 @@ export function heldTurn(
 ): HTMLElement {
   const turn = rawTurn('turn user send-failed', 'you · not sent', heldBody(held));
   const actions = el('div', 'actions');
-  const retry = el('button', 'fbtn', 'Retry');
+  const retry = rowAction('Retry');
   retry.dataset.act = 'retry-held';
   retry.onclick = () => retryHeld();
-  const dismiss = el('button', 'fbtn', 'Dismiss');
+  const dismiss = rowAction('Dismiss');
   dismiss.dataset.act = 'dismiss-held';
   dismiss.onclick = () => {
     chats.dismissHeld(identity);
@@ -228,10 +236,71 @@ function outboxClass(row: QueuedView): string {
   return row.from ? 'user peer' : row.role === 'wait' ? 'wait' : 'user';
 }
 
-function outboxAttr(who: HTMLElement, row: QueuedView): void {
-  if (row.from) {
-    who.append(el('span', 'attr', row.from.slice(0, 8)));
+/** Who sent a peer's message. `relabelSenders` writes the name. */
+function senderAttr(from: string): HTMLElement {
+  const node = el('span', 'attr');
+  node.dataset.sender = from;
+  return node;
+}
+
+/**
+ * Name every drawn sender by its card. After the paint and not in a turn's key:
+ * `paint` rebuilds everything below the first changed key, so there a renamed
+ * worker would redraw the thread from its first message down.
+ */
+function relabelSenders(): void {
+  for (const node of thread.querySelectorAll<HTMLElement>('[data-sender]')) {
+    const id = node.dataset.sender ?? '';
+    const name = findCardBySession(id)?.name;
+    const label = sessionName(name, shortId(id));
+    if (node.textContent === label) continue;
+    node.textContent = label;
+    node.classList.toggle('gone', name === undefined);
+    // Not "ended": it may be in another window, or have cleared into a new id.
+    if (name === undefined) node.dataset.tip = `No card on this board has this session id: ${id}`;
+    else delete node.dataset.tip;
+    node.parentElement?.querySelector('.quiet-toggle')?.setAttribute('aria-label', `peer ${label}`);
   }
+}
+
+/** Whether an agent or Squadron wrote this, rather than a person. */
+const unasked = (x: { role?: string; from?: string }): boolean => !!x.from || x.role === 'wait';
+
+/**
+ * Hold a turn nobody typed to one line until it is opened. The markup is any
+ * other turn's and the stylesheet does the holding, so echoes and the prompt
+ * arrows see nothing new. The author's word becomes the button; the rest
+ * of the label row and the shut line press it too.
+ */
+function quieten(turn: HTMLElement, key: string): void {
+  const pid = ui.selected;
+  const author = q(turn, '.who').firstChild;
+  if (!author) return;
+  const toggle = el('button', 'quiet-toggle') as HTMLButtonElement;
+  toggle.type = 'button';
+  author.replaceWith(toggle);
+  toggle.append(author);
+  turn.classList.add('quiet');
+  const draw = (open: boolean): void => {
+    turn.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    // Links and Copy past the one line must not take Tab while nobody can see
+    // them. An inert body is no hit target either: its press reaches the turn.
+    for (const node of turn.querySelectorAll(':scope > .body')) {
+      node.toggleAttribute('inert', !open);
+    }
+  };
+  draw(pid !== null && chats.isOpen(pid, 'row', key));
+  turn.onclick = (event) => {
+    const open = turn.classList.contains('open');
+    const at = event.target instanceof Element ? event.target : turn;
+    // Open, only the label shuts it: the text is there to be selected.
+    if (at !== turn && !at.closest('.who')) return;
+    if (at === turn && open) return;
+    draw(!open);
+    if (pid !== null) chats.fold(pid, 'row', key, !open);
+    chatScroll.reflowed();
+  };
 }
 
 /**
@@ -252,7 +321,7 @@ function sentTurn(kind: string, row: QueuedView): Turn {
       // What `landing.ts` pairs the held row with when the host draws it here.
       turn.dataset.outboxId = row.id;
       if (row.workflowLaunch) q(turn, '.body').append(workflowQueued(row.workflowLaunch.label));
-      outboxAttr(q(turn, '.who'), row);
+      if (row.from) q(turn, '.who').append(senderAttr(row.from));
       // A paste with no prose is a legal send, and its row would otherwise be
       // an empty bubble — the same thing the held row says, said the same way.
       if (row.images) {
@@ -260,6 +329,7 @@ function sentTurn(kind: string, row: QueuedView): Turn {
           el('div', 'qshots', `${row.images} image${row.images > 1 ? 's' : ''}`)
         );
       }
+      if (unasked(row)) quieten(turn, `quiet|${row.id}`);
       return turn;
     }
   };
@@ -535,6 +605,7 @@ function workflowDisclosure(key: string, kind: 'launch' | 'step'): HTMLDetailsEl
     event.preventDefault();
     row.open = !row.open;
     if (pid !== null) chats.fold(pid, 'row', key, row.open);
+    chatScroll.reflowed();
   };
   row.append(summary);
   return row;
@@ -838,6 +909,26 @@ function retryDue(t: ThreadView, sending: boolean): boolean {
   return performance.now() - since >= RETRY_MS;
 }
 
+/** A held row the host has yet to answer for: `echo` is the send's own id. */
+type OutboxRow = QueuedView & { echo?: true };
+
+function echoRow(echo: Readonly<SentEcho>): OutboxRow {
+  return {
+    id: echo.operationId,
+    text: echo.delivered,
+    echo: true,
+    ...(echo.images ? { images: echo.images } : {}),
+    ...(echo.workflowId === undefined
+      ? {}
+      : {
+          workflowLaunch: {
+            label: workflowLabel(echo.workflowId),
+            subject: echo.workflowSubject ?? echo.delivered
+          }
+        })
+  };
+}
+
 /**
  * The held outbox block: amber rail, rows with Dismiss, subheader with Send now.
  * Pinned to the composer divider via CSS (`margin-top: auto` on `.outbox`).
@@ -845,33 +936,33 @@ function retryDue(t: ThreadView, sending: boolean): boolean {
  * when none is, every row until the host has said otherwise. `retry` offers
  * Send now again beside Sending, once it has stood `RETRY_MS`.
  */
-function queueBlock(
-  t: ThreadView,
-  items: QueuedView[],
-  going: number,
-  retry: boolean
-): HTMLElement {
+function queueBlock(t: ThreadView, items: OutboxRow[], going: number, retry: boolean): HTMLElement {
   const sending = going > 0;
   const block = el('div', sending ? 'outbox sending' : 'outbox');
   for (const [index, item] of items.entries()) {
     const turn = el('div', `turn ${outboxClass(item)} queued`);
-    turn.dataset.outboxId = item.id;
+    if (item.echo) turn.dataset.operationId = item.id;
+    else turn.dataset.outboxId = item.id;
     const who = el('div', 'who');
     // Only when it is not the reader's. A held row they typed is already
     // labelled by the block it sits in, and "you" over every one of them is
     // noise; an author they did not write is the whole of what this says.
     if (item.from || item.role) {
       who.append(el('span', 'qwho', authorLabel(item, '')));
-      outboxAttr(who, item);
+      if (item.from) who.append(senderAttr(item.from));
     }
     who.append(el('span', 'tag', index < going ? 'sending' : 'queued'));
     turn.append(who);
     turn.append(queuedBody(item));
+    if (unasked(item)) quieten(turn, `quiet|${item.id}`);
     block.append(turn);
     if (sending) continue;
     const dismiss = el('button', 'qact') as HTMLButtonElement;
     dismiss.type = 'button';
     dismiss.textContent = 'Dismiss';
+    // Nothing to dismiss until the host holds it. Its place is kept, so the
+    // row does not grow when it does.
+    if (item.echo) dismiss.style.visibility = 'hidden';
     dismiss.onclick = (e) => {
       e.stopPropagation();
       chats.setSendNowConfirm(t.pid, false);
@@ -961,6 +1052,8 @@ function queueBlock(
       const send = el('button', 'qact danger') as HTMLButtonElement;
       send.type = 'button';
       send.textContent = 'Send now';
+      // Nor to send: the host would find an empty outbox.
+      if (items.every((item) => item.echo)) send.style.visibility = 'hidden';
       send.onclick = (e) => {
         e.stopPropagation();
         chats.setSendNowConfirm(t.pid, true);
@@ -1087,7 +1180,8 @@ export function renderTurns(
     })
   );
 
-  for (const pending of chats.session(t.pid)?.pending ?? []) {
+  const echoes = chats.session(t.pid)?.pending ?? [];
+  for (const pending of echoes.filter((echo) => !echo.queued)) {
     turns.push({
       key: `s|${pending.operationId}|${pending.delivered}|${mentionsKey(pending.delivered)}`,
       make: () => {
@@ -1122,7 +1216,8 @@ export function renderTurns(
         if (failed.workflowId !== undefined)
           q(turn, '.body').append(workflowQueued(workflowLabel(failed.workflowId)));
         const actions = el('div', 'actions');
-        const restore = el('button', 'fbtn', 'Restore');
+        const restore = rowAction('Restore');
+        restore.classList.add('failed-restore');
         restore.onclick = () => {
           if (!chats.recoverFailed(t.pid, failed.operationId)) {
             $('blocked').textContent = 'Clear the composer before restoring this message.';
@@ -1133,7 +1228,8 @@ export function renderTurns(
           renderActive();
           focusBox();
         };
-        const dismiss = el('button', 'fbtn', 'Dismiss');
+        const dismiss = rowAction('Dismiss');
+        dismiss.classList.add('failed-dismiss');
         dismiss.onclick = () => {
           chats.dismissFailed(t.pid, failed.operationId);
           renderActive();
@@ -1215,8 +1311,12 @@ export function renderTurns(
   // holding rows would come back armed once the next turn opened, asking "Stop
   // turn & send all N?" about a turn nobody had it in front of when they
   // pressed. `composer.ts` states the same rule for the arming slot.
-  const agentHolds = held.length > 0 && !draining;
-  if (!agentHolds || !chats.session(t.pid)?.sendNowConfirm) {
+  // A message on its way to the outbox is drawn in it from the send, so the
+  // host taking it changes the row's id and nothing the reader sees.
+  const rows = [...(draining ? [] : held), ...echoes.filter((echo) => echo.queued).map(echoRow)];
+  const agentHolds = rows.length > 0;
+  // The host's rows and not the echoes': Send now is about what it holds.
+  if (!held.length || draining || !chats.session(t.pid)?.sendNowConfirm) {
     chats.setSendNowConfirm(t.pid, false);
   }
   if (agentHolds) {
@@ -1225,8 +1325,8 @@ export function renderTurns(
       : chats.session(t.pid)?.sendNowConfirm
         ? '1'
         : '0';
-    const key = `outbox|${conf}|${held.map((i) => `${i.id}:${i.images ?? 0}:${i.text}`).join('|')}|${t.status}|${mentionsKey(...held.map((i) => i.text))}`;
-    turns.push({ key, make: () => queueBlock(t, held, going, retry) });
+    const key = `outbox|${conf}|${rows.map((i) => `${i.id}:${i.images ?? 0}:${i.text}`).join('|')}|${t.status}|${mentionsKey(...rows.map((i) => i.text))}`;
+    turns.push({ key, make: () => queueBlock(t, rows, going, retry) });
   }
   // Proactive signed-out CTA (H53), for a session this window drives — the only
   // kind with somewhere to put the answer. One another window drives is told
@@ -1322,9 +1422,7 @@ function oneTurn(
           (x.streaming ? ' live' : '')
       );
       const who = el('div', 'who', authorLabel(x, view.who));
-      // Enough of a sessionId to match against what `squadron-list` printed,
-      // and short enough to leave the line to the clock. Paint, like `tag`.
-      if (x.from) who.append(el('span', 'attr', x.from.slice(0, 8)));
+      if (x.from) who.append(senderAttr(x.from));
       if (tag) who.append(el('span', 'attr', tag));
       // A turn the CLI never stamped says nothing rather than saying now:
       // `at` is the CLI's own reading, and this repaints every 3s.
@@ -1364,6 +1462,8 @@ function oneTurn(
       if (x.role !== 'user' && x.blocks.some((b) => 'html' in b && b.html)) {
         rises(turn, view.pid);
       }
+      // The words too: messages delivered in one write share one `at`.
+      if (unasked(x)) quieten(turn, `quiet|${x.at ?? at}|${x.text}`);
       return turn;
     }
   };
@@ -1393,5 +1493,6 @@ export function paint(turns: Turn[]): boolean {
     thread.append(turn.make());
   }
   setThreadKeys(turns.map((turn) => turn.key));
+  relabelSenders();
   return moved;
 }

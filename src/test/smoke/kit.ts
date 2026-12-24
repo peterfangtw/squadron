@@ -922,7 +922,7 @@ export async function signCodex(way: 'in' | 'out'): Promise<void> {
     await fs.writeFile(path.join(ctx.home, '.codex', 'fake-login-complete'), '1');
   } else {
     await row.locator('button.act.out').click();
-    await scrim.locator('.asfoot button.dgr', { hasText: 'Sign out of Codex' }).click();
+    await scrim.locator('.signout-go', { hasText: 'Sign out of Codex' }).click();
   }
   await scrim.waitFor({ state: 'hidden', timeout: 30_000 });
   // Escape rather than a second press on the button: the popover is rebuilt on

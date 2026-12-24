@@ -1,11 +1,12 @@
 /**
- * A message landing in the thread: the held row's words travel from where the
- * outbox drew them to the user turn that replaced it, in one paint.
+ * A message moving through the dock: from the box to the row drawn for it, and
+ * from the outbox to the turn that replaced its row.
  *
- * Generic over the source: `measure` reads whichever rows the caller's selector
- * names, and `land` pairs the ones that left with user turns that were not in
- * the thread before. The outbox is its caller; a composer send flies a copy
- * instead (`lift`/`alight`), and both settle through `brighten`.
+ * What moves is the message, whichever node stands for it. All of its words
+ * travel as one, in a copy that `launch` flies and `settle` keeps on its row
+ * when a paint rebuilds that row. A send leaves from the box (`lift`/`alight`),
+ * a held message from its outbox row (`measure`/`land`). What was already in
+ * the thread makes room on the same curve (`stand`/`slide`).
  *
  * FLIP by the text, not the turn: the turn's rail fades in where it stands and
  * only the words move, so a row and its turn that sit at the same place move
@@ -14,7 +15,7 @@
  */
 
 /** A source row, read before the paint that may remove it. */
-type Source = { id?: string; words: string; left: number; top: number };
+type Source = { id?: string; words: string; left: number; top: number; strength: number };
 
 export type Measured = {
   selector: string;
@@ -28,7 +29,6 @@ export type Measured = {
 /** The travel every send in the dock shares, the first one's included. */
 export const MOVE_MS = 320;
 export const EASE = 'cubic-bezier(.2,.7,.2,1)';
-const STAGGER_MS = 40;
 const BAR_MS = 120;
 const REDUCED_MS = 150;
 
@@ -42,8 +42,10 @@ export function measure(host: HTMLElement, selector: string, bar?: string): Meas
   return {
     selector,
     rows: rows.map((row) => {
-      const box = textOf(row).getBoundingClientRect();
-      return { id: row.dataset.outboxId, words: wordsOf(row), left: box.left, top: box.top };
+      const box = anchorOf(row).getBoundingClientRect();
+      const body = row.querySelector<HTMLElement>('.body');
+      const strength = body ? strengthOf(body) : 1;
+      return { id: nameOf(row), words: wordsOf(row), left: box.left, top: box.top, strength };
     }),
     bar:
       strip && barBox
@@ -54,174 +56,352 @@ export function measure(host: HTMLElement, selector: string, bar?: string): Meas
 }
 
 /** After the paint and the scroll that follows it: move each row that left to
- *  the turn that took its place. */
-export function land(host: HTMLElement, measured: Measured | undefined): void {
-  if (!measured) return;
-  const stayed = new Set(
-    [...host.querySelectorAll<HTMLElement>(measured.selector)].map((row) => row.dataset.outboxId)
-  );
+ *  the turn that took its place. Answers whether any moved, and so whether the
+ *  thread has room to make. */
+export function land(host: HTMLElement, measured: Measured | undefined): boolean {
+  if (!measured) return false;
+  const stayed = new Set([...host.querySelectorAll<HTMLElement>(measured.selector)].map(nameOf));
   const gone = measured.rows.filter((row) => row.id === undefined || !stayed.has(row.id));
-  if (!gone.length) return;
-  const fresh = [...host.querySelectorAll<HTMLElement>('.turn.user')].filter(
-    (turn) => !measured.before.has(turn) && !turn.matches(measured.selector)
+  if (!gone.length) return false;
+  // A peer's turn is held to one line, which would clip its words on the way.
+  const fresh = [...host.querySelectorAll<HTMLElement>('.turn.user:not(.peer)')].filter(
+    (turn) => !measured.before.has(turn) && !turn.matches(measured.selector) && !awaited(turn)
   );
   const pairs = pair(gone, fresh);
-  if (!pairs.length) return;
+  if (!pairs.length) return false;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (reduced) {
     for (const [, turn] of pairs) {
       turn.animate([{ opacity: 0 }, { opacity: 1 }], { duration: REDUCED_MS, easing: 'ease-out' });
     }
-    return;
+    return false;
   }
-  // Every read before any write: one layout for the batch.
-  const moves = pairs.map(([source, turn]) => {
-    const text = textOf(turn);
-    const box = text.getBoundingClientRect();
-    return { turn, text, dx: source.left - box.left, dy: source.top - box.top };
+  const moves = pairs.filter(([source, turn]) => {
+    const to = placeOf(turn);
+    return source.left !== to.left || source.top !== to.top;
   });
-  if (!moves.some(({ dx, dy }) => dx || dy)) return;
-  for (const [i, { turn, text, dx, dy }] of moves.entries()) {
-    const timing: KeyframeAnimationOptions = {
-      duration: MOVE_MS,
-      delay: i * STAGGER_MS,
-      easing: EASE,
-      fill: 'backwards'
-    };
-    const shift = `translate(${dx}px, ${dy}px)`;
-    text.animate([{ transform: shift }, { transform: 'none' }], timing);
+  if (!moves.length) return true;
+  // One start for the batch: rows leaving one after another would stretch and
+  // close the gaps between them.
+  const timing: KeyframeAnimationOptions = { duration: MOVE_MS, easing: EASE };
+  for (const [source, turn] of moves) {
+    const to = placeOf(turn);
+    launch(turn, source, source.strength, MOVE_MS);
     const body = turn.querySelector<HTMLElement>('.body');
-    if (body) {
-      const rail = getComputedStyle(body).borderLeftColor;
-      body.animate(
-        [
-          { borderLeftColor: 'transparent', opacity: 0.75 },
-          { borderLeftColor: rail, opacity: 1 }
-        ],
-        timing
-      );
-    }
-    crossfadeTag(turn, shift, timing);
+    if (body) railIn(body, timing);
+    crossfadeTag(turn, `translate(${source.left - to.left}px, ${source.top - to.top}px)`, timing);
   }
   // Only once every source has left: a bar still standing is still in use.
   if (!stayed.size) fadeBar(host, measured.bar);
+  return true;
 }
 
-/** What a send leaves from, read before the box clears: the first block of
- *  what was typed, the box's height, its placeholder, and where the thread's
- *  turns stood. */
+/** What a send leaves from, read before the box clears: where its first line
+ *  stood, the box's height, its placeholder, and where the thread stood. */
 export type Lifted = {
-  box: DOMRect;
+  left: number;
+  top: number;
   writing?: { node: HTMLElement; height: number };
   ghost?: HTMLElement;
-  standing: Map<Element, number>;
+  /** Absent for a reader the send brings back to the end: a slide over that
+   *  distance would be the scroll, animated. */
+  standing?: Standing;
 };
 
-/** The thread turns that can slide: the last ones, which are all a pinned
- *  reader sees. Bounds the reads on a long thread. */
-const STANDING = 40;
 const GHOST_DELAY_MS = 140;
 const GHOST_MS = 120;
 const DOTS_MS = 200;
 
-/** Read the box and the thread before the box clears. Only the first block
- *  flies: an image-only send or a long one flies its opening line. */
-export function lift(input: HTMLElement, thread: HTMLElement): Lifted | undefined {
+/** Read the box and the thread before the box clears. A message scrolled
+ *  inside its box leaves from the box's top edge. */
+export function lift(
+  input: HTMLElement,
+  thread: HTMLElement,
+  following: boolean
+): Lifted | undefined {
   const block = input.querySelector('.ProseMirror > :first-child');
   if (!block || typeof block.animate !== 'function') return undefined;
   const writing = input.closest<HTMLElement>('.compose-writing');
+  const box = block.getBoundingClientRect();
   return {
-    box: block.getBoundingClientRect(),
+    left: box.left,
+    top: Math.max(box.top, input.getBoundingClientRect().top),
     writing: writing
       ? { node: writing, height: writing.getBoundingClientRect().height }
       : undefined,
     ghost: input.parentElement?.querySelector<HTMLElement>('.hintghost') ?? undefined,
-    standing: new Map(
-      [...thread.children].slice(-STANDING).map((node) => [node, node.getBoundingClientRect().top])
-    )
+    ...(following ? { standing: stand(thread) } : {})
   };
 }
 
 /**
- * Fly what was typed from the box to the turn drawn for it. A copy flies over
- * the dock rather than the turn's own words: `#thread` scrolls and would clip
- * the travel over the composer, and the morph may rebuild the turn mid-flight
- * once the send's answer rewrites what it delivered. The turn's words stay
- * hidden until the copy is on them, so the reader sees one copy at a time.
- * Around it, on the same curve: the box closes behind the words, the turns
- * already in the thread slide up to make room, and the dots wait for the
- * landing. Reduced motion is the turn's crossfade and nothing else.
+ * Fly what was typed from the box to the row drawn for it, in the thread or in
+ * the outbox. A copy flies over the dock rather than the row's own words:
+ * `#thread` scrolls and would clip the travel over the composer. The row's
+ * words stay hidden until the copy is on them, so the reader sees one copy at a
+ * time. Around it, on the same curve: the box closes behind the words, the
+ * thread makes room, and the dots wait for the landing. Reduced motion is the
+ * row's crossfade and nothing else.
  */
-export function alight(lifted: Lifted | undefined, turn: HTMLElement | undefined): void {
+export function alight(
+  lifted: Lifted | undefined,
+  thread: HTMLElement,
+  turn: HTMLElement | undefined
+): void {
   if (!lifted) return;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!reduced) closeBox(lifted);
+  if (!reduced) closeBox(lifted, thread);
   if (!turn || !inView(turn)) return;
   if (reduced) {
     turn.animate([{ opacity: 0 }, { opacity: 1 }], { duration: REDUCED_MS, easing: 'ease-out' });
     return;
   }
-  const text = textOf(turn);
-  const body = turn.querySelector<HTMLElement>('.body');
-  const to = text.getBoundingClientRect();
-  const dx = lifted.box.left - to.left;
-  const dy = lifted.box.top - to.top;
-  if (!dx && !dy) return;
-  makeRoom(lifted, turn);
-  const look = getComputedStyle(text);
-  const settled = body ? getComputedStyle(body).opacity : '1';
-  const copy = text.cloneNode(true) as HTMLElement;
-  copy.classList.add('aloft', 'flier');
-  copy.setAttribute('aria-hidden', 'true');
-  Object.assign(copy.style, {
-    left: `${to.left}px`,
-    top: `${to.top}px`,
-    width: `${to.width}px`,
-    font: look.font,
-    color: look.color,
-    lineHeight: look.lineHeight,
-    letterSpacing: look.letterSpacing,
-    whiteSpace: look.whiteSpace
-  });
-  document.body.append(copy);
-  text.style.visibility = 'hidden';
+  const to = placeOf(turn);
+  if (lifted.left === to.left && lifted.top === to.top) return;
+  if (lifted.standing) slide(thread, lifted.standing);
+  launch(turn, lifted, 1, MOVE_MS);
   const timing: KeyframeAnimationOptions = { duration: MOVE_MS, easing: EASE };
-  const flight = copy.animate(
-    [
-      { transform: `translate(${dx}px, ${dy}px)`, opacity: 1 },
-      { transform: 'none', opacity: Number(settled) || 1 }
-    ],
-    { ...timing, fill: 'forwards' }
-  );
+  const body = turn.querySelector<HTMLElement>('.body');
   if (body) railIn(body, timing);
   // The label comes in over the flight's second half, as the words arrive.
   turn
     .querySelector<HTMLElement>('.who')
     ?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], timing);
   dotsAfter(turn);
-  const entry = { text, flight };
-  flights.add(entry);
-  const done = (): void => {
-    flights.delete(entry);
-    copy.remove();
-    text.style.visibility = '';
-  };
-  flight.onfinish = done;
-  flight.oncancel = done;
 }
 
-/** The box shrinks from the typed height to its empty one instead of
- *  snapping, and its placeholder waits for the words to clear it. */
-function closeBox({ writing, ghost }: Lifted): void {
+type Place = { left: number; top: number };
+
+/** A message in the air: its copy, and the row it is standing in for. */
+type Flight = {
+  /** The send's own id, which outlives a rewrite of its words. */
+  operationId?: string;
+  words: string;
+  turn: HTMLElement;
+  /** The other turns drawn when it left, which are other messages: by node,
+   *  and by name for the rows a paint rebuilds. */
+  others: Set<Element | string>;
+  to: Place;
+  /** The clipping frame, and the copy inside it. */
+  sky: HTMLElement;
+  copy: HTMLElement;
+  travel: Animation;
+  /** When it is due, on `performance.now`, whatever redirects it. */
+  due: number;
+  /** Given `REDIRECT_MS` past its time once, and not again. */
+  late?: true;
+};
+
+const flights = new Set<Flight>();
+
+/** The least a redirected flight takes, so a late one glides, not jumps. */
+const REDIRECT_MS = 160;
+
+/** Where a turn's words come to rest, any slide under way left out. */
+const placeOf = (turn: HTMLElement): Place => {
+  const { left, top } = anchorOf(turn).getBoundingClientRect();
+  return { left, top: top - driftOf(turn) };
+};
+
+const driftOf = (turn: HTMLElement): number =>
+  shiftOf(slides.get(turn) ?? slides.get(nameOf(turn) ?? turn), turn);
+
+/** Send a copy of the turn's words from `from` to where the turn has them. */
+function launch(
+  turn: HTMLElement,
+  from: Place,
+  opacity: number,
+  duration: number,
+  late?: true
+): void {
+  const body = turn.querySelector<HTMLElement>('.body');
+  const thread = turn.closest('#thread');
+  if (!body || !thread) return;
+  const to = placeOf(turn);
+  const box = body.getBoundingClientRect();
+  const look = getComputedStyle(body);
+  // From the thread's top edge down: a message taller than the view must not
+  // cross the dock's head.
+  const ceiling = thread.getBoundingClientRect().top;
+  const sky = document.createElement('div');
+  sky.className = 'aloft sky';
+  sky.style.top = `${ceiling}px`;
+  sky.setAttribute('aria-hidden', 'true');
+  // The turn's own classes, so the copy lays out by the rules its row does.
+  const copy = document.createElement('div');
+  copy.className = turn.className;
+  copy.classList.remove('sending');
+  copy.classList.add('flier');
+  Object.assign(copy.style, {
+    left: `${box.left}px`,
+    top: `${box.top - driftOf(turn) - ceiling}px`,
+    width: `${box.width}px`,
+    font: look.font,
+    color: look.color,
+    letterSpacing: look.letterSpacing
+  });
+  const words = body.cloneNode(true) as HTMLElement;
+  Object.assign(words.style, { opacity: '1', borderLeftColor: 'transparent' });
+  for (const part of words.children) (part as HTMLElement).style.visibility = '';
+  copy.append(words);
+  sky.append(copy);
+  document.body.append(sky);
+  hide(turn, true);
+  const travel = copy.animate(
+    [
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
+      { transform: 'none' }
+    ],
+    { duration, easing: EASE, fill: 'forwards' }
+  );
+  fade(copy, opacity, turn, duration);
+  const flight: Flight = {
+    operationId: turn.dataset.operationId,
+    words: wordsOf(turn),
+    turn,
+    others: new Set(
+      [...thread.querySelectorAll<HTMLElement>('.turn.user')]
+        .filter((other) => other !== turn)
+        .flatMap((other) => [other, nameOf(other) ?? other])
+    ),
+    to,
+    sky,
+    copy,
+    travel,
+    due: performance.now() + duration,
+    ...(late ? { late } : {})
+  };
+  flights.add(flight);
+  travel.onfinish = () => end(flight);
+  travel.oncancel = () => end(flight);
+}
+
+/** Put a flight down and show its words. Done here rather than left to the
+ *  cancel's own event, which comes a frame later: by then the row may be hidden
+ *  again under the next copy. */
+function end(flight: Flight): void {
+  if (!flights.delete(flight)) return;
+  flight.sky.remove();
+  hide(flight.turn, false);
+  flight.travel.cancel();
+}
+
+/** The copy arrives as strong as the row it lands on. */
+function fade(copy: HTMLElement, from: number, turn: HTMLElement, duration: number): void {
+  const body = turn.querySelector<HTMLElement>('.body');
+  copy.animate([{ opacity: from }, { opacity: body ? strengthOf(body) : 1 }], {
+    duration,
+    easing: EASE,
+    fill: 'forwards'
+  });
+}
+
+const strengthOf = (node: HTMLElement): number => Number(getComputedStyle(node).opacity) || 1;
+
+function hide(turn: HTMLElement, hidden: boolean): void {
+  for (const part of partsOf(turn)) part.style.visibility = hidden ? 'hidden' : '';
+}
+
+/** Whether a copy is on its way to this turn. */
+const awaited = (turn: HTMLElement): boolean => [...flights].some((flight) => flight.turn === turn);
+
+/**
+ * After a paint: keep every copy on its message. The host taking a send, the
+ * send's answer rewriting its words and the transcript's turn each rebuild the
+ * row under the copy. One that stands where the last did is a change of node
+ * and nothing the reader sees; one that stands elsewhere is flown to from where
+ * the copy is. A message with no row left lands at once.
+ */
+export function settle(host: HTMLElement): void {
+  for (const flight of [...flights]) {
+    const turn = flight.turn.isConnected ? flight.turn : successor(host, flight);
+    if (!turn || !inView(turn)) {
+      end(flight);
+      continue;
+    }
+    const to = placeOf(turn);
+    const left = Math.max(flight.due - performance.now(), 0);
+    if (Math.abs(to.left - flight.to.left) < 0.5 && Math.abs(to.top - flight.to.top) < 0.5) {
+      if (flight.turn !== turn) {
+        flight.turn = turn;
+        // The send's answer may have rewritten them.
+        flight.words = wordsOf(turn);
+        hide(turn, true);
+        fade(flight.copy, strengthOf(flight.copy), turn, left);
+      }
+      continue;
+    }
+    if (!left && flight.late) {
+      end(flight);
+      continue;
+    }
+    const from = placeOf(flight.copy);
+    const opacity = strengthOf(flight.copy);
+    end(flight);
+    // Time to glide there, once: a reply streaming in moves the row at every
+    // paint, and each would put the landing off.
+    const late = flight.late ?? (left < REDIRECT_MS ? true : undefined);
+    launch(turn, from, opacity, flight.late ? left : Math.max(left, REDIRECT_MS), late);
+  }
+}
+
+/** The row now drawn for a message in flight: its own echo rebuilt, else the
+ *  first new one with its words that is no other send's echo. */
+function successor(
+  host: HTMLElement,
+  { operationId, words, others }: Flight
+): HTMLElement | undefined {
+  const turns = [...host.querySelectorAll<HTMLElement>('.turn.user')].filter(
+    (turn) => !others.has(turn) && !others.has(nameOf(turn) ?? turn) && !awaited(turn)
+  );
+  return (
+    turns.find((turn) => operationId !== undefined && turn.dataset.operationId === operationId) ??
+    turns.find((turn) => !turn.dataset.operationId && said(wordsOf(turn), words))
+  );
+}
+
+/** Every copy down at once, for a thread being replaced by another. */
+export function ground(): void {
+  for (const flight of [...flights]) end(flight);
+  for (const { motion } of slides.values()) motion.cancel();
+  slides.clear();
+}
+
+/** Whether a paint now could cut a move short, so the thread is worth reading
+ *  before it. */
+export const moving = (): boolean => flights.size > 0;
+
+/**
+ * The box shrinks from the typed height to its empty one instead of snapping,
+ * and its placeholder waits for the words to clear it. The thread has its final
+ * size throughout, reaching under the closing box and clipped at its edge:
+ * sized by the box, it would carry an outbox parked at its foot, and every
+ * place read while the box closes would be a passing one.
+ */
+function closeBox({ writing, ghost }: Lifted, thread: HTMLElement): void {
   if (writing) {
     const now = writing.node.getBoundingClientRect().height;
-    if (Math.abs(now - writing.height) > 0.5) {
+    const shrink = writing.height - now;
+    if (Math.abs(shrink) > 0.5) {
+      const timing: KeyframeAnimationOptions = { duration: MOVE_MS, easing: EASE };
       writing.node.animate(
         [
           { height: `${writing.height}px`, overflow: 'hidden' },
           { height: `${now}px`, overflow: 'hidden' }
         ],
-        { duration: MOVE_MS, easing: EASE }
+        timing
+      );
+      thread.parentElement?.animate(
+        // Over the closing box, so it must not take the box's clicks.
+        [
+          { marginBottom: `${-shrink}px`, pointerEvents: 'none' },
+          { marginBottom: '0px', pointerEvents: 'none' }
+        ],
+        timing
+      );
+      thread.animate(
+        [{ clipPath: `inset(0 0 ${shrink}px 0)` }, { clipPath: 'inset(0 0 0px 0)' }],
+        timing
       );
     }
   }
@@ -235,29 +415,74 @@ function closeBox({ writing, ghost }: Lifted): void {
   }
 }
 
+/** Where what the reader can see stood, before a paint. By node, or by name
+ *  for the outbox's parts, which every change to it rebuilds. */
+export type Standing = Map<Element | string, number>;
+
+/** The rows that can slide: the last ones, which are all a reader at the end
+ *  sees. Bounds the reads on a long thread. */
+const STANDING = 40;
+
+type Slide = { node: HTMLElement; dy: number; rest: number; motion: Animation };
+
+/** Rows making room now, by the same names. */
+const slides = new Map<Element | string, Slide>();
+
+function rowsOf(thread: HTMLElement): [Element | string, HTMLElement][] {
+  const children = ([...thread.children] as HTMLElement[]).slice(-STANDING);
+  return children.flatMap((node): [Element | string, HTMLElement][] =>
+    node.matches('.outbox')
+      ? ([...node.children] as HTMLElement[]).flatMap((part) => {
+          const name = part.matches('.qbar') ? 'bar' : nameOf(part);
+          return name === undefined ? [] : [[name, part]];
+        })
+      : [[node, node]]
+  );
+}
+
+/** Where the rows stand, one that is still sliding where it is seen. */
+export function stand(thread: HTMLElement): Standing {
+  return new Map(rowsOf(thread).map(([name, node]) => [name, node.getBoundingClientRect().top]));
+}
+
+/** What a slide under way adds to where its node rests. */
+function shiftOf(slide: Slide | undefined, node: HTMLElement): number {
+  if (slide?.node !== node || slide.motion.playState === 'finished') return 0;
+  return slide.dy * (1 - (slide.motion.effect?.getComputedTiming().progress ?? 1));
+}
+
 /**
- * The turns already in the thread slide up from where they stood, rather than
- * jumping when the echo appends. Only by as much as the send added: a reader
- * the send took back from far up the thread moves further than that, and a
- * slide over that distance would be the scroll, animated.
+ * After a paint: what was already there moves from where it stood to where it
+ * stands, rather than jumping. A row already sliding to the same place carries
+ * on, on its new node if the paint rebuilt it.
  */
-function makeRoom({ standing }: Lifted, turn: HTMLElement): void {
-  const thread = turn.parentElement;
-  if (!thread) return;
-  const added = [...thread.children]
-    .filter((node) => !standing.has(node))
-    .reduce((sum, node) => sum + node.getBoundingClientRect().height, 0);
-  const moves: [Element, number][] = [];
-  for (const [node, top] of standing) {
-    if (!node.isConnected || node.parentElement !== thread) continue;
-    const dy = top - node.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5 && Math.abs(dy) <= added + 0.5) moves.push([node, dy]);
-  }
-  for (const [node, dy] of moves) {
-    node.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], {
+export function slide(thread: HTMLElement, standing: Standing): void {
+  // Every read before any write: one layout for the batch.
+  const rows = rowsOf(thread).flatMap(([name, node]) => {
+    const top = standing.get(name);
+    const running = slides.get(name);
+    const rest = node.getBoundingClientRect().top - shiftOf(running, node);
+    return top === undefined ? [] : [{ name, node, running, rest, dy: top - rest }];
+  });
+  for (const { name, node, running, rest, dy } of rows) {
+    const same = running !== undefined && Math.abs(running.rest - rest) < 0.5;
+    if (same && running.node === node) continue;
+    const from = same ? running.dy : dy;
+    const at = same ? running.motion.currentTime : null;
+    running?.motion.cancel();
+    if (Math.abs(from) < 0.5) continue;
+    const motion = node.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], {
       duration: MOVE_MS,
       easing: EASE
     });
+    if (at !== null) motion.currentTime = at;
+    const entry: Slide = { node, dy: from, rest, motion };
+    slides.set(name, entry);
+    const done = (): void => {
+      if (slides.get(name) === entry) slides.delete(name);
+    };
+    motion.onfinish = done;
+    motion.oncancel = done;
   }
 }
 
@@ -303,24 +528,6 @@ export function brighten(host: HTMLElement, measured: Pending | undefined): void
       .querySelector<HTMLElement>('.body')
       ?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: REDUCED_MS, easing: 'ease-out' });
   }
-}
-
-/** Copies in the air, by the words they are standing in for. */
-const flights = new Set<{ text: HTMLElement; flight: Animation }>();
-
-/**
- * After a paint: a copy whose words left the document lands now. The morph
- * rebuilt its turn (the send's answer rewrote the echo, or the transcript's
- * turn took over), and the new node shows its words, so a copy still flying
- * would be the second one on screen.
- */
-export function settle(): void {
-  for (const { text, flight } of [...flights]) if (!text.isConnected) flight.cancel();
-}
-
-/** Every copy down at once, for a thread being replaced by another. */
-export function ground(): void {
-  for (const { flight } of [...flights]) flight.cancel();
 }
 
 /** Whether the turn stands where the reader can see it land. Full history keeps
@@ -426,12 +633,25 @@ function fadeBar(host: HTMLElement, bar: Measured['bar']): void {
 
 const canAnimate = (host: HTMLElement): boolean => typeof host.animate === 'function';
 
-/** What moves: the body's first child, which is the words, or the body itself. */
-function textOf(turn: HTMLElement): HTMLElement {
+/** What a row is called across rebuilds: the host's id, or the send's own. */
+const nameOf = (row: HTMLElement): string | undefined =>
+  row.dataset.outboxId ?? row.dataset.operationId;
+
+/** What moves: everything the body holds, or the body itself. */
+function partsOf(turn: HTMLElement): HTMLElement[] {
   const body = turn.querySelector<HTMLElement>('.body');
-  return (body?.firstElementChild as HTMLElement | null) ?? body ?? turn;
+  const parts = body ? ([...body.children] as HTMLElement[]) : [];
+  return parts.length ? parts : [body ?? turn];
 }
 
+/** Where a message is, read off its first line. */
+const anchorOf = (turn: HTMLElement): HTMLElement => partsOf(turn)[0] ?? turn;
+
 /** The words, without what a held row adds after them (an image count, a
- *  workflow's label): the same node `textOf` moves. */
-const wordsOf = (turn: HTMLElement): string => (textOf(turn).textContent ?? '').trim();
+ *  workflow's label). */
+const wordsOf = (turn: HTMLElement): string =>
+  partsOf(turn)
+    .filter((part) => !part.matches('.qshots, .workflow-chat-queued'))
+    .map((part) => part.textContent ?? '')
+    .join('\n')
+    .trim();

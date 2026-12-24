@@ -10,6 +10,7 @@
 import { accountRow, authSheetOpen, startLogin } from './accounts';
 import { orchestratorsRow } from './board_settings';
 import { $, el } from './dom';
+import { action } from './kit';
 import * as layers from './layers';
 import { ui, vscode } from './state';
 
@@ -172,7 +173,7 @@ function setup(): HTMLElement[] {
   );
   const list = el('div', 'oblist');
   for (const acct of ui.state.accounts ?? []) {
-    list.append(accountRow(acct, { login: stepAside }));
+    list.append(accountRow(acct, { surface: 'onboarding', setup: { login: stepAside } }));
   }
   const hint = el('p', 'ashint');
   hint.append(
@@ -182,7 +183,7 @@ function setup(): HTMLElement[] {
   );
   body.append(lead, list, hint);
 
-  const proceed = el('button', 'b pri', 'Continue') as HTMLButtonElement;
+  const proceed = action({ kind: 'fill', tone: 'none' }, 'Continue');
   proceed.id = 'onboarding-continue';
   if (gated()) {
     const box = el('input', 'check') as HTMLInputElement;
@@ -200,7 +201,8 @@ function setup(): HTMLElement[] {
   }
   proceed.onclick = () => go(1);
 
-  const recheck = el('button', 'b sec obleft', 'Check again');
+  const recheck = action({ kind: 'line', tone: 'none' }, 'Check again');
+  recheck.classList.add('obleft');
   recheck.id = 'onboarding-recheck';
   recheck.onclick = () => vscode.postMessage({ type: 'recheckClis' });
   const foot = el('div', 'asfoot');
@@ -237,15 +239,15 @@ function slide(i: number): HTMLElement[] {
   foot.append(dots);
   const last = i === SLIDES.length - 1;
   if (!last) {
-    const skip = el('button', 'b', 'Skip');
+    const skip = action({ kind: 'text', tone: 'none' }, 'Skip');
     skip.id = 'onboarding-skip';
     skip.onclick = finish;
     foot.append(skip);
   }
-  const back = el('button', 'b sec', 'Back');
+  const back = action({ kind: 'line', tone: 'none' }, 'Back');
   back.id = 'onboarding-back';
   back.onclick = () => go(step - 1);
-  const next = el('button', 'b pri', last ? 'Done' : 'Next');
+  const next = action({ kind: 'fill', tone: 'none' }, last ? 'Done' : 'Next');
   next.id = 'onboarding-next';
   next.onclick = last ? finish : () => go(step + 1);
   foot.append(back, next);

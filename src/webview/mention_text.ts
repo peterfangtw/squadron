@@ -17,16 +17,18 @@
 import { findRefs, refLabel } from '../core/session_ref';
 import * as ticketRefs from '../core/ticket_ref';
 import { disjoint } from '../core/tokens';
+import * as workflowRefs from '../core/workflow_ref';
 import { ctxLabel } from './dom';
 import { expansionFor, skillPhrases, WORD } from './skilltext';
 
-export type MentionKind = 'model' | 'skill' | 'session' | 'ticket';
+export type MentionKind = 'model' | 'skill' | 'workflow' | 'session' | 'ticket';
 
 /** What one box offers. A kind left out is not offered. */
 export type MentionSources = {
   tickets?: readonly TicketView[];
   models?: readonly ModelView[];
   skills?: readonly string[];
+  workflows?: readonly WorkflowView[];
   sessions?: readonly CardView[];
 };
 
@@ -34,16 +36,38 @@ export type MentionSources = {
  *  session receives. */
 export type Mention = { kind: MentionKind; label: string; expansion: string };
 
+/** What Recent keeps of a pick, per kind. */
+type RecentFields = {
+  model: { brand: string; value: string; window?: number; effort?: string };
+  skill: { name: string };
+  workflow: { id: string };
+  session: { pid: number };
+  ticket: { key: string; url: string };
+};
+
 /**
  * A pick remembered for Recent: who it was, never what it said. Name, efforts
  * and default are read off the current row every time it is drawn, so a
  * catalog that renamed a model since is the one Recent shows.
  */
-export type RecentId =
-  | { kind: 'model'; brand: string; value: string; window?: number; effort?: string }
-  | { kind: 'skill'; name: string }
-  | { kind: 'session'; pid: number }
-  | { kind: 'ticket'; key: string; url: string };
+export type RecentId<K extends MentionKind = MentionKind> = {
+  [P in K]: { kind: P } & RecentFields[P];
+}[K];
+
+/** What recognizing a mention in prose reads out of it, per kind. */
+type HitFields = {
+  model: { stem: string; effort?: string };
+  skill: { name: string };
+  workflow: workflowRefs.WorkflowRef;
+  session: { pid: number; transcript: string };
+  ticket: ticketRefs.TicketRef;
+};
+
+/** One mention found in prose: where, its characters, and what its kind
+ *  knows of it. */
+export type MentionHit<K extends MentionKind = MentionKind> = {
+  [P in K]: { at: number; text: string; kind: P } & HitFields[P];
+}[K];
 
 /** What pressing a row does: narrow to a kind, or take a mention. `follow` is
  *  the model whose efforts are offered next. */
@@ -75,36 +99,115 @@ export type Line = Row | Head;
  */
 export type Mode = 'kinds' | 'search' | MentionKind | 'effort';
 
-/** Every kind declares recognition, picker name, appearance and copy policy. */
-export const MENTIONS: Readonly<
-  Record<
-    MentionKind,
-    {
-      title: string;
-      className: string;
-      clipboard: 'expansion' | 'link';
-      find: (text: string, skills: readonly string[]) => MentionHit[];
-    }
-  >
-> = {
+/** Everything the menu, a pill and the clipboard need to know of one kind. */
+type KindContract<K extends MentionKind> = {
+  title: string;
+  className: string;
+  clipboard: 'expansion' | 'link';
+  find: (text: string, skills: readonly string[]) => MentionHit<K>[];
+  /** What a found mention is drawn as. `name` is a card's name now. */
+  label: (hit: MentionHit<K>, name: (pid: number) => string | undefined) => string;
+  /** Whether a box offers this kind at all. Apart from `rows`, because a kind
+   *  can hold rows it lists only once something is typed. */
+  offered: (sources: MentionSources) => boolean;
+  /** The rows matching `query`, in the sources' order. The kind's count is how
+   *  many an empty query lists. */
+  rows: (sources: MentionSources, query: string) => Row[];
+  /** What makes two remembered picks the same one, compared part by part. */
+  identity: (id: RecentId<K>) => readonly (string | number | undefined)[];
+  /** A remembered pick as the current sources draw it, or nothing when its row
+   *  is no longer offered. */
+  resolve: (sources: MentionSources, id: RecentId<K>) => Row | undefined;
+};
+
+/**
+ * Every kind, whole. A new kind is an entry here plus its `RecentFields` and
+ * `HitFields`, and leaving any part out does not compile. Nothing below
+ * branches on kind except where a model's effort is its own second step.
+ */
+export const MENTIONS: { readonly [K in MentionKind]: Readonly<KindContract<K>> } = {
   model: {
     title: 'Models',
     className: 'model',
     clipboard: 'expansion',
-    find: (text) => findModels(text).map((hit) => ({ kind: 'model', ...hit }))
+    find: (text) => findModels(text).map((hit) => ({ kind: 'model', ...hit })),
+    label: (hit) => `@${hit.stem}${hit.effort ? ` · ${hit.effort}` : ''}`,
+    // Older models count: a box holding only those still finds them by typing.
+    offered: ({ models = [] }) => models.length > 0,
+    rows: ({ models = [] }, query) => {
+      const has = matcher(query);
+      // The picker's own three fields (`modelItems`), so a word that finds a
+      // model there finds it here.
+      return models
+        .filter((model) => query || !model.legacy)
+        .filter((model) => has(model.name) || has(model.id) || has(model.brandLabel))
+        .map((model) => modelRow(model, models));
+    },
+    // No effort: Recent keeps one entry per model, at the effort last picked.
+    identity: (id) => [id.brand, id.value, id.window],
+    resolve: ({ models = [] }, id) => rememberedModel(models, id)
   },
-  skill: { title: 'Skills', className: 'skill', clipboard: 'expansion', find: findSkills },
+  skill: {
+    title: 'Skills',
+    className: 'skill',
+    clipboard: 'expansion',
+    find: findSkills,
+    label: (hit) => `@${hit.name}`,
+    offered: ({ skills = [] }) => skills.length > 0,
+    rows: ({ skills = [] }, query) => skills.filter(matcher(query)).map(skillRow),
+    identity: (id) => [id.name],
+    resolve: ({ skills = [] }, id) => (skills.includes(id.name) ? skillRow(id.name) : undefined)
+  },
+  workflow: {
+    title: 'Workflows',
+    className: 'workflow',
+    clipboard: 'expansion',
+    find: (text) => workflowRefs.findWorkflows(text).map((hit) => ({ kind: 'workflow', ...hit })),
+    label: (hit) => `@${hit.label}`,
+    offered: ({ workflows = [] }) => workflowRows(workflows).length > 0,
+    rows: ({ workflows = [] }, query) => {
+      const has = matcher(query);
+      return workflowRows(workflows.filter(({ label, id }) => has(label) || has(id)));
+    },
+    identity: (id) => [id.id],
+    resolve: ({ workflows = [] }, id) =>
+      workflowRows(workflows.filter((workflow) => workflow.id === id.id))[0]
+  },
   session: {
     title: 'Sessions',
     className: 'ref',
     clipboard: 'expansion',
-    find: (text) => findRefs(text).map((hit) => ({ kind: 'session', ...hit }))
+    find: (text) => findRefs(text).map((hit) => ({ kind: 'session', ...hit })),
+    label: (hit, name) => refLabel(hit.pid, name(hit.pid)),
+    offered: ({ sessions = [] }) => namable(sessions).length > 0,
+    rows: ({ sessions = [] }, query) => {
+      const has = matcher(query);
+      return namable(sessions)
+        .filter((card) => has(card.name))
+        .map(sessionRow);
+    },
+    identity: (id) => [id.pid],
+    resolve: ({ sessions = [] }, id) =>
+      namable(sessions)
+        .filter((card) => card.pid === id.pid)
+        .map(sessionRow)[0]
   },
   ticket: {
     title: 'Tickets',
     className: 'ticket',
     clipboard: 'link',
-    find: (text) => ticketRefs.findTickets(text).map((hit) => ({ kind: 'ticket', ...hit }))
+    find: (text) => ticketRefs.findTickets(text).map((hit) => ({ kind: 'ticket', ...hit })),
+    label: (hit) => `@${hit.identifier}`,
+    offered: ({ tickets = [] }) => ticketRows(tickets).length > 0,
+    rows: ({ tickets = [] }, query) => {
+      const has = matcher(query);
+      return ticketRows(tickets.filter((ticket) => has(ticket.identifier) || has(ticket.title)));
+    },
+    identity: (id) => [id.key, id.url],
+    resolve: ({ tickets = [] }, id) =>
+      ticketRows(
+        tickets.filter((ticket) => ticket.key === id.key && ticket.url === id.url).slice(0, 1)
+      )[0]
   }
 };
 export const KINDS = Object.keys(MENTIONS) as MentionKind[];
@@ -115,21 +218,9 @@ const RECENT = 3;
 /** The text a kind row writes into the box, which the reader can also type. */
 export const scopeText = (kind: MentionKind): string => `@${kind}:`;
 
-/** Sessions a pick can name: only a card with a reference to send. */
-const namable = (cards: readonly CardView[] | undefined): CardView[] =>
-  (cards ?? []).filter((card) => card.ref);
-
-/** Every row a kind has, older models included. */
-function all(sources: MentionSources, kind: MentionKind): number {
-  if (kind === 'model') return sources.models?.length ?? 0;
-  if (kind === 'skill') return sources.skills?.length ?? 0;
-  if (kind === 'ticket') return ticketRows(sources.tickets).length;
-  return namable(sources.sessions).length;
-}
-
 /** The kinds this box offers that have anything to offer. */
 export function offered(sources: MentionSources): MentionKind[] {
-  return KINDS.filter((kind) => all(sources, kind) > 0);
+  return KINDS.filter((kind) => MENTIONS[kind].offered(sources));
 }
 
 /**
@@ -156,11 +247,11 @@ export function linesFor(
   const scoped = scope && kinds.includes(scope[1] as MentionKind) ? scope : null;
   if (kinds.length === 1 && !scoped) {
     const [only] = kinds as [MentionKind];
-    return { mode: 'search', lines: rowsOf(sources, only, query) };
+    return { mode: 'search', lines: MENTIONS[only].rows(sources, query) };
   }
   if (scoped) {
     const kind = scoped[1] as MentionKind;
-    const rows = rowsOf(sources, kind, scoped[2] ?? '');
+    const rows = MENTIONS[kind].rows(sources, scoped[2] ?? '');
     return {
       mode: kind,
       lines: rows.length ? [{ head: MENTIONS[kind].title, crumb: true }, ...rows] : []
@@ -177,7 +268,7 @@ export function linesFor(
     .filter((kind) => MENTIONS[kind].title.toLowerCase().startsWith(wanted))
     .map((kind) => kindRow(sources, kind));
   for (const kind of kinds) {
-    const rows = rowsOf(sources, kind, query);
+    const rows = MENTIONS[kind].rows(sources, query);
     if (rows.length) lines.push({ head: MENTIONS[kind].title }, ...rows);
   }
   return { mode: 'search', lines };
@@ -234,14 +325,11 @@ export const kindOf = (expansion: string): MentionKind | undefined => mentionOf(
  * What a mention is drawn as: a card's name now (`name`, where the surface can
  * say it), a skill's name, a model's stem and effort.
  */
-export function labelOf(
-  hit: MentionHit,
+export function labelOf<K extends MentionKind>(
+  hit: MentionHit<K>,
   name: (pid: number) => string | undefined = () => undefined
 ): string {
-  if (hit.kind === 'session') return refLabel(hit.pid, name(hit.pid));
-  if (hit.kind === 'skill') return `@${hit.name}`;
-  if (hit.kind === 'ticket') return `@${hit.identifier}`;
-  return `@${hit.stem}${hit.effort ? ` · ${hit.effort}` : ''}`;
+  return MENTIONS[hit.kind].label(hit, name);
 }
 
 /** The row offered now for a remembered model, if it is still offered. */
@@ -266,43 +354,46 @@ export function remember(recent: readonly RecentId[], id: RecentId): RecentId[] 
 /* Below here: how a source becomes a row. */
 
 function kindRow(sources: MentionSources, kind: MentionKind): Row {
-  const count = kind === 'model' ? current(sources.models).length : all(sources, kind);
   return {
     kind,
     name: MENTIONS[kind].title,
-    meta: String(count),
+    meta: String(MENTIONS[kind].rows(sources, '').length),
     more: true,
     act: { scope: kind }
   };
 }
 
-const current = (models: readonly ModelView[] | undefined): ModelView[] =>
-  (models ?? []).filter((model) => !model.legacy);
-
-function rowsOf(sources: MentionSources, kind: MentionKind, query: string): Row[] {
+/** Whether a field contains `query`, whatever its case. */
+function matcher(query: string): (field: string | undefined) => boolean {
   const wanted = query.toLowerCase();
-  const has = (field: string | undefined): boolean =>
-    field !== undefined && field.toLowerCase().includes(wanted);
-  if (kind === 'model') {
-    const models = sources.models ?? [];
-    // The picker's own three fields (`modelItems`), so a word that finds a
-    // model there finds it here.
-    return (query ? models : current(models))
-      .filter((model) => has(model.name) || has(model.id) || has(model.brandLabel))
-      .map((model) => modelRow(model, models));
-  }
-  if (kind === 'skill') return (sources.skills ?? []).filter(has).map(skillRow);
-  if (kind === 'ticket')
-    return ticketRows(
-      (sources.tickets ?? []).filter((ticket) => has(ticket.identifier) || has(ticket.title))
-    );
-  return namable(sources.sessions)
-    .filter((card) => has(card.name))
-    .map(sessionRow);
+  return (field) => field !== undefined && field.toLowerCase().includes(wanted);
 }
 
-function ticketRows(tickets: readonly TicketView[] | undefined): Row[] {
-  return (tickets ?? []).flatMap((ticket) => {
+/** Sessions a pick can name: only a card with a reference to send. */
+const namable = (cards: readonly CardView[]): CardView[] => cards.filter((card) => card.ref);
+
+/** A workflow whose reference would not read back is not offered. */
+function workflowRows(workflows: readonly WorkflowView[]): Row[] {
+  return workflows.flatMap(({ id, label, steps }) => {
+    const expansion = workflowRefs.workflowRef(label, id);
+    return expansion
+      ? [
+          {
+            kind: 'workflow' as const,
+            name: label,
+            meta: `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`,
+            act: {
+              mention: { kind: 'workflow' as const, label: `@${label}`, expansion },
+              recent: { kind: 'workflow' as const, id }
+            }
+          }
+        ]
+      : [];
+  });
+}
+
+function ticketRows(tickets: readonly TicketView[]): Row[] {
+  return tickets.flatMap((ticket) => {
     const expansion = ticketRefs.ticketRef(ticket.identifier, ticket.url);
     return expansion
       ? [
@@ -419,28 +510,21 @@ function findModels(text: string): { at: number; text: string; stem: string; eff
   }));
 }
 
-/** One mention found in prose: where, its characters, and what its kind
- *  knows of it. */
-export type MentionHit = { at: number; text: string } & (
-  | { kind: 'session'; pid: number; transcript: string }
-  | { kind: 'model'; stem: string; effort?: string }
-  | { kind: 'skill'; name: string }
-  | ({ kind: 'ticket' } & ticketRefs.TicketRef)
-);
-
 /**
  * Every mention in `text`, left to right, never overlapping: the earlier hit
  * wins, and one starting inside it is dropped. A skill is found only by a name
  * in `skills`, so a caller that does not want skills read passes none.
  *
- * A model or skill inside a longer word is prose (`WORD`). A reference opens on
+ * A model, skill or workflow inside a longer word is prose (`WORD`). A reference opens on
  * its `@` sigil and closes on `]`, so it needs no boundary.
  */
 export function findMentions(text: string, skills: readonly string[]): MentionHit[] {
-  return disjoint<MentionHit>(KINDS.flatMap((kind) => MENTIONS[kind].find(text, skills)));
+  return disjoint<MentionHit>(
+    KINDS.flatMap<MentionHit>((kind) => MENTIONS[kind].find(text, skills))
+  );
 }
 
-function findSkills(text: string, skills: readonly string[]): MentionHit[] {
+function findSkills(text: string, skills: readonly string[]): MentionHit<'skill'>[] {
   const named = new Map(skills.map((name) => [expansionFor(name), name]));
   return skillPhrases(text, skills).map((hit) => ({
     kind: 'skill',
@@ -465,7 +549,7 @@ export function pillPresentation(
   };
 }
 
-const modelId = (model: ModelView): Extract<RecentId, { kind: 'model' }> => ({
+const modelId = (model: ModelView): RecentId<'model'> => ({
   kind: 'model',
   brand: model.brand,
   value: model.value,
@@ -479,36 +563,20 @@ function sameAct(a: Act, b: Act): boolean {
 }
 
 function sameId(a: RecentId, b: RecentId): boolean {
-  if (a.kind === 'model' && b.kind === 'model') {
-    return a.brand === b.brand && a.value === b.value && a.window === b.window;
-  }
-  if (a.kind === 'skill' && b.kind === 'skill') return a.name === b.name;
-  if (a.kind === 'session' && b.kind === 'session') return a.pid === b.pid;
-  if (a.kind === 'ticket' && b.kind === 'ticket') return a.key === b.key && a.url === b.url;
-  return false;
+  if (a.kind !== b.kind) return false;
+  const other = identityOf(b);
+  return identityOf(a).every((part, i) => part === other[i]);
 }
 
-/**
- * A remembered pick, as the current sources draw it — or nothing, when its
- * row is no longer offered. An effort the row no longer lists falls back to
- * the default.
- */
-function resolve(sources: MentionSources, id: RecentId): Row | undefined {
-  if (id.kind === 'skill') {
-    return sources.skills?.includes(id.name) ? skillRow(id.name) : undefined;
-  }
-  if (id.kind === 'ticket') {
-    const ticket = sources.tickets?.find(
-      (ticket) => ticket.key === id.key && ticket.url === id.url
-    );
-    return ticket ? ticketRows([ticket])[0] : undefined;
-  }
-  if (id.kind === 'session') {
-    const card = namable(sources.sessions).find((c) => c.pid === id.pid);
-    return card ? sessionRow(card) : undefined;
-  }
-  const models = sources.models ?? [];
-  const model = models.find((m) => sameId(modelId(m), id));
+const identityOf = <K extends MentionKind>(id: RecentId<K>) => MENTIONS[id.kind].identity(id);
+
+const resolve = <K extends MentionKind>(sources: MentionSources, id: RecentId<K>) =>
+  MENTIONS[id.kind].resolve(sources, id);
+
+/** A remembered model at its remembered effort. An effort the row no longer
+ *  lists falls back to the default. */
+function rememberedModel(models: readonly ModelView[], id: RecentId<'model'>): Row | undefined {
+  const model = modelOf(models, id);
   if (!model) return undefined;
   const effort = model.efforts?.find((e) => e.value === id.effort)?.value;
   if (!effort) return modelRow(model, models);

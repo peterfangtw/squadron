@@ -44,6 +44,11 @@ describe('toCard', () => {
     assert.equal('ref' in toCard(session({ transcript: '' })), false);
   });
 
+  it('carries the session id once the CLI has named the session', () => {
+    assert.equal(toCard(session({ sessionId: 'sess-a1b2c3d4' })).sessionId, 'sess-a1b2c3d4');
+    assert.equal('sessionId' in toCard(session({ sessionId: '' })), false);
+  });
+
   it('falls back to the shortened cwd when the session has no name', () => {
     assert.equal(toCard(session({ name: '', cwd: '/work/app' })).name, '/work/app');
     assert.equal(toCard(session({ name: 'titled' })).name, 'titled');

@@ -19,7 +19,7 @@
 
 import { el } from './dom';
 import { bailBox, type Holder } from './boxes';
-import { awaiting } from './kit';
+import { action, awaiting, setLocked } from './kit';
 
 /** Which of the three was pressed. Named because the caller keeps it — see
  *  `sending` in `question.ts` — and hands it back as `sent` on the next paint. */
@@ -67,7 +67,11 @@ export function permissionDialog(
   }
 
   const row = el('div', 'prow');
-  const allow = el('button', 'pallow', 'Allow once') as HTMLButtonElement;
+  // Allow-once is the fill, as the question's CTA is: it is the ordinary answer.
+  // Always-allow and deny are outlines — one writes something that outlives
+  // this call, the other is a refusal, and neither is an error.
+  const allow = action({ kind: 'fill', tone: 'none' }, 'Allow once');
+  allow.classList.add('pallow');
   allow.onclick = () => decide({ allow: true }, 'allow');
   awaiting(allow, sent, 'allow');
   row.append(allow);
@@ -79,7 +83,8 @@ export function permissionDialog(
   // The words are where it writes, so nobody has to know what `localSettings`
   // means to know what the button does.
   if (view.always) {
-    const always = el('button', 'palways', 'Always allow · ' + view.always) as HTMLButtonElement;
+    const always = action({ kind: 'line', tone: 'none' }, 'Always allow · ' + view.always);
+    always.classList.add('palways');
     always.onclick = () => decide({ allow: true, always: true }, 'always');
     awaiting(always, sent, 'always');
     row.append(always);
@@ -90,11 +95,9 @@ export function permissionDialog(
   // box under it used to sit open before anyone meant to refuse, which made a
   // refusal the tallest thing on a dialog whose ordinary answer is Allow.
   const canReason = view.canDenyReason !== false;
-  const deny = el(
-    'button',
-    'pdeny' + (canReason && bail.open ? ' on' : ''),
-    canReason ? 'Deny…' : 'Deny'
-  ) as HTMLButtonElement;
+  const deny = action({ kind: 'line', tone: 'none' }, canReason ? 'Deny…' : 'Deny');
+  deny.classList.add('pdeny');
+  if (canReason) setLocked(deny, 'open', bail.open);
   deny.onclick = () => (canReason ? bail.onOpen(!bail.open) : decide({ allow: false }, 'deny'));
   // Dead whichever button was pressed, this one included, and with no `at`: the
   // denial is sent from inside the drawer, so that is the button that says so.
@@ -128,6 +131,7 @@ export function permissionDialog(
           placeholder: 'Why not? (optional)',
           action: 'Deny',
           cls: 'pdeny-go',
+          spec: { kind: 'line', tone: 'none' },
           needsText: false,
           key: bail.key,
           hold: bail.hold,

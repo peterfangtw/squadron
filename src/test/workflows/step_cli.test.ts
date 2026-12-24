@@ -378,6 +378,32 @@ describe('stepPlan start', () => {
     assert.match(reason(plan), /already at this session \(Ship it\)/);
   });
 
+  it('follows a finished run without --force, and only a finished one', () => {
+    const done: [string, StepStatus][] = [
+      ['plan', 'completed'],
+      ['build', 'completed']
+    ];
+    const over = (read: RunRead, followed: Workflow | undefined = workflow) =>
+      code(start(read, { followed }));
+    assert.equal(over(running(done)), 0);
+    assert.equal(over(running([['plan', 'completed']])), 2, 'a step is still owed');
+    assert.equal(over(running(done, { cancelledAt: 1 })), 2, 'cancelled');
+    assert.equal(over({ state: 'unusable' }), 2, 'unreadable');
+    assert.equal(code(start(running(done))), 2, 'its definition is gone');
+    const lanes = {
+      ...workflow,
+      steps: [
+        ...workflow.steps,
+        { id: 'r', label: 'R', prompt: 'r', lane: 'Review', needs: ['build'] }
+      ]
+    };
+    assert.equal(over(running(done), lanes), 2, 'another lane may still be working');
+    // The record outlives an edit that drops the lane from the definition.
+    const opened = { Review: { openedAt: 1, pid: 4821 } };
+    assert.equal(over(running(done, { lanes: opened })), 2, 'a lane it opened may be working');
+    assert.equal(over(running(done, { lane: 'Review' })), 2, 'it is itself a lane');
+  });
+
   it('replaces a live run under --force', () => {
     const plan = start(running([['plan', 'in_progress']]), { force: true });
     assert.equal(code(plan), 0);

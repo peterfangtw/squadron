@@ -32,7 +32,7 @@ function openNew(p: Panel, over: Record<string, unknown> = {}): void {
   p.push(stateMessage(board(), { workflows: [], skills: SKILLS, ...over }));
   select(p);
   p.window.document.querySelector<HTMLElement>('#wattach .fpill')?.click();
-  p.window.document.querySelector<HTMLElement>('#wattach .fmenu .faction')?.click();
+  p.window.document.querySelector<HTMLElement>('#wattach .fmenu .ffoot-act')?.click();
 }
 
 /** The open step's prompt box: the editor's host. */
@@ -822,5 +822,16 @@ describe('models and sessions in a workflow step', () => {
       assert.match(value, /var\(--av-fg-3\)/);
       assert.doesNotMatch(value, /--av-(orange|yellow|green|purple|link)/);
     }
+  });
+
+  it('offers no workflows, since a step that starts one would replace its own run', (t) => {
+    const p = openPanel(t);
+    openExisting(p, 'x');
+    typeInto(p, promptField(p), '@skill:');
+    assert.equal(menuRows(p).length, SKILLS.length);
+    typeInto(p, promptField(p), '@workflow:');
+    assert.equal(menuRows(p).length, 0);
+    typeInto(p, promptField(p), '@hand');
+    assert.equal(menuRows(p).length, 0);
   });
 });

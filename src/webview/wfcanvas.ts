@@ -20,7 +20,7 @@
 
 import { rebuild } from './boxes';
 import { $, el, typingIn } from './dom';
-import { opensMenu } from './kit';
+import { action, opensMenu } from './kit';
 import * as layers from './layers';
 import { icon } from '../ui/icons';
 import { route } from '../ui/wfroute';
@@ -320,8 +320,8 @@ function renderNode(
   }
 
   if (open) {
-    const done = el('button', 'wcdone', 'Done') as HTMLButtonElement;
-    done.type = 'button';
+    const done = action({ kind: 'fill', tone: 'none' }, 'Done');
+    done.classList.add('wcdone');
     done.disabled = locked;
     done.onclick = (e) => {
       e.stopPropagation();
@@ -329,8 +329,9 @@ function renderNode(
     };
     const foot = el('div', 'wcfoot');
     if (node.removable) {
-      const rm = el('button', 'werm', 'Remove') as HTMLButtonElement;
-      rm.type = 'button';
+      // Outlined red beside Done, the way Delete sits beside Save.
+      const rm = action({ kind: 'line', tone: 'danger' }, 'Remove');
+      rm.classList.add('werm');
       rm.setAttribute('aria-label', `Remove step ${ordinal}`);
       rm.disabled = locked;
       rm.onclick = (e) => {

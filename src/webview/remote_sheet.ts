@@ -13,7 +13,7 @@
 
 import { $, ago, el, q } from './dom';
 import * as holds from './holds';
-import { morph, switchRow } from './kit';
+import { action, morph, switchRow } from './kit';
 import { messengerMark } from './messenger_marks';
 import * as remoteSetup from './remote_setup';
 import * as sheet from './sheet';
@@ -175,6 +175,13 @@ function switchNotes(remote: RemoteStateView): HTMLElement[] {
   return nodes;
 }
 
+/** Every press on this sheet is outlined; `fbtn` is the hook. */
+function sheetButton(label: string): HTMLButtonElement {
+  const b = action({ kind: 'line', tone: 'none' }, label);
+  b.classList.add('fbtn');
+  return b;
+}
+
 /** One warning, with its press only where a press can be the fix (U18). */
 function warning(w: RemoteStateView['warnings'][number], index: number): HTMLElement {
   const box = el('div', 'remote-warn');
@@ -182,8 +189,7 @@ function warning(w: RemoteStateView['warnings'][number], index: number): HTMLEle
   box.append(el('span', 'txt', w.text));
   if (w.fix) {
     const { label, key } = FIXES[w.fix];
-    const fix = el('button', 'fbtn', label) as HTMLButtonElement;
-    fix.type = 'button';
+    const fix = sheetButton(label);
     fix.dataset.key = `remote:warn:${index}:fix`;
     fix.onclick = () => vscode.postMessage({ type: 'setFlag', key, on: true });
     box.append(fix);
@@ -260,8 +266,7 @@ function verdictRow(check: RemoteCheckView, setup: RemoteSetupView): HTMLElement
 function checkButton(check: RemoteCheckView): HTMLElement {
   const busy = checkPosted || check.verdict === 'checking';
   const text = busy ? 'Checking…' : check.verdict === 'never' ? 'Check' : 'Check again';
-  const b = el('button', 'fbtn', text) as HTMLButtonElement;
-  b.type = 'button';
+  const b = sheetButton(text);
   b.dataset.key = 'remote:check';
   if (busy) b.setAttribute('aria-disabled', 'true');
   b.onclick = (event) => {
@@ -274,8 +279,7 @@ function checkButton(check: RemoteCheckView): HTMLElement {
 }
 
 function guideButton(): HTMLElement {
-  const b = el('button', 'fbtn', 'Guide') as HTMLButtonElement;
-  b.type = 'button';
+  const b = sheetButton('Guide');
   b.dataset.key = 'remote:guide';
   b.setAttribute('aria-haspopup', 'dialog');
   b.onclick = openGuide;
@@ -344,7 +348,8 @@ function openGuide(): void {
 
   const group = el('span', 'grp');
   if (made.copyLabel) {
-    const copy = footButton('b sec', made.copyLabel);
+    const copy = action({ kind: 'line', tone: 'none' }, made.copyLabel);
+    copy.classList.add('guide-copy');
     // "Copied" stays until the guide shuts: the copy happened, and nothing
     // un-happens it.
     copy.onclick = () => {
@@ -354,11 +359,13 @@ function openGuide(): void {
     group.append(copy);
   }
   if (made.link) {
-    const link = footButton('b sec', 'Open the create page');
+    const link = action({ kind: 'line', tone: 'none' }, 'Open the create page');
+    link.classList.add('guide-create');
     link.onclick = () => vscode.postMessage({ type: 'openRemoteSetupLink' });
     group.append(link);
   }
-  const done = footButton('b pri', 'Done');
+  const done = action({ kind: 'fill', tone: 'none' }, 'Done');
+  done.classList.add('guide-done');
   done.onclick = () => {
     guide.close();
     guideClosed();
@@ -376,12 +383,6 @@ function guideClosed(): void {
     document.querySelector<HTMLElement>('#bottomdrawer [data-key="remote:guide"]') ??
     $('bottomdrawer-close')
   ).focus();
-}
-
-function footButton(cls: string, text: string): HTMLButtonElement {
-  const b = el('button', cls, text) as HTMLButtonElement;
-  b.type = 'button';
-  return b;
 }
 
 function line(cls: string, text: string): HTMLElement {

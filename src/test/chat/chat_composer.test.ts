@@ -46,6 +46,9 @@ function groupWith(p: Panel, pid: number): void {
   row.click();
 }
 
+/** A send still answering for itself, in the thread or in the outbox. */
+const ECHO = '#thread .turn[data-operation-id]';
+
 describe('the composer', () => {
   it('joins, switches and leaves across folders without sending the live draft', (t) => {
     const thread = threadView();
@@ -534,7 +537,7 @@ describe('the composer', () => {
       text: 'hello there'
     });
     assert.equal(composerValue(p), '');
-    const echo = p.window.document.querySelector('#thread .turn.sending');
+    const echo = p.window.document.querySelector(ECHO);
     assert.equal(echo?.querySelector('.body')?.textContent, 'hello there');
 
     // The transcript catches up: the echo yields to the real turn.
@@ -545,7 +548,7 @@ describe('the composer', () => {
         })
       })
     );
-    assert.equal(p.window.document.querySelector('#thread .turn.sending'), null);
+    assert.equal(p.window.document.querySelector(ECHO), null);
   });
 
   it('gates on the cache deadline even when real activity is recent', (t) => {
@@ -650,7 +653,7 @@ describe('the composer', () => {
     const p = openThread(t, threadView({ status: 'busy' }));
     importComposer(p, 'look at this');
     enter(p);
-    assert.ok(p.window.document.querySelector('#thread .turn.sending'));
+    assert.ok(p.window.document.querySelector(ECHO));
 
     // The host appends each image's path on a line of its own, so the turn the
     // CLI writes down is the message plus the path — never the text alone.
@@ -668,7 +671,7 @@ describe('the composer', () => {
         })
       })
     );
-    assert.equal(p.window.document.querySelector('#thread .turn.sending'), null);
+    assert.equal(p.window.document.querySelector(ECHO), null);
   });
 
   it('clears the echo of a message Send now renumbered', (t) => {
@@ -679,7 +682,7 @@ describe('the composer', () => {
     const p = openThread(t, threadView({ status: 'busy' }));
     importComposer(p, 'this one [Image #1]');
     enter(p);
-    assert.ok(p.window.document.querySelector('#thread .turn.sending'));
+    assert.ok(p.window.document.querySelector(ECHO));
 
     p.push(
       stateMessage([groupView({ sessions: [cardView()] })], {
@@ -689,14 +692,14 @@ describe('the composer', () => {
         })
       })
     );
-    assert.equal(p.window.document.querySelector('#thread .turn.sending'), null);
+    assert.equal(p.window.document.querySelector(ECHO), null);
   });
 
   it('gives up the echo once the session is idle again', (t) => {
     const p = openThread(t, threadView({ status: 'busy' }));
     importComposer(p, 'still there?');
     enter(p);
-    assert.ok(p.window.document.querySelector('#thread .turn.sending'));
+    assert.ok(p.window.document.querySelector(ECHO));
 
     // A long reply pushes the message out of the transcript window the host
     // reads, so no poll will ever echo it back. Idle plus time says it ran.
@@ -707,7 +710,7 @@ describe('the composer', () => {
         thread: threadView({ status: 'idle' })
       })
     );
-    assert.equal(p.window.document.querySelector('#thread .turn.sending'), null);
+    assert.equal(p.window.document.querySelector(ECHO), null);
     assert.equal(p.window.document.querySelector('#thread .working'), null);
   });
 
@@ -723,7 +726,7 @@ describe('the composer', () => {
         thread: threadView({ status: 'busy' })
       })
     );
-    assert.ok(p.window.document.querySelector('#thread .turn.sending'));
+    assert.ok(p.window.document.querySelector(ECHO));
   });
 
   it('hands a refused message back', (t) => {
@@ -878,10 +881,10 @@ describe('the composer', () => {
       })
     });
     p.push(settled);
-    assert.equal(p.window.document.querySelectorAll('#thread .turn.sending').length, 1);
+    assert.equal(p.window.document.querySelectorAll(ECHO).length, 1);
     p.push(settled);
     assert.equal(
-      p.window.document.querySelectorAll('#thread .turn.sending').length,
+      p.window.document.querySelectorAll(ECHO).length,
       1,
       'an unchanged poll claimed the same transcript turn twice'
     );
@@ -922,7 +925,7 @@ describe('the composer', () => {
         })
       })
     );
-    assert.equal(p.window.document.querySelectorAll('#thread .turn.sending').length, 1);
+    assert.equal(p.window.document.querySelectorAll(ECHO).length, 1);
 
     p.push(
       stateMessage(groups, {
@@ -933,7 +936,7 @@ describe('the composer', () => {
         })
       })
     );
-    assert.equal(p.window.document.querySelectorAll('#thread .turn.sending').length, 0);
+    assert.equal(p.window.document.querySelectorAll(ECHO).length, 0);
   });
 
   it('restores a refused send after its historical twin was observed while inactive', (t) => {
@@ -1253,7 +1256,7 @@ describe('the composer', () => {
     assert.equal(button.getAttribute('aria-label'), 'Queue');
     assert.equal(button.textContent, 'Queue');
     assert.match(keys(p), /queue · ⇧↵ newline/);
-    assert.equal(send(p).classList.contains('queues'), true);
+    assert.equal(send(p).classList.contains('action-queue'), true);
     p.push(
       stateMessage([groupView({ sessions: [cardView({ pid: 101 })] })], {
         thread: threadView({ status: 'idle' })
@@ -1262,7 +1265,7 @@ describe('the composer', () => {
     assert.equal(send(p).getAttribute('aria-label'), 'Send');
     assert.equal(send(p).textContent, 'Send');
     assert.match(keys(p), /send · ⇧↵ newline/);
-    assert.equal(send(p).classList.contains('queues'), false);
+    assert.equal(send(p).classList.contains('action-queue'), false);
     // A press that straddles a repaint must land on the node it started on.
     assert.equal(send(p), button, 'the repaint replaced the button');
   });
@@ -1278,7 +1281,7 @@ describe('the composer', () => {
     assert.equal(send(p).getAttribute('aria-label'), 'Send');
     assert.equal(send(p).textContent, 'Send');
     assert.match(keys(p), /send · ⇧↵ newline/);
-    assert.equal(send(p).classList.contains('queues'), false);
+    assert.equal(send(p).classList.contains('action-queue'), false);
     assert.equal(
       (p.window.document.querySelector('.shell') as HTMLElement).classList.contains('queues'),
       false,

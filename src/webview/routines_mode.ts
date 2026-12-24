@@ -365,13 +365,14 @@ function deletePrompt(root: HTMLElement, id: string, busy: boolean, remove: () =
     confirming = undefined;
     paint();
   });
-  confirm.classList.add('act', 'danger');
+  kit.setAction(confirm, { kind: 'line', tone: 'warn' });
+  confirm.classList.add('act', 'del-yes');
   confirm.disabled = busy;
   const cancel = button('Cancel', () => {
     confirming = undefined;
     paint();
   });
-  cancel.classList.add('act');
+  cancel.classList.add('act', 'del-no');
   prompt.append(dom.el('span', 'ask', 'Delete this routine?'), confirm, cancel);
   root.append(prompt);
 }
@@ -450,7 +451,8 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
       models: state.ui.state.models,
       tickets: state.ui.state.tickets,
       sessions: state.ui.state.groups.flatMap((group) => group.sessions),
-      skills: state.ui.state.skills ?? []
+      skills: state.ui.state.skills ?? [],
+      workflows: state.ui.state.workflows
     }),
     locked: () => buffer.mode !== 'editing',
     canAttach: () => true,
@@ -571,7 +573,8 @@ function mount(detail: HTMLElement, buffer: editor.Buffer): void {
     stash();
     editor.run(buffer, rowBy(buffer.id));
   });
-  run.classList.add('faction');
+  kit.setAction(run, { kind: 'fill', tone: 'none' });
+  run.classList.add('ffoot-act');
   run.dataset.routineRun = buffer.id;
   const edit = button('Edit', () => {
     if (buffer.mode === 'editing') {
@@ -629,8 +632,8 @@ function paintEdit(control: HTMLButtonElement, buffer: editor.Buffer): void {
 }
 
 function button(label: string, press: () => void): HTMLButtonElement {
-  const control = dom.el('button', 'fbtn', label) as HTMLButtonElement;
-  control.type = 'button';
+  const control = kit.action({ kind: 'line', tone: 'none' }, label);
+  control.classList.add('fbtn');
   control.onclick = press;
   return control;
 }

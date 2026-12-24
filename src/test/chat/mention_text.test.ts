@@ -12,7 +12,8 @@ import {
   type RecentId,
   type Row
 } from '../../webview/mention_text';
-import { cardView } from '../harness';
+import { findWorkflows, workflowRef } from '../../core/workflow_ref';
+import { cardView, workflowView } from '../harness';
 
 const EFFORTS = ['low', 'medium', 'high'].map((value) => ({ value }));
 
@@ -414,7 +415,8 @@ describe('PILL_CLASS', () => {
       session: 'ref',
       model: 'model',
       skill: 'skill',
-      ticket: 'ticket'
+      ticket: 'ticket',
+      workflow: 'workflow'
     });
   });
 });
@@ -464,6 +466,54 @@ describe('Recent', () => {
     // A signed-out brand: its rows leave the wire, so they leave Recent too.
     assert.deepEqual(bare({ models: [grok] }, [opusId]), []);
     assert.deepEqual(bare({}, [{ kind: 'session', pid: 9 }]), []);
+  });
+});
+
+describe('workflow mentions', () => {
+  const doStuff = 'the "Do Stuff" workflow (--workflow-id do-stuff)';
+  const qa = workflowView({ id: 'qa-crap', label: '[QA] CRAP Score' });
+  const pr = workflowView({ id: 'pr-ci', label: 'PR & CI' });
+
+  it('spells one phrase and reads its label and id back, brackets included', () => {
+    assert.equal(workflowRef('Do Stuff', 'do-stuff'), doStuff);
+    for (const { label, id } of [qa, pr]) {
+      const text = workflowRef(label, id);
+      assert.ok(text);
+      assert.deepEqual(findWorkflows(text), [{ at: 0, text, label, id }]);
+    }
+  });
+
+  it('finds each of two in one sentence, and none inside a longer word', () => {
+    const next = workflowRef('PR & CI', 'pr-ci');
+    assert.deepEqual(
+      findMentions(`Use ${doStuff}, then ${next}.`, []).map((hit) => [hit.kind, hit.at]),
+      [
+        ['workflow', 4],
+        ['workflow', 4 + doStuff.length + 7]
+      ]
+    );
+    assert.deepEqual(findMentions(`ba${doStuff}`, []), []);
+    assert.deepEqual(findMentions('use the do stuff workflow', []), []);
+  });
+
+  it('offers no row whose reference would not read back', () => {
+    const broken = [
+      workflowView({ id: 'a', label: 'Say "hi"' }),
+      workflowView({ id: 'b', label: 'Two\nlines' }),
+      workflowView({ id: 'c d', label: 'Spaced id' })
+    ];
+    assert.deepEqual(names(linesFor({ workflows: [...broken, pr] }, '', []).lines), ['PR & CI']);
+  });
+
+  it('matches on label or id, and follows a rename in Recent', () => {
+    const sources = { workflows: [qa, pr], skills: ['x'] };
+    assert.deepEqual(names(linesFor(sources, 'workflow:pr-c', []).lines), [
+      '# Workflows',
+      'PR & CI'
+    ]);
+    const renamed = { workflows: [{ ...pr, label: 'Ship' }], skills: ['x'] };
+    const recent = linesFor(renamed, '', [{ kind: 'workflow', id: 'pr-ci' }]).lines;
+    assert.deepEqual(names(recent).slice(-2), ['# Recent', 'Ship']);
   });
 });
 

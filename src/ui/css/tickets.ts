@@ -11,7 +11,7 @@ export const css = /* css */ `
   #tk-source { flex: 0 1 auto; max-width: min(43cqw, 420px); min-width: 0; }
   #tk-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .tkrefresh-note { color: var(--av-fg-2); font-size: var(--av-fs-md); white-space: nowrap; }
-  #tk-actions .refresh:disabled, .tkconnect:disabled { opacity: .5; cursor: default; }
+  #tk-actions .refresh:disabled { opacity: .5; cursor: default; }
   #tk-source .scope-wrap { max-width: 100%; }
   #tk-source .scope-button { max-width: 100%; white-space: nowrap; opacity: 1; }
   #tk-source .scope-button .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -74,9 +74,8 @@ export const css = /* css */ `
      a rule above them both. flex: none, so it keeps its height while the list
      above it gives way.
 
-     Every colour on this band is mixed from a pair the element already owns —
-     menu fg into menu bg for the rule, the foreground over the menu for
-     Clear's edge (--av-btn-outline). Nothing here reads --av-border, which is
+     The rule's colour is mixed from a pair the band already owns, menu fg
+     into menu bg; the buttons on it are action buttons. Nothing here reads --av-border, which is
      --vscode-panel-border: a line measured against the *board* behind the
      menu, and on a stock dark theme darker than the dropdown it would be drawn
      on. Nothing reads --av-menu-border either, which stock Dark+ sets equal to
@@ -93,28 +92,13 @@ export const css = /* css */ `
      than rows of it, so both are buttons of one height on one row — a link-blue
      Clear beside a bordered New read as two different kinds of control. But only
      one of them leaves the menu, and a footer with exactly one action should have
-     exactly one filled thing on it: the action takes the fill the panel already
-     spends on a primary elsewhere (the composer's send, the dialog CTA) and
-     Clear keeps the edge alone. Painted the same weight, neither was findable.
+     exactly one filled thing on it (picker.ts decides which).
 
      24px is SC 2.5.8, which 4px of padding on a 12px line box misses by two. */
-  .fbtn { font-family: inherit; font-size: var(--av-fs-md);
+  .fbtn { font-size: var(--av-fs-md);
              display: inline-flex; align-items: center; min-height: 24px;
-             padding: 3px 10px; border-radius: 5px; cursor: pointer;
-             color: inherit; background: none;
-             border: 1px solid var(--av-btn-outline); }
-  .fbtn:hover { background:
-               color-mix(in srgb, var(--av-menu-fg) 12%, var(--av-menu-bg)); }
-  /* An outline rather than a border swap: the border is load-bearing here, so
-     moving it to --av-focus on focus would take the edge away on any theme
-     whose focus colour sits near its menu. */
-  .fbtn:focus-visible { outline: 2px solid var(--av-focus); outline-offset: 1px; }
-  .faction { margin-left: auto; font-weight: 600;
-             color: var(--av-btn-fg);
-             background: var(--av-btn-bg);
-             border-color: var(--av-btn-border); }
-  .faction:hover { background:
-               color-mix(in srgb, var(--av-btn-fg) 14%, var(--av-btn-bg)); }
+             padding: 3px 10px; border-radius: 5px; }
+  .ffoot-act { margin-left: auto; font-weight: 600; }
   /* Border-box, both here and on .mitem: the panel has no global rule, so a
      100% width plus this padding and border would spill out of the menu. */
   /* 10px, not 7: with the tick column gone every band in this menu states its
@@ -175,7 +159,8 @@ export const css = /* css */ `
   .mitem .cbox { width: 12px; height: 12px; box-sizing: border-box; flex: none;
              border-radius: 3px; font-size: var(--av-fs-md); line-height: 10px; text-align: center;
              border: 1px solid var(--av-muted); }
-  .mitem.on .cbox { border-color: var(--av-focus);
+  .mitem.on .cbox { /* action-exception token: a ticked menu box, inked with the fill's text colour */
+             border-color: var(--av-focus);
              background: var(--av-focus); color: var(--av-btn-fg); }
   .mitem.on .cbox::after { content: "✓"; }
   .fnone { font-size: var(--av-fs-md); color: var(--av-fg-3); padding: 4px 11px; }
@@ -188,14 +173,10 @@ export const css = /* css */ `
   .fpill .sarr { font-size: var(--av-fs-md); color: var(--av-link); }
   .mitem .dir { flex: none; color: var(--av-fg-3); }
   .mitem.on .dir { color: var(--av-link); }
-  /* Clear and the picker's footer action are both .fbtn now, styled with the
-     footer band above. What stood here was a link-blue Clear and a full-width
-     row carrying a plus box, under the class name .mfoot — which the settings
-     menu's own bare .mfoot further down this sheet silently overpainted, both
-     of them being one class. The action is .faction now and the collision is
-     gone with the name: VS Code calls the pressable thing in a menu footer
-     quick-input-action, and this is the same thing said in this file's
-     dialect. .mfoot below means the version stamp and nothing else. */
+  /* Clear and the picker's footer action are both .fbtn, laid out with the
+     footer band above. .mfoot below means the settings menu's version stamp
+     and nothing else: a footer action named .mfoot was once silently
+     overpainted by it. */
 
   /* The hover tip — the panel's own, in place of the host's title attribute,
      which draws at the OS size in the OS font wherever the host feels like
@@ -308,7 +289,8 @@ export const css = /* css */ `
   .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px;
              border-radius: 50%; background: var(--av-fg-3); transition: transform .12s; }
   .sw.on { background: var(--av-focus); }
-  .sw.on::after { transform: translateX(11px); background: var(--av-btn-fg); }
+  .sw.on::after { /* action-exception token: a switch's knob, inked with the fill's text colour */
+             transform: translateX(11px); background: var(--av-btn-fg); }
 
   /* A settings row whose value is picked in a menu of its own, and that menu.
      The row is an .mrow like the switches beside it — same padding, same
@@ -411,18 +393,9 @@ export const css = /* css */ `
      and was being faded along with the sentence explaining it. */
   .tkempty { color: var(--av-fg-2); font-size: var(--av-fs-lg); margin: auto; text-align: center; padding: 0 22px;
              line-height: 1.6; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-  .tkconnect { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 14px; border-radius: 6px;
-               cursor: pointer; border: 1px solid var(--av-btn-border);
-               background: var(--av-btn-bg); color: var(--av-btn-fg); }
-  /* The way out of a filter that matched nothing. Quiet, and deliberately not
-     .tkconnect: this is a correction, and a second filled button would cost the
-     one place in this tab that has earned one. The surface is .tk's, shared
-     rather than retyped — see there. */
-  .tkclear { font-family: inherit; font-size: var(--av-fs-md); padding: 4px 13px;
-             min-height: 24px; border-radius: 6px; cursor: pointer; color: var(--av-fg);
-             border: 1px solid var(--av-border); }
-  .tkclear:hover { border-color: var(--av-focus); }
-  .tkclear:focus-visible { outline: 2px solid var(--av-focus); outline-offset: 1px; }
+  .tkconnect { font-size: var(--av-fs-md); padding: 5px 14px; border-radius: 6px; }
+  /* The way out of a filter that matched nothing. */
+  .tkclear { font-size: var(--av-fs-md); padding: 4px 13px; min-height: 24px; border-radius: 6px; }
   .tkstale { flex: none; padding: 6px 10px; border-radius: 4px; font-size: var(--av-fs-md);
              color: var(--av-orange); background: var(--av-quote-bg); }
   .tkstale.tkempty { background: none; color: var(--av-fg-2); padding: 0 22px; }
@@ -484,7 +457,7 @@ export const css = /* css */ `
   .lane.shut > .lbody { display: none; }
 
   /* --av-rim switches off in light themes, where border and shadow separate cards. */
-  .tk, .tkclear, .tksrc { background: linear-gradient(var(--av-rim), var(--av-rim)), var(--av-lift);
+  .tk, .tksrc { background: linear-gradient(var(--av-rim), var(--av-rim)), var(--av-lift);
         box-shadow: inset 0 1px 0 var(--av-rim), 0 1px 3px var(--av-shadow-1); }
   .tk { border: 1px solid var(--av-border); border-radius: 8px; padding: 8px 10px;
         display: flex; flex-direction: column;
@@ -589,11 +562,10 @@ export const css = /* css */ `
   .td-description .body > :first-child { margin-top: 0; }
   .td-description .body > :last-child { margin-bottom: 0; }
   .td-notice { margin: 0 0 12px; font-size: var(--av-fs-md); color: var(--av-fg-2); }
-  .td-retry { min-height: 28px; padding: 4px 12px; border: 1px solid var(--av-btn-outline);
-    border-radius: 4px; color: var(--av-fg); background: var(--av-card); font: inherit;
-    font-size: var(--av-fs-md); cursor: pointer; }
-  .td-retry:hover { border-color: var(--av-focus); }
-  #ticket-detail :focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }
+  .td-retry { min-height: 28px; padding: 4px 12px; border-radius: 4px;
+    font-size: var(--av-fs-md); line-height: inherit; }
+  #ticket-detail :focus-visible:not(.action-fill, .action-line, .action-text) {
+    outline: 2px solid var(--av-focus); outline-offset: 2px; }
   #ticket-detail .td-title:focus-visible { outline-offset: -2px; }
   @container (max-width: 420px) {
     #ticket-detail { padding: var(--board-dialog-top) 8px 12px; }

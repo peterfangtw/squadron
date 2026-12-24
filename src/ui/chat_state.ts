@@ -38,6 +38,12 @@ export type SentEcho = Omit<ComposeState, 'pool'> & {
   workflowSubject?: string;
   /** What the document named when it was captured, so a refusal restores it. */
   attachments?: AttachmentPool;
+  /** How many images ride with it, as the host's own row counts them. */
+  images?: number;
+  /** Sent behind a turn or behind another message, so the host holds it and
+   *  its echo is an outbox row. Decided at the send: a session going busy *with*
+   *  this message must not move it into the queue. */
+  queued: boolean;
   at: number;
 };
 
@@ -784,6 +790,13 @@ export class ChatState {
         : { workflowId: input.workflowId, workflowSubject: input.delivered }),
       doc: snapshot(input.doc),
       ...(input.attachments === undefined ? {} : { attachments: snapshot(input.attachments) }),
+      ...(input.images.length ? { images: input.images.length } : {}),
+      queued:
+        record.pending.size > 0 ||
+        (record.thread !== undefined &&
+          (isMidTurn(record.thread.status) ||
+            !!record.thread.queued?.length ||
+            !!record.thread.sending?.length)),
       at: input.at
     };
     this.dismissReplyOptions(pid);

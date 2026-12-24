@@ -66,7 +66,7 @@ boot.section(
       const box = await remove.boundingBox();
       assert.ok(box && box.width >= 24 && box.height >= 24, 'The draft delete is a usable target');
       await remove.click();
-      await draft.locator('.routine-delete .danger').click();
+      await draft.locator('.routine-delete .del-yes').click();
       await draft.waitFor({ state: 'detached' });
       await boot.panel().locator('#bottomdrawer-head .x').click();
     });

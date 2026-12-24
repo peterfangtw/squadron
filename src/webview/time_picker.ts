@@ -38,8 +38,8 @@ export function timePicker(o: { value: string; onCommit: (value: string) => void
       field('Minutes (0–59)', minutes, 59, (next) => {
         minutes = next;
       });
-      const apply = dom.el('button', 'fbtn', 'Set time') as HTMLButtonElement;
-      apply.type = 'button';
+      const apply = kit.action({ kind: 'line', tone: 'none' }, 'Set time');
+      apply.classList.add('fbtn');
       apply.onclick = () => {
         if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
         value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;

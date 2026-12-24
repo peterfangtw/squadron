@@ -2,8 +2,9 @@
 name: squadron
 description: >
   Drive Squadron sessions: name this card when a task starts, inspect sessions
-  or models, coordinate peers, answer their questions, follow a supplied
-  workflow, and exchange Remote files. Use for squadron-* verbs or /rename.
+  or models, coordinate peers, answer their questions, follow a workflow, and
+  exchange Remote files. Use for squadron-* verbs, /rename, or a message naming
+  a workflow as `the "…" workflow (--workflow-id …)`.
   Task subagents and shell jobs use their own tools; workflow authoring uses
   squadron-workflow-builder.
 user-invocable: true
@@ -456,11 +457,25 @@ a live window's claim; otherwise asks no window except where noted.
   200 characters. An overlong note is refused and the step stays in progress;
   retry with a shorter note. Then run `next` before reporting back. There is no
   failure verb: if you cannot finish a step, stop and tell the user.
-- `start`: arms a run when `next` says none is here. `--lane`,
-  `--anchor-session-id`, `--opened` only exactly as your brief gives them.
-  `--force` replaces a run.
+- `start`: arms a run when `next` says none is here, or when the run here is
+  complete and has no lanes. `--lane`, `--anchor-session-id`, `--opened` only
+  exactly as your brief gives them. `--force` replaces any run and discards its
+  progress: ask the user first.
 - Do not read the workflow file; steps are served one at a time on purpose.
 - When a wait wakes you, run `next`. `step` registers its own waits.
+
+A message may name a workflow as `the "Do Stuff" workflow (--workflow-id
+do-stuff)`. That names it and starts nothing; the sentence around it says what
+to do:
+
+- Use it here: `start --workflow-id <id>`, then `next`, before any other work.
+- Give it to a new session: `squadron-spawn --workflow-id <id>`. Do not start it
+  here.
+- One, then another: start the second after `next` prints `Run complete` for the
+  first. If the first has lanes, that line means they are open, not finished:
+  wait for their sessions, then ask the user before using `--force`.
+- Another run is unfinished here: finish it first, or ask the user.
+- Only discussed: start nothing.
 
 `next` output that needs action:
 
@@ -471,7 +486,7 @@ a live window's claim; otherwise asks no window except where noted.
 
 Refusals: off (see above); "no run at this session" — pass
 `--caller-session-id` with your `sessionId` from `list`; `start` with a run
-already here.
+still going here.
 
 Exits: 3 = no live IDE window, for every subcommand. 5 = the record or a wait
 could not be read or written. A `next` that opens lanes can exit 4: the lane stays

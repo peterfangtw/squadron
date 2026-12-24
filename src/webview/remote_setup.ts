@@ -15,6 +15,7 @@
 
 import { icon } from '../ui/icons';
 import * as dom from './dom';
+import * as kit from './kit';
 import * as state from './state';
 import { why } from './tip';
 
@@ -117,12 +118,13 @@ function forgetControls(): HTMLElement[] {
     remove.onclick = () => {
       confirming = true;
       const row = repaintForget(remove);
-      row?.querySelector<HTMLElement>('.danger')?.focus();
+      row?.querySelector<HTMLElement>('.rm-forget-yes')?.focus();
     };
     return [remove];
   }
   const yes = button('Remove', 'remote:forget:yes');
-  yes.classList.add('danger');
+  kit.setAction(yes, { kind: 'line', tone: 'warn' });
+  yes.classList.add('rm-forget-yes');
   yes.onclick = () => {
     confirming = false;
     state.vscode.postMessage({ type: 'forgetRemote' });
@@ -156,7 +158,8 @@ export function allowed(setup: RemoteSetupView): HTMLElement {
     const unusable = setup.unusable?.find((each) => each.account === id);
     const row = keyed(dom.el('div', 'field remote-id'), `remote:id:${id}`);
     row.classList.toggle('bad', unusable !== undefined);
-    const remove = button('', `remote:id:${id}:x`, 'remote-x');
+    const remove = keyed(dom.el('button', 'remote-x') as HTMLButtonElement, `remote:id:${id}:x`);
+    remove.type = 'button';
     remove.innerHTML = icon('x', 13);
     remove.setAttribute('aria-label', `Remove ${id}`);
     remove.dataset.tip = 'Remove';
@@ -268,9 +271,9 @@ function acts(...buttons: HTMLElement[]): HTMLElement {
   return box;
 }
 
-function button(text: string, key: string, cls = 'fbtn'): HTMLButtonElement {
-  const b = keyed(dom.el('button', cls, text) as HTMLButtonElement, key);
-  b.type = 'button';
+function button(text: string, key: string): HTMLButtonElement {
+  const b = keyed(kit.action({ kind: 'line', tone: 'none' }, text), key);
+  b.classList.add('fbtn');
   return b;
 }
 

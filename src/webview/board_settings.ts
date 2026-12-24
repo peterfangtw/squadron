@@ -7,7 +7,7 @@ import { playCue } from './sound';
 import { chats, clearWantThemeIf, setWantTheme, ui, vscode } from './state';
 import type { LaunchTarget } from '../core/model';
 import type { ComposerContext } from '../ui/chat_state';
-import { closeMenu, drillRow, menuItem, searchBox, switchRow } from './kit';
+import { action, closeMenu, drillRow, menuItem, searchBox, switchRow } from './kit';
 import { SEARCH_ABOVE } from './picker';
 import * as warningInk from './warning_ink';
 import type { ChoiceContext } from './compose_input';
@@ -655,7 +655,8 @@ export function startingPick(): LaunchTarget | undefined {
  */
 function idField(done: (label: string) => void): HTMLElement {
   const foot = el('div', 'ffoot');
-  const button = el('button', 'fbtn', 'Enter an id…');
+  const button = action({ kind: 'line', tone: 'none' }, 'Enter an id…');
+  button.classList.add('fbtn');
   button.onclick = () => {
     const field = el('input', 'fsearch') as HTMLInputElement;
     field.placeholder = 'A model id';

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ThemeName } from '../core/theme_names';
+import { actionClass } from './action_class';
 import { icon } from './icons';
 import * as composeMarkup from './compose_input_markup';
 import { css as baseCss } from './css/base';
@@ -22,6 +23,7 @@ import { css as lightboxCss } from './css/lightbox';
 import { css as mascotCss } from './css/mascot';
 import { css as cafeCss } from './css/cafe';
 import { css as watermarkCss } from './css/watermark';
+import { css as actionButtonsCss } from './css/action_buttons';
 import { css as proseCss } from './css/prose';
 
 /**
@@ -112,9 +114,16 @@ export function panelStylesheet(): string {
     workflowsModeCss,
     // The chick perches on the sheet, so it follows it here as on the ladder.
     mascotCss,
-    // Above the bottom drawer in the cascade as well as on the ladder. The cup
-    // stays last because nothing below it needs to override anything it sets.
+    // Above the bottom drawer in the cascade as well as on the ladder.
     lightboxCss,
+    // A component every surface mounts, after all of them. It owns paint
+    // properties no surface sets, so late is where a stray surface paint rule
+    // loses. A cascade exception ties with it at equal specificity and loses
+    // too, so it must outrank the sheet rule it overrides
+    // (`action_buttons_rendered.test.ts` checks).
+    actionButtonsCss,
+    // The cup stays last because nothing below it needs to override anything
+    // it sets.
     cafeCss
   ].join('\n');
 }
@@ -285,7 +294,7 @@ ${panelStylesheet()}
   <section id="reply-prediction" aria-labelledby="reply-prediction-title" hidden>
     <header>
       <h2 id="reply-prediction-title">Last suggestion</h2>
-      <button type="button" id="reply-prediction-back">Back to chat</button>
+      <button type="button" id="reply-prediction-back" class="${actionClass({ kind: 'line', tone: 'none' })}">Back to chat</button>
     </header>
     <div id="reply-prediction-body"></div>
   </section>

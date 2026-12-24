@@ -655,3 +655,22 @@ it('highlights only due routines and clears the badge when nothing is due', (t) 
   assert.equal(badge.closest('.needs-input'), null);
   assert.equal(badge.hidden, true);
 });
+
+it('offers workflows in a routine task and saves the reference', (t) => {
+  const panel = editing(t);
+  panel.push({
+    ...harness.stateMessage([], {
+      workflows: [harness.workflowView({ id: 'do-stuff', label: 'Do Stuff' })]
+    }),
+    routines
+  });
+  const box = panel.window.document.querySelector<HTMLElement>('.routine-input .compose-editor');
+  harness.typeProse(panel, box, '@workflow:');
+  const row = panel.window.document.querySelector<HTMLElement>('#mentionmenu:not([hidden]) .mnrow');
+  assert.match(row?.textContent ?? '', /Do Stuff/);
+  row?.click();
+  assert.equal(
+    harness.proseOf(box).value().trim(),
+    'the "Do Stuff" workflow (--workflow-id do-stuff)'
+  );
+});

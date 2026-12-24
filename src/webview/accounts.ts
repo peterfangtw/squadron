@@ -13,12 +13,23 @@
 
 import { ago, el, noLimitLabel, pctRank, until } from './dom';
 import * as localPath from '../ui/local_path';
-import { closeMenu, opensMenu } from './kit';
+import type { ActionSpec } from '../ui/action_class';
+import { action, closeMenu, opensMenu, setAction } from './kit';
 import { closeSheet, openSheet } from './sheet';
 import { ui, vscode } from './state';
 import { sessionBrand } from '../core/brands';
 import { isMidTurn } from '../core/model';
 import { usageSlots } from '../ui/usage_chip';
+
+const FILL: ActionSpec = { kind: 'fill', tone: 'none' };
+const LINE: ActionSpec = { kind: 'line', tone: 'none' };
+
+/** An action button and the hook that names which one it is. */
+function press(spec: ActionSpec, text: string, hook?: string): HTMLButtonElement {
+  const b = action(spec, text);
+  if (hook) b.classList.add(hook);
+  return b;
+}
 
 /** `el('button')` returns HTMLElement; buttons need the real element type. */
 export const btn = (cls: string | null, text?: string): HTMLButtonElement => {
@@ -326,7 +337,7 @@ function paintLoginSheet(): void {
     if (login.url) {
       const url = el('div', 'aurl');
       url.append(el('span', null, login.url));
-      const copy = btn('b sec', 'Copy');
+      const copy = press(LINE, 'Copy', 'login-copy');
       copy.onclick = () => {
         if (!login?.url) return;
         void navigator.clipboard?.writeText(login.url);
@@ -340,7 +351,7 @@ function paintLoginSheet(): void {
     // the one step of this flow that can silently go wrong.
     const code = el('div', 'ucode');
     code.append(el('span', null, login.userCode));
-    const copyCode = btn('b sec', 'Copy');
+    const copyCode = press(LINE, 'Copy', 'login-code-copy');
     copyCode.onclick = () => {
       if (!login?.userCode) return;
       void navigator.clipboard?.writeText(login.userCode);
@@ -350,12 +361,12 @@ function paintLoginSheet(): void {
     if (login.message && phase === 'error') {
       body.append(el('div', 'aerr', login.message));
     }
-    const cancel = btn('b sec', 'Cancel');
+    const cancel = press(LINE, 'Cancel', 'login-cancel');
     cancel.onclick = () => {
       vscode.postMessage({ type: 'cancelLogin' });
       hideAuthScrim();
     };
-    const open = btn('b sec', 'Open browser');
+    const open = press(LINE, 'Open browser', 'login-browser');
     open.onclick = () => {
       if (!login?.url) return;
       vscode.postMessage({ type: 'openLoginUrl', url: login.url });
@@ -369,7 +380,7 @@ function paintLoginSheet(): void {
   } else if (phase === 'error' && !login.url) {
     // Spawn never reached a URL (missing binary). Not a paste.
     if (login.message) body.append(el('div', 'aerr', login.message));
-    const cancel = btn('b sec', 'Cancel');
+    const cancel = press(LINE, 'Cancel', 'login-cancel');
     cancel.onclick = () => {
       vscode.postMessage({ type: 'cancelLogin' });
       hideAuthScrim();
@@ -386,7 +397,7 @@ function paintLoginSheet(): void {
   if (login.url) {
     const url = el('div', 'aurl');
     url.append(el('span', null, login.url));
-    const copy = btn('b sec', 'Copy');
+    const copy = press(LINE, 'Copy', 'login-copy');
     copy.onclick = () => {
       if (!login?.url) return;
       void navigator.clipboard?.writeText(login.url);
@@ -429,19 +440,19 @@ function paintLoginSheet(): void {
       body.append(el('div', 'aerr', login.message));
     }
 
-    const cancel = btn('b sec', 'Cancel');
+    const cancel = press(LINE, 'Cancel', 'login-cancel');
     cancel.onclick = () => {
       vscode.postMessage({ type: 'cancelLogin' });
       hideAuthScrim();
     };
     // Host openExternal only — never restart the login child (that re-opened a
     // second browser). The CLI has already opened once; this is the IDE path.
-    const open = btn('b sec', 'Open browser');
+    const open = press(LINE, 'Open browser', 'login-browser');
     open.onclick = () => {
       if (!login?.url) return;
       vscode.postMessage({ type: 'openLoginUrl', url: login.url });
     };
-    const submit = btn('b pri', phase === 'waiting' ? 'Checking…' : 'Submit');
+    const submit = press(FILL, phase === 'waiting' ? 'Checking…' : 'Submit', 'login-submit');
     submit.disabled = phase === 'waiting';
     submit.onclick = () => {
       const code = input.value.trim();
@@ -457,7 +468,7 @@ function paintLoginSheet(): void {
     foot.append(cancel, open, submit);
     if (phase !== 'waiting') queueMicrotask(() => input.focus());
   } else {
-    const cancel = btn('b sec', 'Cancel');
+    const cancel = press(LINE, 'Cancel', 'login-cancel');
     cancel.onclick = () => {
       vscode.postMessage({ type: 'cancelLogin' });
       hideAuthScrim();
@@ -484,7 +495,7 @@ function paintSignOutSheet(): void {
   }
   if (leaving.phase === 'error') {
     body.append(el('div', 'aerr', leaving.message || 'Sign-out did not finish.'));
-    const close = btn('b sec', 'Close');
+    const close = press(LINE, 'Close', 'signout-close');
     close.onclick = () => hideAuthScrim();
     foot.append(close);
     return;
@@ -524,9 +535,9 @@ function paintSignOutSheet(): void {
   body.append(blast);
   body.append(el('div', 'akeep', 'Other accounts on this machine are unaffected.'));
 
-  const cancel = btn('b sec', 'Cancel');
+  const cancel = press(LINE, 'Cancel', 'signout-cancel');
   cancel.onclick = () => hideAuthScrim();
-  const go = btn('b dgr', `Sign out of ${leaving.name}`);
+  const go = press({ kind: 'line', tone: 'danger' }, `Sign out of ${leaving.name}`, 'signout-go');
   go.onclick = () => {
     signOut = { ...leaving, phase: 'waiting' };
     vscode.postMessage({ type: 'confirmSignOut', brand: leaving.brand });
@@ -546,7 +557,7 @@ export function paintAccountsMenu(m: HTMLElement): void {
   close.onclick = closeMenu;
   head.append(el('strong', null, 'Accounts'), close);
   const body = el('div', 'accounts-body');
-  for (const acct of ui.state.accounts ?? []) body.append(accountRow(acct));
+  for (const acct of ui.state.accounts ?? []) body.append(accountRow(acct, { surface: 'menu' }));
   m.append(head, body);
 }
 
@@ -554,12 +565,24 @@ export function paintAccountsMenu(m: HTMLElement): void {
  * One account, as the popover draws it. `setup` is onboarding's: a signed-in
  * row says Ready rather than offering Sign out, and Sign in goes through the
  * caller, which has a modal to take down before the login sheet can be seen.
+ *
+ * `surface` says where the row is drawn. Only Settings ranks its buttons as
+ * action buttons; the menu's and onboarding's are link-styled row actions.
  */
 export function accountRow(
   acct: AccountView,
-  setup?: { login: (acct: AccountView) => void },
-  beforeAuth?: () => void
+  o: {
+    surface: 'menu' | 'settings' | 'onboarding';
+    setup?: { login: (acct: AccountView) => void };
+    beforeAuth?: () => void;
+  }
 ): HTMLElement {
+  const { setup, beforeAuth } = o;
+  const rowButton = (cls: string, text: string, spec: ActionSpec): HTMLButtonElement => {
+    const b = btn(cls, text);
+    if (o.surface === 'settings') setAction(b, spec);
+    return b;
+  };
   const row = el('div', 'acct');
   const muted = acct.state !== 'signed_in';
   row.append(brandMark(acct.mark, muted));
@@ -585,7 +608,7 @@ export function accountRow(
   if (acct.state === 'signed_in' && setup) {
     row.append(el('span', 'act ready', 'Ready'));
   } else if (acct.state === 'signed_in') {
-    const act = btn('act out', 'Sign out');
+    const act = rowButton('act out', 'Sign out', LINE);
     act.onclick = (e) => {
       e.stopPropagation();
       beforeAuth?.();
@@ -593,7 +616,7 @@ export function accountRow(
     };
     row.append(act);
   } else if (acct.state === 'signed_out') {
-    const act = btn('act in', 'Sign in');
+    const act = rowButton('act in', 'Sign in', FILL);
     act.onclick = (e) => {
       e.stopPropagation();
       beforeAuth?.();
@@ -603,7 +626,7 @@ export function accountRow(
   } else if (acct.state === 'coming_soon') {
     row.append(el('span', 'act soon', 'Soon'));
   } else if (acct.state === 'not_installed') {
-    const install = btn('act in install', 'Install');
+    const install = rowButton('act in install', 'Install', FILL);
     install.onclick = (e) => {
       e.stopPropagation();
       vscode.postMessage({ type: 'installCli', brand: acct.brand });
@@ -611,7 +634,7 @@ export function accountRow(
     const acts = el('span', 'acts');
     acts.append(install);
     if (acct.canSetPath !== false) {
-      const setPath = btn('act path', 'Set path');
+      const setPath = rowButton('act path', 'Set path', LINE);
       setPath.onclick = (e) => {
         e.stopPropagation();
         vscode.postMessage({ type: 'setCliPath', brand: acct.brand });
@@ -696,6 +719,7 @@ export function accountsControl(fill: (btn: HTMLElement) => void): HTMLElement {
   const control = btn(noneIn ? 'lim login' : 'lim');
   control.setAttribute('aria-label', noneIn ? 'Log in' : 'Accounts');
   if (noneIn) {
+    setAction(control, FILL);
     control.textContent = 'Log in';
   } else {
     fill(control);
@@ -723,7 +747,7 @@ export function pipeLoginCta(brand?: string): HTMLElement {
   t.append(el('b', null, `Not signed in to ${acct.name}`));
   t.append(el('span', null, 'Sign in once — credentials are machine-wide and fix every session.'));
   box.append(t);
-  const go = btn('b pri', 'Log in');
+  const go = press(FILL, 'Log in');
   go.onclick = () => startLogin(acct);
   box.append(go);
   return box;

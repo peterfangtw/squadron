@@ -11,7 +11,8 @@
  */
 
 import { el } from './dom';
-import { awaiting } from './kit';
+import type { ActionSpec } from '../ui/action_class';
+import { action, awaiting } from './kit';
 import { createProse, type Prose } from './prose';
 
 /**
@@ -282,8 +283,10 @@ export function sayBox(o: {
   placeholder: string;
   /** The button's words. */
   action: string;
-  /** The button's class, so each surface keeps the weight it already has. */
+  /** The button's hook, naming which button it is. */
   cls: string;
+  /** The button's rank, which `css/action_buttons.ts` paints. */
+  spec: ActionSpec;
   /** Dead until something is typed. */
   needsText: boolean;
   onSend: (text: string) => void;
@@ -299,7 +302,8 @@ export function sayBox(o: {
 }): HTMLElement {
   const wrap = el('div', 'say');
   const value = o.value ?? '';
-  const button = el('button', o.cls, o.action) as HTMLButtonElement;
+  const button = action(o.spec, o.action);
+  button.classList.add(o.cls);
   const box = heldBox({
     ...o.hold,
     cls: 'say-in',
@@ -377,7 +381,8 @@ export function bailBox(o: {
   }
   const open = el('div', 'qbail-open');
   open.append(el('div', 'qbail-cap', o.cap), el('div', 'qbail-why', o.why), sayBox(o.say));
-  const back = el('button', 'qbail-back', o.back) as HTMLButtonElement;
+  const back = action({ kind: 'text', tone: 'none' }, o.back);
+  back.classList.add('qbail-back');
   back.onclick = () => o.onOpen(false);
   awaiting(back, o.say.sent);
   wrap.append(open, back);

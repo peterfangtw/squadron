@@ -40,23 +40,23 @@ export const css = /* css */ `
      so it takes no hover and no button padding — the rule after it is what
      separates it from the things that can be clicked. Tabular figures because
      this repaints every second and proportional digits jitter as they change. */
-  .lim { font-size: var(--av-fs-md); color: var(--av-fg-3); white-space: nowrap;
+  .lim { font-size: var(--av-fs-md); white-space: nowrap;
          font-variant-numeric: tabular-nums; padding: 4px 3px; }
+  .lim:not(.action-fill, .action-line, .action-text) { color: var(--av-fg-3); }
   /* Accounts control: same slot becomes a button (usage or Log in). */
   button.lim {
-    font: inherit; font-size: var(--av-fs-md); color: var(--av-fg-3);
+    font-size: var(--av-fs-md); font-weight: inherit; line-height: inherit;
     white-space: nowrap; font-variant-numeric: tabular-nums;
-    padding: 4px 8px; border-radius: 5px; border: none; background: none;
-    cursor: pointer; display: inline-flex; align-items: center;
+    padding: 4px 8px; border-radius: 5px; display: inline-flex; align-items: center;
   }
-  button.lim:hover, button.lim[aria-expanded="true"] {
+  button.lim:not(.action-fill, .action-line, .action-text) {
+    font-family: inherit; color: var(--av-fg-3); border: none; background: none; cursor: pointer;
+  }
+  button.lim:not(.action-fill, .action-line, .action-text):is(:hover, [aria-expanded="true"]) {
     background: var(--av-hover); color: var(--av-fg-2);
   }
-  button.lim.login {
-    font-weight: 600; color: var(--av-btn-fg); background: var(--av-btn-bg);
-    border: 1px solid var(--av-btn-border); padding: 3px 10px;
-  }
-  button.lim.login:hover { filter: brightness(1.08); background: var(--av-btn-bg); color: var(--av-btn-fg); }
+  /* Log in, when no CLI is signed in: the fill (webview/accounts.ts). */
+  button.lim.login { font-weight: 600; padding: 3px 10px; }
   /* Mark + 5h none · wk 100%. 13px sits in the 24px hit target. */
   button.lim .bmwrap { width: 13px; height: 13px; margin-right: 6px; flex: none; }
   button.lim .bmwrap .bm, button.lim .bmwrap svg { width: 13px; height: 13px; display: block; }
@@ -205,13 +205,18 @@ export const css = /* css */ `
      window count. */
   .acct .act {
     grid-column: 3; grid-row: 1; align-self: start;
-    font: inherit; font-size: var(--av-fs-md); border: none; background: none; cursor: pointer;
-    padding: 3px 6px; border-radius: 4px; color: var(--av-fg-3); white-space: nowrap;
+    font-size: var(--av-fs-md); font-weight: inherit; line-height: inherit;
+    padding: 3px 6px; border-radius: 4px; white-space: nowrap;
     min-height: 24px; min-width: 24px;
   }
-  .acct .act:hover { background: var(--av-hover); color: var(--av-fg); }
-  .acct .act.out:hover { color: var(--av-red); }
-  .acct .act.in { color: var(--av-link); }
+  /* The menu's and onboarding's row actions are link-styled; Settings ranks
+     the same buttons as action buttons (accountRow's surface). */
+  .acct .act:not(.action-fill, .action-line, .action-text) {
+    font-family: inherit; border: none; background: none; cursor: pointer; color: var(--av-fg-3);
+  }
+  .acct .act:not(.action-fill, .action-line, .action-text):hover { background: var(--av-hover); color: var(--av-fg); }
+  .acct .act.out:not(.action-fill, .action-line, .action-text):hover { color: var(--av-red); }
+  .acct .act.in:not(.action-fill, .action-line, .action-text) { color: var(--av-link); }
   .acct .act.soon { cursor: default; opacity: .55; }
   /* A not-installed row has two acts. Bare, both claim column 3 of row 1 and
      sit on top of each other; the wrapper takes the cell instead. */

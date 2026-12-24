@@ -9,7 +9,7 @@
 import { icon } from '../ui/icons';
 import { $, el, q } from './dom';
 import { openCreate, openEdit } from './editor';
-import { morph } from './kit';
+import { action, morph } from './kit';
 import { SEARCH_ABOVE } from './picker';
 import { ui, vscode } from './state';
 import * as bottomDrawer from './bottom_drawer';
@@ -153,7 +153,8 @@ function row(w: SheetRow): HTMLElement {
     r.classList.add('confirming');
     const ask = el('span', 'ask', 'Delete?');
     ask.dataset.key = `ws:${w.id}:ask`;
-    const yes = el('button', 'act fbtn danger', 'Delete');
+    const yes = action({ kind: 'line', tone: 'warn' }, 'Delete');
+    yes.classList.add('act', 'fbtn', 'del-yes');
     yes.dataset.key = `ws:${w.id}:yes`;
     yes.setAttribute('aria-label', `Delete ${w.label}`);
     // Read when pressed, not closed over: this button is keyed too, and survives
@@ -165,7 +166,8 @@ function row(w: SheetRow): HTMLElement {
       say = undefined;
       bottomDrawer.render();
     };
-    const no = el('button', 'act fbtn', 'Cancel');
+    const no = action({ kind: 'line', tone: 'none' }, 'Cancel');
+    no.classList.add('act', 'fbtn', 'del-no');
     no.dataset.key = `ws:${w.id}:no`;
     no.onclick = (e) => {
       e.stopPropagation();
@@ -316,7 +318,7 @@ function paintDetail(w: SheetRow | undefined): void {
  * The foot: the reorder legend.
  *
  * A legend and nothing else, since authoring left for the list. It carried
- * `+ New workflow` at `fbtn faction`, which declares `margin-left: auto` — and
+ * `+ New workflow` as the footer action, which declared `margin-left: auto` — and
  * so does `#bottomdrawer-foot .hint`. Two autos on one flex line split the free space
  * *between* them rather than stacking, so the sheet's only filled control
  * floated in the middle of the strip, anchored to neither edge. Nothing about

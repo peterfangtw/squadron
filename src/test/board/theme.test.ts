@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { THEME_NAMES } from '../../core/theme_names';
-import { panelDocument, panelStylesheet } from '../../ui/document';
+import { panelDocument } from '../../ui/document';
 import { groupView, openPanel, openSettings, stateMessage } from '../harness';
 
 /**
@@ -277,84 +277,6 @@ describe('the presets', () => {
     }
   });
 });
-
-/**
- * A filled button's edge is its fill. Its border is the theme's
- * (`--av-btn-border`: transparent, the host's `button.border`, or a preset
- * whose fill does not separate from its card), never a colour one button
- * picked for itself.
- */
-describe('filled buttons', () => {
-  it('take their border colour from --av-btn-border alone', () => {
-    const offenders: string[] = [];
-    let filled = 0;
-    for (const { selector, decls } of flatRules()) {
-      if (!decls.some((d) => /^background(-color)?\s*:[^;]*--av-btn-bg/.test(d))) continue;
-      filled++;
-      const borders = decls.filter(isBorder);
-      // A state rule may leave the border to its base rule; a base rule may not
-      // inherit one from a sibling class that is not filled.
-      const state = /:(hover|focus|focus-visible|active|disabled)/.test(selector);
-      const own = borders.every((d) => /^[^:]+:\s*(1px solid )?var\(--av-btn-border\)$/.test(d));
-      if (!own || (!state && borders.length === 0)) offenders.push(selector);
-    }
-    assert.ok(filled >= 10, `only ${filled} filled rules found; the scan looks broken`);
-    assert.deepEqual(offenders, []);
-  });
-});
-
-/**
- * An outlined button's neutral edge is `--av-btn-outline`: the theme's text
- * colour at a fixed share, so it cannot collapse into the card or menu under
- * it the way --av-border and --av-menu-border can. A coloured edge (danger,
- * queue, warning) is the button's own word and stays outside this list.
- */
-describe('outlined buttons', () => {
-  const OUTLINED = [
-    '.startup-actions button',
-    '.fbtn',
-    '.wsrow .act.fbtn',
-    '.td-retry',
-    '.history-nav button, #reply-prediction-back',
-    '.sact',
-    '.palways, .pdeny, .pdeny-go',
-    '.qcancel:hover',
-    ':is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec',
-    '#settings .acct .act',
-    '#settings .acct .act.path',
-    '#wfeditor .weback, #wfeditor .wesave, #wfeditor .wedelete'
-  ];
-
-  it('take their neutral border colour from --av-btn-outline', () => {
-    const rules = flatRules();
-    const offenders = OUTLINED.filter((selector) => {
-      const rule = rules.find((r) => r.selector === selector);
-      assert.ok(rule, `no ${selector} rule in the panel stylesheet`);
-      const borders = rule.decls.filter(isBorder);
-      return (
-        borders.length === 0 ||
-        !borders.every((d) => /^[^:]+:\s*(1px solid )?var\(--av-btn-outline\)$/.test(d))
-      );
-    });
-    assert.deepEqual(offenders, []);
-  });
-});
-
-/** Every rule in the panel stylesheet, comments out and whitespace folded. */
-function flatRules(): { selector: string; decls: string[] }[] {
-  const css = panelStylesheet().replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector = '', body = '']) => ({
-    selector: selector.trim().replace(/\s+/g, ' '),
-    decls: body
-      .split(';')
-      .map((d) => d.trim().replace(/\s+/g, ' '))
-      .filter(Boolean)
-  }));
-}
-
-function isBorder(decl: string): boolean {
-  return /^border(-(top|right|bottom|left))?(-color)?\s*:/.test(decl);
-}
 
 describe('shared lifecycle and motion tokens', () => {
   it('declares opacity and pulse period once, outside presets', () => {

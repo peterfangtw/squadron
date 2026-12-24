@@ -13,6 +13,10 @@ describe('toThread', () => {
   const thread = (over: Partial<Session>, reachable = true): ThreadView =>
     toThread(session({ source: 'owned', ...over }), { reachable, exchanges: [] });
 
+  it('leaves the session id to the board’s cards, which are what name a sender', () => {
+    assert.equal('sessionId' in thread({ sessionId: 'sess-a1b2c3d4' }), false);
+  });
+
   it('takes no input for a session nothing here can reach, whatever its status', () => {
     // The rule, at the layer that decides it. Reading is untouched — the turns,
     // the branch, the context — and the reason names the window rather than a

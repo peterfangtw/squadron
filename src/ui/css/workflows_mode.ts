@@ -64,34 +64,26 @@ export const css = /* css */ `
                  font-variant-numeric: tabular-nums; }
   .wsrow .sp { flex: 1 1 auto; }
   .wsrow .act { flex: none; min-width: 24px; min-height: 24px; display: inline-flex;
-                align-items: center; justify-content: center; border: 0; background: none;
-                color: var(--av-fg-3); cursor: pointer; border-radius: 5px;
-                font-size: var(--av-fs-md); opacity: 0; }
-  .wsrow:hover .act, .wsrow:focus-within .act { opacity: 1; }
-  .wsrow .act:hover { color: var(--av-fg); background: var(--av-list-hover); }
+                align-items: center; justify-content: center; border-radius: 5px;
+                font-size: var(--av-fs-md); }
+  .wsrow .act:not(.action-fill, .action-line, .action-text) {
+    border: 0; background: none; color: var(--av-fg-3); cursor: pointer; opacity: 0; }
+  .wsrow:hover .act:not(.action-fill, .action-line, .action-text),
+  .wsrow:focus-within .act:not(.action-fill, .action-line, .action-text) { opacity: 1; }
+  .wsrow .act:not(.action-fill, .action-line, .action-text):hover {
+    color: var(--av-fg); background: var(--av-list-hover); }
   /* The ring is the focus state: this control has no border to move. */
   .wsrow .act.del:is(:hover, :focus-visible) { color: var(--av-warn-border); }
   .wsrow .act.del:focus-visible { background: var(--av-list-hover);
                                   outline: 2px solid var(--av-focus); outline-offset: 1px; }
   /* The delete confirm, asked on the row it is about and in place of that row's
-     three controls. Its buttons carry .act so the hover-reveal selector above
-     does not have to know about them — and then unset the opacity, because a
-     question that only appears under the pointer is not one. */
+     three controls. Its buttons carry .act for the drag guard, and are action
+     buttons, so the hover-reveal above passes them by: a question that only
+     appears under the pointer is not one. */
   .wsrow.confirming { cursor: default; background: var(--av-list-hover); }
   .wsrow.confirming .ask { flex: none; color: var(--av-warn-border);
                            font-size: var(--av-fs-md); }
-  /* The border is restated because .wsrow .act zeroes it and outranks .fbtn —
-     a two-class selector is what puts the edge back on. */
-  .wsrow .act.fbtn { opacity: 1; min-width: 0; font-size: var(--av-fs-md);
-                     color: inherit; padding: 3px 10px;
-                     border: 1px solid var(--av-btn-outline); }
-  .wsrow .act.fbtn.danger { color: var(--av-warn-border);
-                            border-color: var(--av-warn-border); }
-  /* The row under a pending confirm already wears the hover tint, so the plain
-     .act:hover rule would give the buttons no feedback at all. The ring is
-     the one \`.fbtn\` already draws. */
-  .wsrow .act.fbtn:is(:hover, :focus-visible) { background:
-                             color-mix(in srgb, var(--av-menu-fg) 12%, var(--av-menu-bg)); }
+  .wsrow .act.fbtn { min-width: 0; padding: 3px 10px; }
 
   /* The flight. Copies the board's own vocabulary rather than its code:
      .lifted on the source, one absolute drop line moved on pointermove, a body

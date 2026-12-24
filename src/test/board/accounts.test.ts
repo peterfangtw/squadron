@@ -792,7 +792,7 @@ describe('accounts — login and sign-out sheets', () => {
         return input;
       };
       const submit = (): HTMLButtonElement => {
-        const button = p.window.document.querySelector<HTMLButtonElement>('#ascrim .asfoot .pri');
+        const button = p.window.document.querySelector<HTMLButtonElement>('#ascrim .login-submit');
         assert.ok(button);
         return button;
       };
@@ -862,7 +862,7 @@ describe('accounts — login and sign-out sheets', () => {
       'openLoginUrl from Open browser'
     );
     input.value = 'abc.def';
-    root.querySelector<HTMLButtonElement>('.asfoot button.pri')?.click();
+    root.querySelector<HTMLButtonElement>('.login-submit')?.click();
     assert.ok(p.posted.some((m) => m.type === 'submitLoginCode' && m.code === 'abc.def'));
 
     p.push({ type: 'loginProgress', brand: 'claude', phase: 'error', message: 'Invalid code.' });
@@ -902,7 +902,7 @@ describe('accounts — login and sign-out sheets', () => {
     assert.match(scrim.textContent ?? '', /Sign out of Claude/);
     assert.match(scrim.textContent ?? '', /mid-turn work/);
     assert.match(scrim.textContent ?? '', /mid-turn/);
-    scrim.querySelector<HTMLButtonElement>('.asfoot button.dgr')?.click();
+    scrim.querySelector<HTMLButtonElement>('.signout-go')?.click();
     assert.ok(p.posted.some((m) => m.type === 'confirmSignOut' && m.brand === 'claude'));
     assert.equal(scrim.hidden, false, 'stays up while signing out');
     assert.match(scrim.textContent ?? '', /Signing out/);
@@ -1147,7 +1147,7 @@ describe('accounts — login and sign-out sheets', () => {
     assert.match(scrim.textContent ?? '', /Sign out of Grok/);
     assert.match(scrim.textContent ?? '', /grok work/);
     assert.doesNotMatch(scrim.textContent ?? '', /claude work/);
-    scrim.querySelector<HTMLButtonElement>('.asfoot button.dgr')?.click();
+    scrim.querySelector<HTMLButtonElement>('.signout-go')?.click();
     assert.ok(p.posted.some((m) => m.type === 'confirmSignOut' && m.brand === 'grok'));
     assert.match(scrim.textContent ?? '', /Signing out/);
   });
@@ -1165,7 +1165,7 @@ describe('accounts — login and sign-out sheets', () => {
       ?.click();
     const scrim = p.window.document.querySelector<HTMLElement>('#ascrim');
     assert.ok(scrim && !scrim.hidden);
-    scrim.querySelector<HTMLButtonElement>('.asfoot button.dgr')?.click();
+    scrim.querySelector<HTMLButtonElement>('.signout-go')?.click();
     p.push({
       type: 'signOutResult',
       brand: 'claude',
@@ -1240,7 +1240,7 @@ describe('accounts — lock and wait on every live brand', () => {
       act(p, b.name, 'out')?.click();
       const scrim = p.window.document.querySelector<HTMLElement>('#ascrim');
       assert.ok(scrim && !scrim.hidden);
-      scrim.querySelector<HTMLButtonElement>('.asfoot button.dgr')?.click();
+      scrim.querySelector<HTMLButtonElement>('.signout-go')?.click();
       assert.ok(p.posted.some((m) => m.type === 'confirmSignOut' && m.brand === b.brand));
       assert.match(scrim.textContent ?? '', /Signing out/);
       assert.equal(scrim.querySelector('.ax'), null);

@@ -1,6 +1,14 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cardView, groupView, openPanel, openThread, stateMessage, threadView } from '../harness';
+import {
+  cardView,
+  groupView,
+  openLogin,
+  openPanel,
+  openThread,
+  stateMessage,
+  threadView
+} from '../harness';
 
 /** The primitive is exercised through the auth sheet — first caller, same chrome. */
 
@@ -44,17 +52,6 @@ const signedIn = (): AccountView[] => [
   { brand: 'codex', name: 'Codex', mark: 'codex', state: 'coming_soon', detail: 'Coming soon' }
 ];
 
-function openLogin(t: Parameters<typeof openPanel>[0]) {
-  const p = openPanel(t);
-  p.push(stateMessage([groupView()], { accounts: signedOut() }));
-  p.window.document.querySelector<HTMLElement>('#nav .lim')?.click();
-  const claudeIn = [...p.window.document.querySelectorAll<HTMLButtonElement>('button.act.in')].find(
-    (b) => b.closest('.acct')?.textContent?.includes('Claude')
-  );
-  claudeIn?.click();
-  return p;
-}
-
 function escapeOn(p: ReturnType<typeof openPanel>): void {
   p.window.document.dispatchEvent(
     new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
@@ -80,7 +77,8 @@ describe('sheet', () => {
   });
 
   it('is a dialog, named by its title', (t) => {
-    const p = openLogin(t);
+    const p = openPanel(t);
+    openLogin(p, signedOut());
     const sheet = p.window.document.querySelector<HTMLElement>('#ascrim .asheet');
     assert.ok(sheet, 'the login sheet did not open');
     assert.equal(sheet.getAttribute('role'), 'dialog');
@@ -91,7 +89,8 @@ describe('sheet', () => {
   });
 
   it('does not dismiss an in-flight login on Escape, backdrop, or X', (t) => {
-    const p = openLogin(t);
+    const p = openPanel(t);
+    openLogin(p, signedOut());
     const scrim = p.window.document.querySelector<HTMLElement>('#ascrim');
     assert.ok(scrim && !scrim.hidden);
     assert.equal(scrim.querySelector('.ax'), null, 'no X while the child is running');
@@ -107,7 +106,8 @@ describe('sheet', () => {
   });
 
   it('Cancel still ends an in-flight login', (t) => {
-    const p = openLogin(t);
+    const p = openPanel(t);
+    openLogin(p, signedOut());
     const scrim = p.window.document.querySelector<HTMLElement>('#ascrim');
     assert.ok(scrim && !scrim.hidden);
     const cancel = [...scrim.querySelectorAll('button')].find((b) => b.textContent === 'Cancel');
@@ -117,7 +117,8 @@ describe('sheet', () => {
   });
 
   it('Escape and backdrop dismiss a login that failed', (t) => {
-    const p = openLogin(t);
+    const p = openPanel(t);
+    openLogin(p, signedOut());
     p.push({
       type: 'loginProgress',
       brand: 'claude',
@@ -133,7 +134,8 @@ describe('sheet', () => {
   });
 
   it('a backdrop press dismisses a failed login the same way', (t) => {
-    const p = openLogin(t);
+    const p = openPanel(t);
+    openLogin(p, signedOut());
     p.push({
       type: 'loginProgress',
       brand: 'claude',

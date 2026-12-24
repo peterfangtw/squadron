@@ -14,6 +14,7 @@
 
 import { el } from './dom';
 import {
+  action,
   closeMenu,
   dropdownTrigger,
   heldOpen,
@@ -156,7 +157,8 @@ export function picker(spec: PickerSpec): Picker {
       // Clear that only appeared on the next repaint would be a button that lied
       // for as long as the menu stayed open.
       const footRow = el('div', 'ffoot');
-      const clear = el('button', 'fclear fbtn', 'Clear');
+      const clear = action({ kind: 'line', tone: 'none' }, 'Clear');
+      clear.classList.add('fclear', 'fbtn');
       const syncClear = (): void => {
         clear.hidden = value.length === 0 && dir === null;
         // Nothing to clear and no action to offer is an empty rule across the
@@ -272,12 +274,14 @@ export function picker(spec: PickerSpec): Picker {
         // The same button as Clear, at the other end of the same row: both are
         // things to do to the list rather than rows of it, and one shape for both
         // is what keeps New from reading as a workflow named "New workflow…".
-        const action = el('button', 'faction fbtn', footer.label);
-        action.onclick = () => {
+        // The fill, so the one action reads apart from Clear's edge.
+        const act = action({ kind: 'fill', tone: 'none' }, footer.label);
+        act.classList.add('ffoot-act', 'fbtn');
+        act.onclick = () => {
           closeMenu();
           footer.onClick();
         };
-        footRow.append(action);
+        footRow.append(act);
       }
       parts.push(footRow);
 

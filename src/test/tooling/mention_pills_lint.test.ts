@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { repoRoot } from '../helpers';
 import { describe, it } from 'node:test';
 import { ESLint, RuleTester } from 'eslint';
+import * as directives from '../../../scripts/eslint-directives.cjs';
 import * as pills from '../../../scripts/eslint-mention-pills.cjs';
 
 RuleTester.describe = describe;
@@ -21,9 +22,9 @@ new RuleTester().run('mention-pills', pills.rules['mention-pills'], {
   ].map((code) => ({ code, errors: [{ messageId: 'shared' }] }))
 });
 
-new RuleTester({ plugins: { squadron: { rules: pills.rules } } }).run(
-  'mention-exception-reason',
-  pills.rules['mention-exception-reason'],
+new RuleTester({ plugins: { squadron: { rules: { ...pills.rules, ...directives.rules } } } }).run(
+  'exception-reason',
+  directives.rules['exception-reason'],
   {
     valid: [
       '// eslint-disable-next-line squadron/mention-pills -- imported static preview\nvoid 0;'
@@ -60,5 +61,5 @@ it('enforces the mention boundary and named exceptions through the real ESLint c
     '// eslint-disable-next-line\n' + source,
     source + ' // eslint-disable-line'
   ])
-    assert.deepEqual(await run(code), ['squadron/mention-exception-reason'], code);
+    assert.deepEqual(await run(code), ['squadron/exception-reason'], code);
 });

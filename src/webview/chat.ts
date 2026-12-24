@@ -5,6 +5,7 @@
  */
 
 import { $, el, q, swapStamp } from './dom';
+import { action } from './kit';
 import * as layers from './layers';
 import { sameSessionStart } from '../core/model';
 import { chats, clearThreadKeys, input, thread, ui, vscode } from './state';
@@ -398,19 +399,19 @@ function renderDraft(): void {
       el('span', null, draft.startupNote ?? `Starting in ${where}…`)
     );
     const actions = el('div', 'startup-actions');
-    for (const [action, label] of [
+    for (const [verb, label] of [
       ['status', 'Check status'],
       ['cancel', draft.cancelling ? 'Cancelling…' : 'Cancel start']
     ] as const) {
-      const button = el('button', null, label);
-      button.dataset.startup = action;
-      button.toggleAttribute('disabled', action === 'cancel' && draft.cancelling === true);
+      const button = action({ kind: 'line', tone: 'none' }, label);
+      button.dataset.startup = verb;
+      button.toggleAttribute('disabled', verb === 'cancel' && draft.cancelling === true);
       button.onclick = () => {
-        if (action === 'cancel') {
+        if (verb === 'cancel') {
           chats.noteStartup(draft.id, 'Cancelling start. Your message is held.', true);
           renderDraft();
         }
-        vscode.postMessage({ type: 'startup', attemptId: draft.id, action });
+        vscode.postMessage({ type: 'startup', attemptId: draft.id, action: verb });
       };
       actions.append(button);
     }
@@ -535,12 +536,10 @@ export function renderThread(t: ThreadView | undefined): void {
       make: () => {
         const nav = el('nav', 'history-nav');
         nav.setAttribute('aria-label', 'Conversation history');
-        const control = el(
-          'button',
-          null,
+        const control = action(
+          { kind: 'line', tone: 'none' },
           t.fullHistory ? 'Back to recent chat' : 'Browse full chat history'
-        ) as HTMLButtonElement;
-        control.type = 'button';
+        );
         control.dataset.history = t.fullHistory ? 'recent' : 'browse';
         control.onclick = () => {
           const request = chats.historyRequest(!t.fullHistory);
@@ -575,6 +574,8 @@ export function renderThread(t: ThreadView | undefined): void {
   const grew = scroll.beforePaint(t);
   // Read before the morph removes them; moved once the scroll has settled.
   const leaving = landing.measure(thread, '.outbox .turn.queued', '.outbox .qbar');
+  const flying = landing.moving();
+  const standing = (leaving || flying) && scroll.following() ? landing.stand(thread) : undefined;
   const retiring = landing.pending(thread);
   const moved = rows.length ? turns.paint(rows) : false;
   if (!rows.length) notice('No conversation found for this session.');
@@ -620,8 +621,9 @@ export function renderThread(t: ThreadView | undefined): void {
   // Finish after changes to composer height. `chat_scroll.ts` observes
   // anything that arrives later.
   scroll.finishPaint(grew);
-  landing.settle();
-  landing.land(thread, leaving);
+  landing.settle(thread);
+  const landed = landing.land(thread, leaving);
+  if (standing && (flying || landed)) landing.slide(thread, standing);
   landing.brighten(thread, retiring);
   if (starting) extendHead(head);
 }

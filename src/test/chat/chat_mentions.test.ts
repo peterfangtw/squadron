@@ -28,6 +28,7 @@ import {
   stateMessage,
   threadView,
   typeIn,
+  workflowView,
   type Panel
 } from '../harness';
 
@@ -248,6 +249,41 @@ describe('@ across kinds', () => {
     assert.equal(menu(p)?.querySelector('.mnfoot'), null);
     type(p, '@skill:');
     assert.ok(menu(p)?.querySelector('.mnfoot'));
+  });
+});
+
+describe('@ a workflow', () => {
+  const REF = 'the "Do Stuff" workflow (--workflow-id do-stuff)';
+  const doStuff = workflowView({ id: 'do-stuff', label: 'Do Stuff' });
+  const withWorkflow = (t: TestContext, exchanges: ExchangeView[] = []): Panel => {
+    const p = open(t);
+    p.push(
+      stateMessage([groupView({ sessions: cards() })], {
+        workflows: [doStuff],
+        thread: threadView({ pid: ME, skills: ['ponytail'], exchanges })
+      })
+    );
+    return p;
+  };
+
+  it('lands a pill and sends the reference, applying nothing to the message', (t) => {
+    const p = withWorkflow(t);
+    type(p, '@do');
+    assert.deepEqual(lines(p), ['# Workflows', 'Do Stuff']);
+    key(p, 'Enter');
+    assert.deepEqual(pills(p), ['pchip workflow:@Do Stuff']);
+    enter(p);
+    assert.equal(sent(p), REF);
+    assert.equal((p.posted.at(-1) as { workflowId?: string }).workflowId, undefined);
+  });
+
+  it('paints the sent reference as the same pill, in neutral grey with the mark', (t) => {
+    const text = `use ${REF} here`;
+    const p = withWorkflow(t, [{ role: 'user', text, blocks: [{ prose: text }] }]);
+    const pill = p.window.document.querySelector<HTMLElement>('#thread .sref.workflow');
+    assert.equal(pill?.textContent, '@Do Stuff');
+    const style = p.window.getComputedStyle(pill);
+    assert.match(style.getPropertyValue('background'), /var\(--av-fg-2\)/);
   });
 });
 

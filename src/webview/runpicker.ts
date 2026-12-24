@@ -20,7 +20,7 @@ import * as serverSheet from '../ui/server_sheet';
 import { rowKey, srvKey, STOP_WAIT_MS, stopListener, stopMark, stopRecord } from './board_servers';
 import { findCard } from './board_card';
 import { $, el, q } from './dom';
-import { morph } from './kit';
+import { action, morph } from './kit';
 import * as layers from './layers';
 import { chats, ui, vscode } from './state';
 
@@ -406,8 +406,12 @@ function launchedAt(key: string): number | undefined {
   return pressed !== undefined && Date.now() - pressed < LAUNCH_WAIT_MS ? pressed : undefined;
 }
 
+const LINE = { kind: 'line', tone: 'none' } as const;
+const FILL = { kind: 'fill', tone: 'none' } as const;
+
 function stopButton(live: ServerRowView, name: string): HTMLElement {
-  const stop = el('button', 'sact', 'Stop');
+  const stop = action(LINE, 'Stop');
+  stop.classList.add('sact');
   stop.dataset.key = 'stop:' + rowKey(live);
   stop.dataset.stopKey = rowKey(live);
   stop.dataset.status = live.status ?? '';
@@ -433,7 +437,8 @@ function stopButton(live: ServerRowView, name: string): HTMLElement {
 function runButton(start: RunStart, row: serverSheet.StartRow): HTMLElement | undefined {
   const key = row.key;
   if (launchedAt(key) !== undefined) {
-    const wait = el('button', 'sact', 'Starting…');
+    const wait = action(LINE, 'Starting…');
+    wait.classList.add('sact');
     wait.dataset.key = 'wait:' + key;
     wait.toggleAttribute('disabled', true);
     return wait;
@@ -443,7 +448,11 @@ function runButton(start: RunStart, row: serverSheet.StartRow): HTMLElement | un
   const refused = refusalOf(start) !== undefined;
   if (!start.portless && port === undefined && !refused) return undefined;
   const armed = key === expanded;
-  const button = el('button', armed ? 'sact go' : 'sact', armed && port ? `Run :${port}` : 'Run');
+  // The fill only on the row whose port is being chosen: several filled
+  // buttons on one sheet would each claim to be the next step.
+  const button = action(armed ? FILL : LINE, armed && port ? `Run :${port}` : 'Run');
+  button.classList.add('sact');
+  button.classList.toggle('chosen', armed);
   button.dataset.key = 'run:' + key;
   button.dataset.sheet = 'run';
   button.dataset.start = key;

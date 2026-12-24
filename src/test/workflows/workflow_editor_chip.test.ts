@@ -1,8 +1,8 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { openPanel, stateMessage, workflowView, type Panel } from '../harness';
+import { openPanel, stateMessage, workflowView, type Panel, editWorkflow } from '../harness';
 import { LANE_MODELS, openReview, review } from './workflow_review';
-import { board, editWorkflow, doc, save } from './workflow_editor_helpers';
+import { board, doc, save } from './workflow_editor_helpers';
 
 function chip(p: Panel, id: string, effort = false): HTMLElement | null {
   const node = p.window.document.querySelector<HTMLElement>(`#wfeditor .wcnode[data-node="${id}"]`);

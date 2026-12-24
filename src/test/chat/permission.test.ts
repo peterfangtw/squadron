@@ -72,8 +72,15 @@ describe('the requests an owned session is blocked on', () => {
     const p = openThread(t, threadView({ pending: [permissionRequest()] }));
     const dlg = dialogs(p)[0] as HTMLElement;
     assert.equal(dlg.querySelector('.say-in'), null, 'no box before anyone means to refuse');
+    const expanded = (): string | null | undefined =>
+      button(dialogs(p)[0] as HTMLElement, '.pdeny')?.getAttribute('aria-expanded');
+    assert.equal(expanded(), 'false');
     button(dlg, '.pdeny')?.click();
     assert.deepEqual(responses(p), [], 'the row’s button opens the reason, it does not decide');
+    assert.equal(expanded(), 'true', 'locked in while the reason is open');
+    button(dialogs(p)[0] as HTMLElement, '.pdeny')?.click();
+    assert.equal(expanded(), 'false', 'and back at rest once it shuts');
+    button(dialogs(p)[0] as HTMLElement, '.pdeny')?.click();
     button(dialogs(p)[0] as HTMLElement, '.pdeny-go')?.click();
     assert.deepEqual(responses(p), [
       { type: 'respond', pid: 101, requestId: 'req-1', decision: { allow: false } }
@@ -85,6 +92,11 @@ describe('the requests an owned session is blocked on', () => {
     const dlg = dialogs(p)[0] as HTMLElement;
     assert.equal(dlg.querySelector('.say-in'), null);
     assert.equal(button(dlg, '.pdeny-go'), null);
+    assert.equal(
+      button(dlg, '.pdeny')?.hasAttribute('aria-expanded'),
+      false,
+      'it opens nothing, so it claims no state'
+    );
     button(dlg, '.pdeny')?.click();
     assert.deepEqual(responses(p), [
       { type: 'respond', pid: 101, requestId: 'req-1', decision: { allow: false } }

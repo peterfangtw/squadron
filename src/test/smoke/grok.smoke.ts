@@ -316,7 +316,8 @@ section('Grok from the draft’s own pick, in the real IDE', () => {
     // a few milliseconds and Playwright would sample either side of it.
     await send('slow, and this one was held');
     const outbox = panel().locator('#thread .outbox');
-    await outbox.waitFor({ timeout: 30_000 });
+    // The host's row, not the echo: an interrupt must not overtake the send.
+    await outbox.locator('[data-outbox-id]').waitFor({ timeout: 30_000 });
 
     const thread = panel().locator('#thread');
     await thread.evaluate((node) => {
@@ -387,7 +388,8 @@ section('Grok from the draft’s own pick, in the real IDE', () => {
     await grokCard().and(panel().locator('.busy')).waitFor({ timeout: 30_000 });
     await send('slow, and this one goes now');
     const outbox = panel().locator('#thread .outbox');
-    await outbox.waitFor({ timeout: 30_000 });
+    // The host's row, not the echo: an interrupt must not overtake the send.
+    await outbox.locator('[data-outbox-id]').waitFor({ timeout: 30_000 });
 
     const thread = panel().locator('#thread');
     const offset = await thread.evaluate((node) => {
@@ -444,7 +446,7 @@ section('Grok from the draft’s own pick, in the real IDE', () => {
 
   /**
    * **A sent turn's words stand where they were typed.** The send's flight
-   * only translates a copy of the turn's first block from the box's, so any
+   * only translates a copy of the turn's words from the box's, so any
    * edge the two columns do not share is drift on screen: the left one moves
    * the words sideways, the right one re-wraps them at take-off, and so does
    * white space wrapped another way. Measured with the host's theme: its
@@ -530,11 +532,13 @@ section('Grok from the draft’s own pick, in the real IDE', () => {
     await grokCard().and(panel().locator('.busy')).waitFor({ timeout: 30_000 });
 
     // Claim 2: staged mid-wake, and nothing is clicked after this line. The
-    // settled record row (`:not(.sending)`) is the proof it reached the wire
+    // settled record row (`:not(.sending, .queued)`) is the proof it reached the wire
     // and came back — the echo alone would only prove it was drawn.
     await send('and this went out by itself');
     const sent = panel()
-      .locator('#thread .turn.user:not(.sending)', { hasText: 'and this went out by itself' })
+      .locator('#thread .turn.user:not(.sending, .queued)', {
+        hasText: 'and this went out by itself'
+      })
       .last();
     await sent.waitFor({ timeout: 30_000 });
     assert.match((await sent.locator('.body').textContent()) ?? '', /and this went out by itself/);

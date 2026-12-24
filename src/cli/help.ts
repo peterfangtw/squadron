@@ -419,14 +419,14 @@ const STEP_GUIDES = {
     ],
     result: 'Confirms that the workflow is armed. Call next to receive its first instruction.',
     rules: [
-      'Use start when next says no run exists here.',
+      'Use start when next says no run exists here, or when the run here is complete and has no lanes.',
       'Force replaces the existing run and discards its cursor. The record has no history to restore.',
       'Use lane, anchor-session-id and opened only exactly as your supplied brief states.'
     ],
     recovery: [
       'For an unknown workflow, check its ID. Do not substitute a filename.',
       'For unknown caller identity, supply caller-session-id with the sessionId from squadron-list.',
-      'An existing run requires an explicit decision to replace it. Do not use force merely to repeat start.'
+      'An unfinished run, or one with lanes, needs force. Ask the user first: another session may still be working in it. Do not use force merely to repeat start.'
     ],
     exits: {
       0: 'Armed the run.',

@@ -6,6 +6,7 @@ import { openTicketDetail } from './ticket_details';
 import { $, dot, el } from './dom';
 import { ui, vscode } from './state';
 import {
+  action,
   closeMenu,
   heldOpen,
   iconButton,
@@ -18,6 +19,8 @@ import {
 import { Picker, picker, SortDir } from './picker';
 import { linearMark, githubMark } from './mcp_marks';
 import * as ticketToken from '../core/ticket_token';
+
+const FILL = { kind: 'fill', tone: 'none' } as const;
 
 const sourceMarks: Record<TicketSourceMarkId, () => HTMLElement> = {
   linear: linearMark,
@@ -573,7 +576,8 @@ export function renderTickets(): void {
     warning.setAttribute('role', 'status');
     warning.append(el('div', null, accessWarning));
     if (presentation?.reconfigureLabel) {
-      const recovery = el('button', 'tkconnect', 'Update credentials');
+      const recovery = action(FILL, 'Update credentials');
+      recovery.classList.add('tkconnect');
       recovery.dataset.act = 'connect';
       recovery.dataset.provider = source.sourceId;
       warning.append(recovery);
@@ -592,11 +596,11 @@ export function renderTickets(): void {
       )
     );
     if (source?.error) banner.append(el('div', null, source.error));
-    const recovery = el(
-      'button',
-      'tkconnect',
+    const recovery = action(
+      FILL,
       source?.failure === 'credentials' ? 'Update credentials' : 'Retry'
     );
+    recovery.classList.add('tkconnect');
     recovery.dataset.act = source?.failure === 'credentials' ? 'connect' : 'retryTickets';
     recovery.dataset.provider = source.sourceId;
     recovery.toggleAttribute(
@@ -636,7 +640,10 @@ export function renderTickets(): void {
       // about the source, with nothing to undo.
       const filter = currentFilter();
       if (filter.states.length || filter.priorities.length) {
-        const clear = el('button', 'tkclear', 'Clear status and priority');
+        // Outlined, not the fill: this is a correction, and a second filled
+        // button would cost the one place in this tab that has earned one.
+        const clear = action({ kind: 'line', tone: 'none' }, 'Clear status and priority');
+        clear.classList.add('tkclear');
         clear.dataset.act = 'clearFilter';
         clear.dataset.key = 'clearFilter';
         none.append(clear);

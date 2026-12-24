@@ -131,7 +131,7 @@ describe('the composer’s workflow mention', () => {
     // The one thing the sheet refuses to do (S8), which is why New is here.
     const p = openThread(t, threadView({ status: 'idle' }));
     p.window.document.querySelector<HTMLElement>('#wattach .fpill')?.click();
-    const foot = p.window.document.querySelector<HTMLElement>('#wattach .fmenu .faction');
+    const foot = p.window.document.querySelector<HTMLElement>('#wattach .fmenu .ffoot-act');
     assert.match(foot?.textContent ?? '', /New workflow/);
     foot?.click();
     assert.equal(p.window.document.getElementById('wfeditor')?.hidden, false, 'New drew no editor');

@@ -297,7 +297,7 @@ section('mcp servers (smoke)', () => {
     assert.match(shown, /mcp\.smoke\.test\/authorize/);
     assert.ok(!shown.includes(String.fromCharCode(27)), 'no ESC reached the reader');
     assert.ok(!shown.includes(String.fromCharCode(7)), 'no BEL reached the reader');
-    await sheet().locator('.mcpurl .b.pri').waitFor({ state: 'visible', timeout: 5_000 });
+    await sheet().locator('.mcpurl .mcp-open').waitFor({ state: 'visible', timeout: 5_000 });
   });
 
   step('refuses a stale Disconnect without cancelling another login', async () => {

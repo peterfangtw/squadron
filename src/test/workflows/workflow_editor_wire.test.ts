@@ -1,12 +1,17 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { openPanel, proseRoot, stateMessage, workflowView } from '../harness';
+import {
+  openPanel,
+  proseRoot,
+  stateMessage,
+  workflowView,
+  openEditShip,
+  editWorkflow
+} from '../harness';
 import { LANE_MODELS, openReview, review } from './workflow_review';
 import {
   board,
   ship,
-  openEditShip,
-  editWorkflow,
   escOn,
   interrupts,
   editBehindBusy,

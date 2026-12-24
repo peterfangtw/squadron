@@ -82,7 +82,7 @@ export const css = /* css */ `
   #cscrim .ashead b { overflow-wrap: anywhere; }
   #cscrim .asbody { overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
   #cscrim .asfoot { flex-wrap: wrap; }
-  #cscrim button:focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }
+  #cscrim button:not(.action-fill, .action-line, .action-text):focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }
   /* Onboarding (webview/onboarding.ts; design: docs/mockups/onboarding.html).
      520px, the wide sheet's width, so a screenshot is worth showing. Every
      size below is a --av-fs-* step. */
@@ -142,7 +142,6 @@ export const css = /* css */ `
     display: flex; align-items: flex-start; gap: 8px; padding: 8px 0;
     cursor: pointer; font-size: var(--av-fs-md);
   }
-  #onboarding .b:disabled { opacity: .45; cursor: default; }
 
   /* The checkbox. A native one is the OS's to draw and the theme cannot reach
      inside it — the reason css/tickets.ts gives for the switch. Still a real
@@ -402,31 +401,17 @@ export const css = /* css */ `
     margin-top: 9px; font-size: var(--av-fs-sm); color: var(--av-fg-3);
   }
 
-  /* The three button ranks, and every one of them is written under its parent.
-     They were \`.b.pri\`, \`.b.sec\`, \`.b.dgr\` at the top level: a one-letter
-     class declared unscoped in the middle of a twelve-file cascade, which any
-     later \`.b\`-anything would have taken silently. The parents below are
-     the whole of where a \`.b\` is built (webview/accounts.ts — .asfoot, .aurl,
-     .ucode, .login-cta; webview/settings.ts — .settings-tour, .settings-report),
-     so :is() costs
-     one selector and closes it. **Build a \`.b\` under another parent and name it here**, or it paints
-     as a bare UA button — which is how .ucode's Copy first shipped.
-
-     Scoping rather than renaming: the class is written in four places in
-     accounts.ts, and the hazard is the *top level*, not the two letters. */
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b {
-    font: inherit; font-size: var(--av-fs-md); cursor: pointer; min-height: 24px;
-    padding: 4px 11px; border-radius: 5px; border: 1px solid transparent;
-    background: none; color: inherit;
+  /* Layout for the action buttons these sheets build (webview/accounts.ts —
+     .asfoot, .aurl, .ucode, .login-cta; webview/settings.ts — .settings-tour,
+     .settings-report; mcp_sheet.ts, remote_sheet.ts, onboarding.ts and
+     confirm_modal.ts through sheet.ts's .asfoot). Paint is css/action_buttons.ts.
+     line-height: inherit is what the font: inherit these had set, so no
+     button's height moves. */
+  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) :is(.action-fill, .action-line, .action-text) {
+    font-size: var(--av-fs-md); line-height: inherit; min-height: 24px;
+    padding: 4px 11px; border-radius: 5px;
   }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.pri {
-    background: var(--av-btn-bg); color: var(--av-btn-fg); font-weight: 500;
-    border-color: var(--av-btn-border);
-  }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec { border-color: var(--av-btn-outline); }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.sec:hover { background: var(--av-hover); }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.dgr { border-color: #f4585b55; color: var(--av-red); }
-  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .b.dgr:hover { background: #f4585b1a; }
+  :is(.asfoot, .aurl, .ucode, .login-cta, .settings-tour, .settings-report) .action-fill { font-weight: 500; }
 
   /* Dock login CTA (pipe session, signed out). */
   .login-cta {

@@ -38,6 +38,11 @@ export const css = /* css */ `
        readable under a dialog, whose session is one of several still running. */
     --sheet-blur: blur(4px);
 
+    /* The workflow glyph as a mask, so a workflow pill, chip and menu row paint
+       it in their own colour. Written out because the token pages read these
+       files as text; icons.test.ts holds it to ui/icons.ts. */
+    --workflow-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h6v6H3zM15 15h6v6h-6zM6 9v6q0 3 3 3h6M9 6h6q3 0 3 3v6'/%3E%3C/svg%3E");
+
     --av-bg: var(--vscode-editor-background);
     --av-card: var(--vscode-editorWidget-background);
     --av-border: var(--vscode-panel-border);

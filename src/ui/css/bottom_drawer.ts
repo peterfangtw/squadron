@@ -334,8 +334,6 @@ export const css = /* css */ `
   #bottomdrawer.remote .field .v.set { color: var(--av-fg); }
   #bottomdrawer.remote .field .acts { display: flex; gap: 6px; }
   #bottomdrawer.remote .field .fbtn { padding: 1px 8px; }
-  #bottomdrawer.remote .fbtn[aria-disabled="true"] { opacity: .55; cursor: default; }
-  #bottomdrawer.remote .fbtn.danger { color: var(--av-warn-border); border-color: var(--av-warn-border); }
   #bottomdrawer.remote .remote-id .k { font-family: var(--vscode-editor-font-family, monospace); }
   #bottomdrawer.remote .remote-forget { display: flex; justify-content: flex-end; gap: 6px; }
   #bottomdrawer.remote .remote-forget .ask { color: var(--av-warn-border); margin-right: auto; }
@@ -422,7 +420,7 @@ export const css = /* css */ `
   .routine-enable .txt { display: none; }
   .routine-enable:disabled { cursor: default; opacity: .4; }
   .routine-row-actions { grid-column: 2; grid-row: 1; position: relative; display: flex; gap: 2px; }
-  .routine-row.sel .act { opacity: 1; }
+  .routine-row.sel .act:not(.action-fill, .action-line, .action-text) { opacity: 1; }
   .routine-delete { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
   .routine-editor { display: flex; flex-direction: column; gap: 12px; padding: 4px 6px 12px; min-width: 0; overflow-wrap: anywhere; }
   .routine-editor input { min-height: 28px; min-width: 0; box-sizing: border-box;
@@ -443,8 +441,14 @@ export const css = /* css */ `
   .routine-actions { justify-content: space-between; border-top: 1px solid var(--av-border); padding-top: 12px; }
   .routine-actions button, .routine-error button { min-height: 28px; white-space: nowrap; }
   .routine-edit { width: 78px; justify-content: center; }
-  .routine-edit[data-result="saved"] { color: var(--av-green); border-color: currentColor; }
-  .routine-edit[data-result="failed"] { color: var(--av-red); border-color: currentColor; }
+  /* :disabled lifts each to (0,3,0), past the sheet's disabled (0,2,0), which
+     comes later and would otherwise dim the result to .4. */
+  .routine-edit[data-result="saved"]:disabled {
+    /* action-exception cascade: a save's result, held disabled for its 1.5 s, reads in full and in its colour */
+    color: var(--av-green); border-color: currentColor; opacity: 1; cursor: default; }
+  .routine-edit[data-result="failed"]:disabled {
+    /* action-exception cascade: a save's result, held disabled for its 1.5 s, reads in full and in its colour */
+    color: var(--av-red); border-color: currentColor; opacity: 1; cursor: default; }
   @media (prefers-reduced-motion: no-preference) {
     .routine-edit { transition: color 140ms ease-out, border-color 140ms ease-out; }
   }

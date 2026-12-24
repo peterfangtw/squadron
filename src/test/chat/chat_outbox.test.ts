@@ -9,7 +9,9 @@ import {
   openThread,
   stateMessage,
   threadView,
-  type Panel
+  type Panel,
+  enter,
+  importComposer
 } from '../harness';
 
 describe('the outbox', () => {
@@ -230,7 +232,7 @@ describe('the outbox', () => {
     );
     const turn = p.window.document.querySelector('#thread .turn.user.peer.sending');
     assert.equal(turn?.querySelector('.body')?.textContent, 'take this one');
-    assert.equal(turn?.querySelector('.who .attr')?.textContent, 'sess-abc');
+    assert.equal(turn?.querySelector('.who .attr')?.textContent, 'session abcdef01');
   });
 
   it('draws each message of a merged delivery as its own sending row, under its author', (t) => {
@@ -301,7 +303,7 @@ describe('the outbox', () => {
 
     const peer = p.window.document.querySelector('#thread .turn.queued');
     assert.match(peer?.querySelector('.who')?.textContent ?? '', /^peer/);
-    assert.equal(peer?.querySelector('.attr')?.textContent, 'sess-abc');
+    assert.equal(peer?.querySelector('.attr')?.textContent, 'session abcdef01');
     assert.equal(peer?.querySelector('.body')?.textContent, 'take this one');
   });
 });
@@ -473,14 +475,15 @@ describe('a held message landing in the thread', () => {
 
   /** jsdom has no WAAPI and lays nothing out: record each call, and stand
    *  every held row 300px below where the turns land. */
-  function motion(p: Panel): { node: Element; frames: Keyframe[] }[] {
-    const calls: { node: Element; frames: Keyframe[] }[] = [];
+  type Call = { node: Element; frames: Keyframe[]; timing: KeyframeAnimationOptions };
+  function motion(p: Panel): Call[] {
+    const calls: Call[] = [];
     const proto = p.window.Element.prototype as unknown as {
-      animate: (frames: Keyframe[]) => Partial<Animation>;
+      animate: (frames: Keyframe[], timing: KeyframeAnimationOptions) => Partial<Animation>;
       getBoundingClientRect: () => DOMRect;
     };
-    proto.animate = function (this: Element, frames: Keyframe[]) {
-      calls.push({ node: this, frames });
+    proto.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+      calls.push({ node: this, frames, timing });
       return { onfinish: null, oncancel: null };
     };
     proto.getBoundingClientRect = function (this: Element) {
@@ -515,9 +518,9 @@ describe('a held message landing in the thread', () => {
       String(frames[0]?.transform ?? '').includes('300px')
     );
     // The words move, not the whole turn; the tag over them travels too.
-    const words = shifted.filter(({ node }) => node.closest('.body'));
+    const words = shifted.filter(({ node }) => node.matches('.flier'));
     assert.deepEqual(
-      words.map(({ node }) => node.closest('.turn')?.querySelector('.body')?.textContent),
+      words.map(({ node }) => node.textContent),
       ['one', 'two'],
       'each row lands on its own turn, in order'
     );
@@ -526,6 +529,74 @@ describe('a held message landing in the thread', () => {
     assert.ok(p.window.document.querySelector('#threadwrap > .qghost'), 'the bar fades in place');
     assert.equal(thread.querySelector('.qghost'), null, 'a ghost inside #thread shifts its keys');
     assert.equal(thread.querySelector('.outbox'), null);
+  });
+
+  it('moves every paragraph of every row together', (t) => {
+    const two = [
+      { id: 'a', text: 'one\n\nmore' },
+      { id: 'b', text: 'two' }
+    ];
+    const p = openThread(t, threadView({ status: 'busy', queued: two }));
+    const calls = motion(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          status: 'busy',
+          queued: [],
+          exchanges: [said('one\n\nmore'), said('two')]
+        })
+      })
+    );
+    const words = calls.filter(
+      ({ node, frames }) => node.matches('.flier') && frames[0]?.transform
+    );
+    assert.deepEqual(
+      words.map(({ node }) => [...node.querySelectorAll('p')].map((part) => part.textContent)),
+      [['one', 'more'], ['two']]
+    );
+    assert.equal(new Set(words.map(({ frames }) => frames[0]?.transform)).size, 1);
+    assert.deepEqual(
+      words.map(({ timing }) => timing.delay ?? 0),
+      [0, 0],
+      'the rows left one after another'
+    );
+  });
+
+  it('stays with a drained row the transcript replaces on the way', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }] }));
+    motion(p);
+    const doc = p.window.document;
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', queued: [], sending: [{ id: 'a', text: 'one' }] })
+      })
+    );
+    const flier = doc.querySelector('.flier');
+    assert.ok(flier, 'the row did not fly');
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', queued: [], exchanges: [said('one')] })
+      })
+    );
+    assert.equal(doc.querySelector('.flier'), flier, 'the words jumped to the end');
+  });
+
+  it('drops an armed Send now with the last row the host held', (t) => {
+    const p = openThread(t, threadView({ status: 'busy', queued: [{ id: 'a', text: 'one' }] }));
+    const doc = p.window.document;
+    [...doc.querySelectorAll<HTMLElement>('.qbar .qact')]
+      .find((button) => button.textContent === 'Send now')
+      ?.click();
+    assert.ok(doc.querySelector('.qbar.conf'));
+    importComposer(p, 'two');
+    enter(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', queued: [], exchanges: [said('one')] })
+      })
+    );
+    assert.ok(doc.querySelector('.outbox [data-operation-id]'));
+    assert.equal(doc.querySelector('.qbar.conf'), null, 'asked about a row nobody holds');
   });
 
   it('moves nothing when no held row left', (t) => {

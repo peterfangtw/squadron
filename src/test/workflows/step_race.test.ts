@@ -93,10 +93,11 @@ fs.readFile = function(file, ...args) {
 /** Pause at the actual read boundary, then let the original CLI finish. */
 async function raced(
   fixture: Awaited<ReturnType<typeof stage>>,
-  between: () => Promise<void>
+  between: () => Promise<void>,
+  verb: readonly string[] = ['next']
 ): Promise<Run> {
   const { home, ready, release, env } = fixture;
-  const child = execFile(process.execPath, [CLI, 'next', '--caller-session-id', SESSION], {
+  const child = execFile(process.execPath, [CLI, ...verb, '--caller-session-id', SESSION], {
     env: { ...process.env, ...homeEnv(home), ...env },
     timeout: 10000
   });
@@ -204,6 +205,54 @@ describe('squadron-step against a record that moves under it', () => {
         ['pending', 'pending'],
         "the older run's step landed on the newer run"
       );
+    }
+  );
+
+  const START = ['start', '--workflow-id', 'ship'];
+  const finished = {
+    ...seeded('ship'),
+    armedAt: 1_000,
+    steps: [
+      { id: 'plan', label: 'Plan', status: 'completed' },
+      { id: 'build', label: 'Build', status: 'completed' }
+    ]
+  };
+
+  it('starts over a finished run without --force', { timeout: 30_000 }, async (t) => {
+    const fixture = await stage();
+    t.after(() =>
+      fs.rm(fixture.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+    );
+    await writeJson(fixture.progress, finished);
+    const run = await raced(fixture, () => Promise.resolve(), START);
+
+    assert.equal(run.code, 0, run.stderr);
+    const after = JSON.parse(await fs.readFile(fixture.progress, 'utf8')) as {
+      steps: { status: string }[];
+    };
+    assert.deepEqual(
+      after.steps.map((s) => s.status),
+      ['pending', 'pending']
+    );
+  });
+
+  it(
+    'keeps a run armed after start read a finished one, and refuses',
+    { timeout: 30_000 },
+    async (t) => {
+      const fixture = await stage();
+      t.after(() =>
+        fs.rm(fixture.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+      );
+      await writeJson(fixture.progress, finished);
+      const run = await raced(fixture, () => writeJson(fixture.progress, seeded('other')), START);
+
+      assert.equal(run.code, 2, `expected a refusal, got ${run.code}: ${run.stderr}`);
+      assert.match(run.stderr, /other/);
+      const after = JSON.parse(await fs.readFile(fixture.progress, 'utf8')) as {
+        workflowId: string;
+      };
+      assert.equal(after.workflowId, 'other');
     }
   );
 });

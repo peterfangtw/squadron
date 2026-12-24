@@ -70,6 +70,124 @@ boot.section('composer dropdown borders, in the real IDE', () => {
     await boot.ctx.page.keyboard.press('Escape');
   });
 
+  // jsdom keeps no specificity, so whether a surface rule outranks the action
+  // sheet on a rendered button is only settled by the host's own cascade.
+  boot.step('paints #send from the action sheet, as a bare fill would be', async () => {
+    const paint = await boot
+      .panel()
+      .locator('#send')
+      .evaluate((send) => {
+        const keys = [
+          'backgroundColor',
+          'color',
+          'borderTopColor',
+          'borderTopStyle',
+          'borderTopWidth',
+          'filter',
+          'opacity',
+          'cursor'
+        ] as const;
+        const read = (node: Element): Record<string, string> => {
+          const css = getComputedStyle(node);
+          return Object.fromEntries(keys.map((key) => [key, css[key]]));
+        };
+        // A bare fill beside it, in the same state, inherits the same ground.
+        const probe = document.createElement('button');
+        probe.className = 'action-fill';
+        probe.disabled = (send as HTMLButtonElement).disabled;
+        send.after(probe);
+        const token = document.createElement('span');
+        token.style.backgroundColor = 'var(--av-btn-bg)';
+        probe.after(token);
+        const result = {
+          classes: send.getAttribute('class') ?? '',
+          send: read(send),
+          probe: read(probe),
+          token: getComputedStyle(token).backgroundColor
+        };
+        probe.remove();
+        token.remove();
+        return result;
+      });
+    assert.match(paint.classes, /\baction-fill\b/);
+    assert.deepEqual(paint.send, paint.probe);
+    assert.equal(paint.send['backgroundColor'], paint.token);
+  });
+
+  // jsdom matches neither :hover nor :focus-visible, and lays nothing out, so
+  // the layer, the inset ring and the unchanged box are only measurable here.
+  boot.step('hovers #send by a layer and focuses it inset, in the same box', async () => {
+    const send = boot.panel().locator('#send');
+    await kit.composer().pressSequentially('x');
+    await boot.panel().locator('#send:not(:disabled)').waitFor();
+    const read = () =>
+      send.evaluate((node) => {
+        const css = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        return {
+          backgroundColor: css.backgroundColor,
+          backgroundImage: css.backgroundImage,
+          boxShadow: css.boxShadow,
+          outlineStyle: css.outlineStyle,
+          focusVisible: node.matches(':focus-visible'),
+          box: [box.x, box.y, box.width, box.height]
+        };
+      });
+    const rest = await read();
+    assert.equal(rest.backgroundImage, 'none');
+
+    await send.hover();
+    const hovered = await read();
+    assert.match(hovered.backgroundImage, /^linear-gradient\(/);
+    assert.equal(hovered.backgroundColor, rest.backgroundColor, 'hover repainted the fill');
+
+    await boot.panel().locator('#input').hover();
+    // Keyboard modality first, so the scripted focus reads as keyboard focus.
+    await boot.ctx.page.keyboard.press('Shift');
+    await send.evaluate((node) => (node as HTMLElement).focus());
+    const focused = await read();
+    assert.equal(focused.focusVisible, true);
+    assert.equal(focused.outlineStyle, 'none');
+    assert.match(
+      focused.boxShadow,
+      /^rgba?\([^)]*\) 0px 0px 0px 2px inset, rgba?\([^)]*\) 0px 0px 0px 3px inset$/
+    );
+    assert.deepEqual(focused.box, rest.box, 'focus moved the button');
+
+    await kit.clearComposer();
+  });
+
+  // No shipped button is chosen yet, so two are made by hand. Only Chromium says whether it takes the mark's content syntax.
+  boot.step('marks a chosen button with a check, solid or hollow', async () => {
+    const read = (kind: string) =>
+      boot
+        .panel()
+        .locator('#composer')
+        .evaluate((composer, name) => {
+          const button = document.createElement('button');
+          button.className = name;
+          button.textContent = 'Chosen';
+          composer.append(button);
+          const paint = () => ({
+            fill: getComputedStyle(button).backgroundColor,
+            mark: getComputedStyle(button, '::before').content
+          });
+          const rest = paint();
+          button.setAttribute('aria-pressed', 'true');
+          const chosen = paint();
+          button.remove();
+          return { rest, chosen };
+        }, kind);
+    const solid = await read('action-fill');
+    assert.equal(solid.rest.mark, 'none');
+    assert.match(solid.chosen.mark, /✓/);
+    assert.equal(solid.chosen.fill, solid.rest.fill, 'a solid button keeps its fill');
+    const hollow = await read('action-line');
+    assert.equal(hollow.rest.mark, 'none');
+    assert.match(hollow.chosen.mark, /✓/);
+    assert.notEqual(hollow.chosen.fill, hollow.rest.fill, 'a hollow one takes the tone');
+  });
+
   boot.step('keeps the empty code-block hint aligned and unformatted', async () => {
     const hint = boot.panel().locator('.hintghost');
     const read = () =>

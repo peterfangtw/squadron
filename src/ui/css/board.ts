@@ -362,12 +362,15 @@ export const css = /* css */ `
                   color: var(--av-fg-3); font-size: var(--av-fs-md); overflow-wrap: anywhere; }
   .resuming.refused .resume-state { color: var(--av-orange); }
   .startup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .startup-actions button { font: inherit; font-size: var(--av-fs-md); min-height: 24px;
-                           padding: 3px 8px; color: var(--av-fg-2); background: none;
-                           border: 1px solid var(--av-btn-outline); border-radius: 4px;
-                           cursor: pointer; }
-  .startup-actions button:hover { color: var(--av-fg); background: var(--av-hover); }
-  .startup-actions button:focus-visible { outline: 1px solid var(--av-focus); outline-offset: 2px; }
+  .startup-actions button { font-size: var(--av-fs-md); line-height: inherit; min-height: 24px;
+                           padding: 3px 8px; border-radius: 4px; }
+  .startup-actions button:not(.action-line) {
+    /* action-exception token: a resume-pending card's own control; the dock's copy is an action button, and cards are out of that sheet's scope */
+    font-family: inherit; color: var(--av-fg-2); background: none;
+    border: 1px solid var(--av-btn-outline); cursor: pointer; }
+  .startup-actions button:not(.action-line):hover { color: var(--av-fg); background: var(--av-hover); }
+  .startup-actions button:not(.action-line):focus-visible {
+    outline: 1px solid var(--av-focus); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     .card.resuming .spinner { animation: none; }
   }

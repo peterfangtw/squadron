@@ -280,16 +280,11 @@ export const css = /* css */ `
            padding: 1px 6px; border-radius: 5px; background: none;
            border: 1px dashed var(--av-border); }
   .spick:hover { border-color: var(--av-fg-3); color: var(--av-fg); }
-  .sact { font: inherit; font-size: var(--av-fs-sm); min-height: 24px; padding: 2px 9px;
-          border-radius: 5px; cursor: pointer; white-space: nowrap; color: var(--av-fg-2);
-          background: var(--av-card); border: 1px solid var(--av-btn-outline); }
-  .sact:hover { border-color: var(--av-fg-3); color: var(--av-fg); }
-  /* The paint #send wears, on the one row whose port is being chosen. Several
-     solid buttons on a sheet would each claim to be the next step. */
-  .sact.go { font-weight: 600; font-size: var(--av-fs-md); padding: 3px 12px; border-radius: 6px;
-             font-variant-numeric: tabular-nums; color: var(--av-btn-fg);
-             background: var(--av-btn-bg); border-color: var(--av-btn-border); }
-  .sact.go:hover { filter: brightness(1.12); }
+  .sact { font-size: var(--av-fs-sm); line-height: inherit; min-height: 24px; padding: 2px 9px;
+          border-radius: 5px; white-space: nowrap; }
+  /* #send's weight, on the one row whose port is being chosen. */
+  .sact.chosen { font-weight: 600; font-size: var(--av-fs-md); padding: 3px 12px; border-radius: 6px;
+                 font-variant-numeric: tabular-nums; }
 
   .sports { margin: 0 -6px 2px; padding: 4px 8px 9px; border-radius: 0 0 7px 7px;
             background: color-mix(in srgb, var(--av-blue) 7%, var(--av-card)); }
@@ -405,12 +400,6 @@ export const css = /* css */ `
   /* Focusable so the keys can live on it, but never drawn as focused: it is the
      layer's whole body, and a ring around all of it would say nothing. */
   #question:focus { outline: none; }
-  /* The two columns. Each carries its own floor rather than the block carrying
-     one, so an ask with no preview is a single column that shrinks freely and
-     never asks for a scrollbar it has no use for. Below the floors the block
-     stops shrinking and #ask scrolls sideways — the one degradation, chosen
-     over a breakpoint because the divider is dragged continuously and a layout
-     that switches mode mid-drag is a layout that flickers. */
   /* One dialog per request the session is blocked on. Alone — which is every
      terminal ask, and nearly every owned one — it fills the layer and the
      column inside it scrolls, which is the layout the ask has always had. Two
@@ -428,6 +417,9 @@ export const css = /* css */ `
      and the permission row drawn 17px into the question's stepper — 34px at
      579px, which is a panel at one zoom step further in. */
   #question > .pdlg { flex: none; }
+  /* #question scrolls only here, and a peek at a taller sample can start it. A
+     scrollbar that takes room would then move both dialogs' columns. */
+  #question:has(> .pdlg + .pdlg) { scrollbar-gutter: stable; }
   #question > .pdlg:only-child { flex: 1; }
   .pdlg + .pdlg { padding-top: 11px; border-top: 1px solid var(--av-border); }
 
@@ -448,44 +440,34 @@ export const css = /* css */ `
          border-radius: 5px; background: var(--av-code-bg);
          border: 1px solid var(--av-border); }
   .prow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  /* Allow-once is the filled button, the same one .cta is: it is the ordinary
-     answer. The other two are outlines — always-allow because it writes
-     something that outlives this call, deny because it is a refusal and neither
-     is an error. */
-  .pallow { font-family: inherit; font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px;
-            border-radius: 6px; cursor: pointer; border: 1px solid var(--av-btn-border);
-            background: var(--av-btn-bg); color: var(--av-btn-fg); }
-  .palways, .pdeny, .pdeny-go { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 12px;
-                     border-radius: 6px; cursor: pointer; background: none;
-                     color: var(--av-fg-2); white-space: nowrap;
-                     border: 1px solid var(--av-btn-outline); }
-  .palways:hover, .pdeny:hover, .pdeny-go:hover { color: var(--av-fg);
-                                                  border-color: var(--av-focus); }
-  /* The deny opens its reason rather than deciding, so it says so while it is
-     open — otherwise the row would look like a decision already taken. */
-  .pdeny.on { color: var(--av-fg); border-color: var(--av-focus); }
+  .pallow { font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px; border-radius: 6px; }
+  .palways, .pdeny, .pdeny-go { font-size: var(--av-fs-md); padding: 5px 12px;
+                                border-radius: 6px; white-space: nowrap; }
 
-  .qblock { flex: 1; min-height: 0; display: flex; gap: 16px; }
-  .qcol { flex: 1; min-width: 280px; min-height: 0; overflow-y: auto;
+  /* The preview is served first because it cannot wrap: its track grows to the
+     widest sample. The options can, so theirs holds a readable floor and takes
+     whatever is left. The preview's floor is a share too: held to its content, a
+     one-word sample cut its own caption and ran the options to 150 characters a
+     line. The preview's track is an implicit one, so an ask with no
+     preview has a single column and no empty second. */
+  .qblock { flex: 1; min-height: 0; display: grid; gap: 16px;
+            grid-template: minmax(0, 1fr) / minmax(clamp(280px, 40%, 420px), 1fr);
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(clamp(240px, 33%, 400px), max-content); }
+  .qcol { min-height: 0; overflow-y: auto;
           display: flex; flex-direction: column; gap: 7px; }
-  .qprev-col { flex: 0 1 44%; min-width: 240px; min-height: 0;
+  .qprev-col { min-height: 0;
                display: flex; flex-direction: column; gap: 6px; }
   /* Under 600px of board the two columns stop being two. Against the board's
      inline size, like the nav bar's ladder in css/nav.ts and for the same
      reason: the dock opening and the divider being dragged both narrow this
      column without the window changing.
 
-     The floors above add up to 570px of columns inside a box that is the board
-     less 36 — so below roughly here the block stopped shrinking and the layer
-     panned sideways instead, which the comment above still called the one
-     degradation. It is worse than a breakpoint, and not for the reason a
-     breakpoint is usually refused: panning moves the CTA horizontally under a
-     pointer that is dragging the divider, and the preview and the options can
-     no longer be read at once anyway, which was the whole argument for two
-     columns. Stacked they both stay whole.
-
-     The floors go with it. They exist to keep two columns readable side by
-     side, and there is no side by side here.
+     The floors above and the gap add up to 536px inside a box that is the
+     board less 68, so from roughly here down the layer would pan sideways
+     instead. That moves the CTA under a pointer dragging the divider, and the
+     two columns can no longer be read at once anyway. Stacked they both stay
+     whole. The floors are the grid's tracks, so they go with it.
 
      Stacked, the preview is what yields — it is what the decision is about,
      not the decision. A share of the box rather than a pixel ceiling is what
@@ -496,7 +478,8 @@ export const css = /* css */ `
      options keep 192 -> 125 -> 83, which is a list to scroll rather than a
      line. Measured; both are scrollers, so neither loses content by shrinking. */
   @container (max-width: 600px) {
-    .qblock { flex-direction: column; }
+    .qblock { display: flex; flex-direction: column; }
+    .qcol { flex: 1; }
     .qcol, .qprev-col { min-width: 0; }
     .qprev-col { flex: 0 1 auto; max-height: 30%; }
   }
@@ -592,10 +575,8 @@ export const css = /* css */ `
   /* The footer keeps the row the CTA sat in, so the box does not change height
      between the live dialog and its record. */
   .qrow.seen { display: flex; align-items: center; gap: 12px; padding-top: 10px; }
-  .qclose { font: inherit; font-size: var(--av-fs-md); padding: 5px 14px; border-radius: 5px;
-            cursor: pointer; border: 1px solid var(--av-input-border);
-            background: transparent; color: var(--av-fg); }
-  .qclose:hover { background: var(--av-hover); }
+  .qclose { font-size: var(--av-fs-md); line-height: inherit; padding: 5px 14px;
+            border-radius: 5px; }
 
   /* One shared preview, in its own column beside the options. It used to sit
      above them, because the block hung off the bottom of the composer and a
@@ -608,16 +589,26 @@ export const css = /* css */ `
                display: flex; align-items: center; gap: 6px; }
   /* Names which option is previewed, so it carries the link colour undimmed —
      the caption around it is what recedes. */
-  .qprev-cap .of { text-transform: none; letter-spacing: 0;
+  .qprev-cap .of { text-transform: none; letter-spacing: 0; min-width: 0;
+                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
                    color: var(--av-link); }
   .qprev-cap .peek { text-transform: none; letter-spacing: 0; margin-left: auto; display: none;
-                     color: var(--av-orange); }
+                     flex: none; white-space: nowrap; color: var(--av-orange); }
   .qprev-cap .peek.show { display: inline; }
-  .qprev { font-family: var(--vscode-editor-font-family); font-size: var(--av-fs-md); line-height: 1.45;
-           white-space: pre; flex: 1; min-height: 0; overflow: auto; max-width: 100%;
-           margin: 0; padding: 8px 9px;
-           border-radius: 5px; background: var(--av-code-bg);
-           border: 1px solid var(--av-border); }
+  .qprev, .qprev-size { font-family: var(--vscode-editor-font-family);
+           font-size: var(--av-fs-md); line-height: 1.45; white-space: pre;
+           margin: 0; padding: 8px 9px; border: 1px solid var(--av-border); }
+  .qprev { flex: 1; min-height: 0; overflow: auto; max-width: 100%;
+           border-radius: 5px; background: var(--av-code-bg); }
+  /* The own-words notice is a sentence, not a sample. */
+  .qprev.words { white-space: pre-wrap; }
+  /* The column's only say in its own width. What changes under the pointer —
+     the shown sample, the caption — is contained, so a peek moves no column. The
+     negative margin takes back the column's gap. The scrollbar is reserved: a
+     tall sample's own would otherwise cut into the width measured here. */
+  .qprev, .qprev-cap { contain: inline-size; }
+  .qprev-size { height: 0; margin-bottom: -6px; padding-block: 0; border-block: 0;
+                overflow: hidden scroll; visibility: hidden; }
 
   /* The stepper: one chip per question, carrying its own answered state. Wears
      the same box as .fpill, written out rather than shared: the two rules are
@@ -639,16 +630,13 @@ export const css = /* css */ `
   .steps .cnt { margin-left: auto; font-size: var(--av-fs-md); color: var(--av-fg-3); }
 
   .qrow { display: flex; align-items: center; gap: 12px; }
-  /* The same filled button as .tkconnect, written out for the same reason .step
-     is: 220 lines apart, and a reader here should not have to go and find it. */
-  .cta { font-family: inherit; font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px;
-         border-radius: 6px; cursor: pointer; border: 1px solid var(--av-btn-border);
-         background: var(--av-btn-bg); color: var(--av-btn-fg); }
-  .cta:disabled { opacity: .4; cursor: not-allowed; }
+  .cta { font-size: var(--av-fs-md); font-weight: 600; padding: 5px 14px; border-radius: 6px; }
   /* The button is the last stop on the same walk the option rows are on, so it
      carries the same ring, inset for the same reason — the layer's own edge is
-     a hand's width from the button and an outline offset past it is cut. */
-  .cta.cur { box-shadow: inset 0 0 0 2px var(--av-fg); }
+     a hand's width from the button and an outline offset past it is cut.
+     Keyboard focus draws the sheet's ring instead, so the two never stack. */
+  .cta.cur:not(:focus-visible) { /* action-exception cascade: the ring marks the walk's chosen stop */
+             box-shadow: inset 0 0 0 2px var(--av-fg); }
   .qkeys { font-size: var(--av-fs-md); color: var(--av-fg-3); }
 
   /* Saying something the option list does not offer — as the last row of that
@@ -746,42 +734,27 @@ export const css = /* css */ `
   .qbail-cap { font-size: var(--av-fs-sm); text-transform: uppercase; letter-spacing: .06em;
                color: var(--av-fg-3); }
   .qbail-why { font-size: var(--av-fs-md); line-height: 1.5; color: var(--av-fg-2); }
-  .qbail-back { align-self: flex-start; font-family: inherit; font-size: var(--av-fs-md);
-                padding: 5px 10px; border-radius: 6px; cursor: pointer; background: none;
-                color: var(--av-fg-3); border: 1px solid transparent; }
-  .qbail-back:hover { color: var(--av-fg-2); border-color: var(--av-border); }
+  .qbail-back { align-self: flex-start; font-size: var(--av-fs-md); padding: 5px 10px;
+                border-radius: 6px; }
 
-  /* Both outlines: neither is the ordinary way past this dialog, and neither is
-     an error. Cancel recedes furthest — it ends the turn — and sits at the far
-     end of the CTA row, since two exits side by side was half of why neither
-     could be read. */
-  .qreply { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 12px;
-            border-radius: 6px; cursor: pointer; background: none; white-space: nowrap;
-            color: var(--av-fg-2);
-            border: 1px solid var(--av-border); }
-  .qreply:hover:not(:disabled) { color: var(--av-fg); border-color: var(--av-focus); }
-  .qreply:disabled { opacity: .4; cursor: not-allowed; }
+  /* Cancel sits at the far end of the CTA row, since two exits side by side was
+     half of why neither could be read. */
+  .qreply { font-size: var(--av-fs-md); padding: 5px 12px; border-radius: 6px;
+            white-space: nowrap; }
 
   /* Answered, waiting on the push that takes the dialog away. Brighter than a
      plain disabled control, because the two say opposite things: dim is "not
-     yet", this is "gone, and on its way".
-
-     Last of the dialog's rules, and that is the whole of how it wins. Every
-     control it lands on — the CTA, the permission row's three, both reason
-     boxes — carries a one-class :disabled rule of its own at exactly this
-     specificity, so whichever is written later paints. Written earlier, it lost
-     to .qreply:disabled above and the ask's sent reply wore the dim "not yet"
-     look this rule exists to replace. Keep it after the last of them. */
-  button.away:disabled { opacity: .75; cursor: progress; }
+     yet", this is "gone, and on its way". (0,2,1) outranks the action sheet's
+     disabled rule (0,2,0), so it wins wherever it is written. */
+  button.away:disabled { /* action-exception cascade: kit awaiting's sent-and-on-its-way state */
+                         opacity: .75; cursor: progress; }
 
   /* A decision that went nowhere, said under the controls it just handed back.
      Red because it is the one line here that reports a failure, and quiet
      because the dialog above it is what the reader acts on next. */
   .qfail { font-size: var(--av-fs-md); color: var(--av-red); }
-  .qcancel { font-family: inherit; font-size: var(--av-fs-md); padding: 5px 10px;
-             border-radius: 6px; cursor: pointer; background: none; white-space: nowrap;
-             color: var(--av-fg-3); border: 1px solid transparent; }
-  .qcancel:hover { color: var(--av-fg-2); border-color: var(--av-btn-outline); }
+  .qcancel { font-size: var(--av-fs-md); padding: 5px 10px; border-radius: 6px;
+             white-space: nowrap; }
   .qrow .qcancel { margin-left: auto; }
   #blocked { font-size: var(--av-fs-md); opacity: .75; color: var(--av-orange); }
   .compose-selectors { display: flex; align-items: flex-start; gap: 6px; }
@@ -925,6 +898,7 @@ export const css = /* css */ `
   #join-family .icon:hover { box-shadow: none; }
   #join-family .icon:hover, #wattach :is(.drop, .wretry, .act, .live):hover { background: var(--av-hover); }
   #wattach .wcancel:hover { color: var(--av-red); }
+  #wattach .act:focus-visible { outline: 2px solid var(--av-focus); outline-offset: 1px; }
 
   :is(#wattach, .compose-workflow) .wsteps { flex-basis: 100%; margin: 0; padding: 2px 0 0 22px;
                      font-size: var(--av-fs-md); color: var(--av-fg-2); }
@@ -996,6 +970,9 @@ export const css = /* css */ `
   .mnrow .k.model { background: var(--av-fg-3); }
   .mnrow .k.skill { background: var(--av-green); }
   .mnrow .k.ticket { background: var(--av-link); }
+  .mnrow .k.workflow { width: 11px; height: 11px; margin: 0 -2px; border-radius: 0;
+    color: var(--av-fg-2); background: currentColor;
+    mask: var(--workflow-mark) center / contain no-repeat; }
   .mnrow .k.session { background: var(--av-yellow); }
   /* A billing-gated window: the model picker's dashed ring (.wp.gated in
      css/board.ts), on the window it names, and still pickable. */
@@ -1077,15 +1054,11 @@ export const css = /* css */ `
   #chat-handoff[hidden] { display: none; }
   #chat-handoff:disabled { opacity: .4; cursor: not-allowed; }
   :is(#send, .compose-send) { flex: none; white-space: nowrap;
-          font-family: inherit; font-size: var(--av-fs-md); font-weight: 600;
+          font-size: var(--av-fs-md); font-weight: 600;
           min-width: 48px; height: 28px; min-height: 0; padding: 0 10px;
           display: inline-flex; align-items: center; justify-content: center;
-          border-radius: 6px; cursor: pointer;
-          border: 1px solid var(--av-btn-border);
-          background: var(--av-btn-bg); color: var(--av-btn-fg); }
-  :is(#send, .compose-send):hover:not(:disabled) { filter: brightness(1.12); }
+          border-radius: 6px; }
   :is(#send, .compose-send) > * { pointer-events: none; }
-  :is(#send, .compose-send):disabled { opacity: .4; cursor: not-allowed; filter: none; }
   @container chat (max-width: 359px) {
     :is(#composer, .compose-root) { padding-inline: 10px; }
     /* The dock's other columns narrow with the composer: a sent message flies
@@ -1102,24 +1075,6 @@ export const css = /* css */ `
     :is(#hintrow, .compose-footer) { flex-wrap: wrap; row-gap: 8px; }
     :is(#ctools, .compose-tools) { flex: 1 1 100%; flex-wrap: wrap; }
   }
-  /* Enter would queue rather than send, which the hint beside it already says.
-     Amber is that word's colour everywhere else in the composer — staged, not
-     gone — so the button wears it rather than claiming to do something the
-     session is not about to do.
-
-     Ghosted, the way the workflow chip beside it is: the fill drops entirely
-     and the amber does all three jobs — border, label, and the word. 16% of
-     amber over --av-card was two wrongs at once. It separated from the box it
-     sits in by 1.02:1, which is no separation at all, and being a fill it put
-     a surface between the label and the reader for a state that is only "this
-     send waits". Border-and-label measures 4.55–10.42:1 across the palettes.
-
-     transparent, not --av-card: this button sits inside .shell, which paints
-     a fill mixed from --av-fg and --av-lift, so a card-coloured "no fill" would
-     still be a box. The brightness hover above lands on the text and the border, which is what
-     a ghost's hover should be. */
-  :is(#send, .compose-send).queues { border-color: var(--av-orange); color: var(--av-orange);
-                 background: transparent; }
 
   /* The permission mode, in the tool row after model and effort. Not a
      control: the transcript stated it. Skipping permissions is the warning,

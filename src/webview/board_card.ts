@@ -312,6 +312,15 @@ export function findCard(
   return undefined;
 }
 
+/** The card of the session a peer's message names. A resumed conversation can
+ *  put one id on two cards for a moment; the one not closing answers. */
+export function findCardBySession(sessionId: string): CardView | undefined {
+  const held = ui.state.groups
+    .flatMap((group) => group.sessions)
+    .filter((card) => card.sessionId === sessionId);
+  return held.find((card) => !card.closing) ?? held[0];
+}
+
 /** The transcript can state permission mode later than a change takes effect. */
 export function mode(specs: HTMLElement, s: CardView): HTMLElement {
   if (!s.mode) return specs;

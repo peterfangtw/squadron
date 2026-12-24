@@ -18,7 +18,7 @@ import { effortMenuBody } from './board_settings';
 import { findCard } from './board_card';
 import { endable, openRename, renderActive, startupHolding, submitRename } from './chat';
 import { startDraft } from './board_nav';
-import { closeMenu, dropdownTrigger, heldOpen, opensMenu, paintIfChanged } from './kit';
+import { closeMenu, dropdownTrigger, heldOpen, opensMenu, paintIfChanged, setAction } from './kit';
 import { editing, openCreate, openEdit } from './editor';
 import { tipRows, type TipRow } from './tip';
 import { isOpen, render, toggleDrawer } from './workflow_overview_drawer';
@@ -49,6 +49,7 @@ const nativeInput = composeInput.mount({
       models: ui.state.models,
       tickets: ui.state.tickets,
       skills: context.skills ?? [],
+      workflows: ui.state.workflows,
       sessions: ui.state.groups
         .flatMap((group) => group.sessions)
         .filter((card) => card.pid !== self)
@@ -803,7 +804,7 @@ function confirmCancel(
   }
 
   asking.dataset.tip = step ? `${workflow.label} · ${step.label}` : workflow.label;
-  const yes = el('button', 'act fbtn danger', working(workflow) ? 'Cancel run' : 'Dismiss');
+  const yes = el('button', 'act danger', working(workflow) ? 'Cancel run' : 'Dismiss');
   (yes as HTMLButtonElement).type = 'button';
   yes.setAttribute('aria-label', `Stop ${workflow.label}`);
   yes.onclick = () => {
@@ -812,7 +813,7 @@ function confirmCancel(
     renderMention();
   };
 
-  const no = el('button', 'act fbtn keep', 'Keep');
+  const no = el('button', 'act keep', 'Keep');
   (no as HTMLButtonElement).type = 'button';
   no.onclick = () => {
     stopAsking();
@@ -1006,7 +1007,7 @@ export function renderSend(): void {
   handoff.disabled = !group || chats.openInFlight(group.cwd);
   const ghost = document.querySelector<HTMLElement>('.hintkeys span');
   if (ghost) ghost.textContent = ` ${label.toLowerCase()} · ⇧↵ newline`;
-  send.classList.toggle('queues', queues);
+  setAction(send, queues ? { kind: 'line', tone: 'queue' } : { kind: 'fill', tone: 'none' });
   document.querySelector<HTMLElement>('.shell')?.classList.toggle('queues', queues);
   const liveRun = !!mine?.workflow;
   send.disabled =
@@ -1186,7 +1187,7 @@ function post(pid: number, payload: SendInput): void {
   chats.clearRefusal(pid);
   const shown = ui.selected === pid;
   // Read before `setBox` empties the box: the words leave from where they stood.
-  const leaving = shown ? landing.lift(input, thread) : undefined;
+  const leaving = shown ? landing.lift(input, thread, chatScroll.following()) : undefined;
   if (shown) setBox();
   renderMention();
   renderActive();
@@ -1195,6 +1196,7 @@ function post(pid: number, payload: SendInput): void {
   chatScroll.followEnd();
   landing.alight(
     leaving,
+    thread,
     [...thread.querySelectorAll<HTMLElement>('.turn[data-operation-id]')].find(
       (turn) => turn.dataset.operationId === sent.operationId
     )

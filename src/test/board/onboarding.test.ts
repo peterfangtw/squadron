@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   groupView,
+  openOnboarding,
   openPanel,
   openSettings,
   openThread,
@@ -61,14 +62,11 @@ const button = (p: Panel, id: string): HTMLButtonElement => {
 const stepLabel = (p: Panel): string =>
   dialog(p).querySelector('.obstep')?.textContent?.trim() ?? '';
 
-const open = (p: Panel, accounts: AccountView[]): void =>
-  p.push(stateMessage([groupView()], { accounts, onboarding: true }));
-
 describe('onboarding — setup', () => {
   it('opens at setup with one account row per brand', (t) => {
     const p = openPanel(t);
     assert.equal(dialog(p).open, false);
-    open(p, nothingInstalled());
+    openOnboarding(p, nothingInstalled());
     assert.equal(dialog(p).open, true);
     assert.equal(stepLabel(p), 'Setup');
     assert.equal(dialog(p).querySelectorAll('.acct').length, 3);
@@ -76,7 +74,7 @@ describe('onboarding — setup', () => {
 
   it('holds Continue and Escape until the box is ticked when nothing is installed', (t) => {
     const p = openPanel(t);
-    open(p, nothingInstalled());
+    openOnboarding(p, nothingInstalled());
     const proceed = button(p, 'onboarding-continue');
     assert.equal(proceed.disabled, true);
     const cancel = new p.window.Event('cancel', { cancelable: true });
@@ -93,7 +91,7 @@ describe('onboarding — setup', () => {
 
   it('lets Continue through with no box once a CLI is installed', (t) => {
     const p = openPanel(t);
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     assert.equal(p.window.document.querySelector('#onboarding-ack'), null);
     button(p, 'onboarding-continue').click();
     assert.equal(stepLabel(p), '1 of 3');
@@ -101,9 +99,9 @@ describe('onboarding — setup', () => {
 
   it('repaints the rows and frees Continue when a CLI turns up mid-setup', (t) => {
     const p = openPanel(t);
-    open(p, nothingInstalled());
+    openOnboarding(p, nothingInstalled());
     assert.equal(button(p, 'onboarding-continue').disabled, true);
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     assert.equal(dialog(p).open, true);
     assert.equal(stepLabel(p), 'Setup');
     assert.match(dialog(p).textContent ?? '', /you@example\.com/);
@@ -112,7 +110,7 @@ describe('onboarding — setup', () => {
 
   it('asks the host to look again, and sends Install where the popover does', (t) => {
     const p = openPanel(t);
-    open(p, nothingInstalled());
+    openOnboarding(p, nothingInstalled());
     button(p, 'onboarding-recheck').click();
     const install = [...dialog(p).querySelectorAll<HTMLButtonElement>('.acct .act')].find(
       (b) => b.textContent === 'Install'
@@ -124,7 +122,7 @@ describe('onboarding — setup', () => {
 
   it('steps aside for Sign in and comes back when the login sheet closes', (t) => {
     const p = openPanel(t);
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     const signIn = [...dialog(p).querySelectorAll<HTMLButtonElement>('.acct .act')].find(
       (b) => b.textContent === 'Sign in'
     );
@@ -133,7 +131,7 @@ describe('onboarding — setup', () => {
     assert.equal(dialog(p).open, false);
     assert.deepEqual(p.posted, [{ type: 'startLogin', brand: 'codex' }]);
 
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     assert.equal(dialog(p).open, false, 'reopened over the login sheet');
 
     const scrim = p.window.document.querySelector<HTMLElement>('#ascrim');
@@ -142,7 +140,7 @@ describe('onboarding — setup', () => {
     );
     assert.ok(cancel);
     cancel.click();
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     assert.equal(dialog(p).open, true);
     assert.equal(stepLabel(p), 'Setup');
     assert.ok(!p.posted.some((m) => m.type === 'onboardingDone'));
@@ -151,7 +149,7 @@ describe('onboarding — setup', () => {
 
 describe('onboarding — tour', () => {
   const tour = (p: Panel): void => {
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     button(p, 'onboarding-continue').click();
   };
 
@@ -183,7 +181,7 @@ describe('onboarding — tour', () => {
     button(p, 'onboarding-next').click();
     assert.equal(dialog(p).open, false);
     assert.deepEqual(p.posted, [{ type: 'onboardingDone' }]);
-    open(p, claudeReady());
+    openOnboarding(p, claudeReady());
     assert.equal(dialog(p).open, false);
   });
 

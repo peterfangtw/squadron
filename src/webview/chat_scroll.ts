@@ -68,6 +68,10 @@ export function afterPaint(pid: number, hasTurns: boolean, moved: boolean): void
   }
 }
 
+/** Whether the reader rests at the end of the thread and is kept there. */
+export const following = (): boolean =>
+  pinned && cursor < 0 && !displayedHistory && !chatBody.hidden && !inRoom();
+
 /**
  * Take the reader to the end and follow it from there: an act that sends now,
  * so what it sends is what they should be looking at.
@@ -79,6 +83,19 @@ export function followEnd(): void {
   pinned = true;
   // A follower `fitRoom` may carry when the composer settles after the send.
   rested = thread.scrollTop;
+}
+
+/**
+ * The reader opened or shut something in the thread. Its height changed and no
+ * scroll fired, so a follower would still read as one, and the next push would
+ * take them to the end from the words they had just opened.
+ */
+export function reflowed(): void {
+  // Not a follower for `fitRoom` to carry: the press is where they are reading.
+  rested = -1;
+  fitRoom();
+  pinned = fromBottom() < 40;
+  renderPromptBar();
 }
 
 /** After the composer and question controls have reached their painted state. */

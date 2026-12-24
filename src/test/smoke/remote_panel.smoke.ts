@@ -518,7 +518,7 @@ boot.section(
       assert.ok(await card.isVisible(), 'a press inside the guide shut it');
       assert.ok(await sheet().isVisible(), 'a press inside the guide shut the drawer');
 
-      await guide().locator('.asfoot .b.pri', { hasText: 'Done' }).click();
+      await guide().locator('.guide-done', { hasText: 'Done' }).click();
       await guide().waitFor({ state: 'hidden', timeout: 5_000 });
       assert.ok(await sheet().isVisible(), 'Done shut the drawer under the guide');
       assert.equal(await focusedControl(), 'button "Guide"', 'focus did not go back to Guide');

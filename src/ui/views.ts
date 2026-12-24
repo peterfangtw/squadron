@@ -457,6 +457,7 @@ function cardOf(session: Session, lineage?: Lineage): Omit<CardView, 'canInterru
   return {
     ...(canJoinFamily(session) ? { canJoinFamily: true, familyId: session.familyId } : {}),
     pid: session.pid,
+    ...(session.sessionId ? { sessionId: session.sessionId } : {}),
     name: displayName(session),
     fullCwd: session.cwd,
     ...(session.transcript ? { ref: refFor(session.pid, session.transcript) } : {}),
@@ -1003,7 +1004,8 @@ export function toThread(session: Session, inputs: ThreadInputs): ThreadView {
   // See ThreadInputs.exited: unreachable does not mean ended.
   const ended = inputs.exited === true;
   const canSend = control.canControl && inputs.reachable && !ended && !session.closing;
-  const card = toCard(session, inputs.lineage);
+  // The board's cards name a sender; the thread's own id is payload nobody reads.
+  const { sessionId, ...card } = toCard(session, inputs.lineage);
   // A turn folds only when status, the words being written and pending requests
   // are all finished.
   const running =

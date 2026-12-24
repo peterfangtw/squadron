@@ -46,6 +46,9 @@ interface CardView {
   canJoinFamily?: boolean;
   familyId?: string;
   pid: number;
+  /** What a peer's message names its sender by. Absent until the CLI has named
+   *  the session. */
+  sessionId?: string;
   name: string;
   fullCwd: string;
   /**

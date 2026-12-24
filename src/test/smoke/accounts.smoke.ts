@@ -733,7 +733,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     await openAccountsMenu();
     await claudeRow().locator('button.act.out').click();
     await scrim().waitFor({ state: 'visible', timeout: 10_000 });
-    await scrim().locator('.asfoot button.dgr', { hasText: 'Sign out of Claude' }).click();
+    await scrim().locator('.signout-go', { hasText: 'Sign out of Claude' }).click();
     await scrim().waitFor({ state: 'hidden', timeout: 10_000 });
     await waitBrandSignedOut(claudeRow, 'Claude');
     await waitLim('usage');
@@ -839,7 +839,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     await scrim().locator('input.acode').waitFor({ timeout: 15_000 });
     await expectLoginUrl(/claude\.com\/cai\/oauth/);
     await scrim().locator('input.acode').fill('smoke-auth-code');
-    await scrim().locator('.asfoot button.pri', { hasText: 'Submit' }).click();
+    await scrim().locator('.login-submit', { hasText: 'Submit' }).click();
     // forceAuth after exit 0; sheet closes on done.
     await scrim().waitFor({ state: 'hidden', timeout: 30_000 });
     await waitLim('usage');
@@ -886,7 +886,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     // the dock CTA is brand-scoped, not the nav Log in flip.
     await openAccountsMenu('usage');
     await claudeRow().locator('button.act.out').click();
-    await scrim().locator('.asfoot button.dgr', { hasText: 'Sign out of Claude' }).click();
+    await scrim().locator('.signout-go', { hasText: 'Sign out of Claude' }).click();
     // The sheet stays up until the host answers. The CTA opens the next sheet
     // on the same scrim, so this one has to be gone before they can be told
     // apart.
@@ -914,7 +914,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     await grokRow().locator('button.act.out').click();
     await scrim().waitFor({ state: 'visible', timeout: 10_000 });
     assert.match((await scrim().textContent()) ?? '', /Sign out of Grok/);
-    await scrim().locator('.asfoot button.dgr', { hasText: 'Sign out of Grok' }).click();
+    await scrim().locator('.signout-go', { hasText: 'Sign out of Grok' }).click();
     await scrim().waitFor({ state: 'hidden', timeout: 10_000 });
 
     await waitLim('login');
@@ -924,7 +924,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     assert.match((await scrim().textContent()) ?? '', /Sign in to Grok/);
     await scrim().locator('.ucode').waitFor({ timeout: 15_000 });
     assert.equal(await scrim().locator('input.acode').count(), 0);
-    assert.equal(await scrim().locator('.asfoot button.pri').count(), 0);
+    assert.equal(await scrim().locator('.login-submit').count(), 0);
     assert.match((await scrim().textContent()) ?? '', /CGB6-Y7VF/);
     await scrim().locator('.asfoot button', { hasText: 'Cancel' }).click();
     await scrim().waitFor({ state: 'hidden', timeout: 10_000 });
@@ -972,7 +972,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     await openAccountsMenu();
     await grokRow().locator('button.act.out').click();
     await scrim().waitFor({ state: 'visible', timeout: 10_000 });
-    await scrim().locator('.asfoot button.dgr', { hasText: 'Sign out of Grok' }).click();
+    await scrim().locator('.signout-go', { hasText: 'Sign out of Grok' }).click();
     await scrim().waitFor({ state: 'hidden', timeout: 10_000 });
     // Claude is already out (the pipe-CTA case). Signing Grok out leaves
     // nobody, so the chip flips to Log in. Inferring mode from the button
@@ -1019,7 +1019,7 @@ section('accounts auth surfaces, in the real IDE', () => {
     assert.equal(codexWindows[0], '5h no 5h limit');
     assert.match(codexWindows[1] ?? '', /^wk 45% resets \d+d \d+h$/, codexWindows[1]);
     await codexRow().locator('button.act.out').click();
-    await scrim().locator('.asfoot button.dgr', { hasText: 'Sign out of Codex' }).click();
+    await scrim().locator('.signout-go', { hasText: 'Sign out of Codex' }).click();
     await scrim().waitFor({ state: 'hidden', timeout: 10_000 });
     await waitLim('login');
   });

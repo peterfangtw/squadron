@@ -315,7 +315,7 @@ function accountSettings(): HTMLElement[] {
   );
   const list = dom.el('div', 'settings-accounts');
   for (const account of state.ui.state.accounts ?? []) {
-    const row = accounts.accountRow(account, undefined, suspendForAuth);
+    const row = accounts.accountRow(account, { surface: 'settings', beforeAuth: suspendForAuth });
     for (const button of row.querySelectorAll<HTMLElement>('button')) {
       button.dataset.focusKey = `${account.brand}:${button.classList.contains('path') ? 'path' : 'account'}`;
     }
@@ -352,12 +352,13 @@ function accountSettings(): HTMLElement[] {
 
 function report(): HTMLElement[] {
   const actions = dom.el('div', 'settings-report');
-  for (const [label, page] of [
-    ['Survey', 'survey'],
-    ['Bugs', 'issue'],
-    ['Request', 'issue']
+  for (const [label, page, hook] of [
+    ['Survey', 'survey', 'report-survey'],
+    ['Bugs', 'issue', 'report-bugs'],
+    ['Request', 'issue', 'report-request']
   ] as const) {
-    const button = dom.el('button', 'b sec', label) as HTMLButtonElement;
+    const button = kit.action({ kind: 'line', tone: 'none' }, label);
+    button.classList.add(hook);
     if (page === 'survey') button.classList.toggle('survey-pending', surveyPending());
     button.onclick = () => {
       if (page === 'survey') {
@@ -398,7 +399,8 @@ function about(): HTMLElement[] {
     links.append(link);
   }
   const tour = dom.el('div', 'settings-tour');
-  const show = dom.el('button', 'b sec', 'Show onboarding');
+  const show = kit.action({ kind: 'line', tone: 'none' }, 'Show onboarding');
+  show.classList.add('settings-onboarding');
   show.onclick = () => {
     close();
     onboarding.openOnboarding();

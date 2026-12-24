@@ -91,6 +91,7 @@ import {
   readRunRecords,
   runMoved,
   seedProgress,
+  serveNext,
   writeProgress
 } from '../core/workflows/progress';
 import * as authoring from '../core/workflows/authoring';
@@ -216,6 +217,9 @@ export type StepPlan =
        *  steps onto the record as it stands, and refuses if the run changed
        *  underneath — which is precisely what arming a new one intends to do. */
       replace?: true;
+      /** The finished run an unforced `start` was allowed over, for `replace` to
+       *  check it is still the one there. */
+      over?: Progress;
       /**
        * Lanes to open before this call serves or waits. `performNext` writes
        * each pid into `lanes` and plans again, so a crash cannot open the same
@@ -241,6 +245,8 @@ export function stepPlan(input: {
   /** Only `next` needs one — `done` records a step whose file may be gone. */
   workflow?: Workflow;
   note?: string;
+  /** `start` only: the definition the caller's existing run follows. */
+  followed?: Workflow;
   /** `start` only: the id as typed, so an unknown one is told apart from none. */
   workflowId?: string;
   force?: boolean;
@@ -315,6 +321,25 @@ export function stepPlan(input: {
 }
 
 /**
+ * Whether the caller's run is over, so another may start without `--force`.
+ * Judged by the rule `next` serves by. A workflow with lanes never qualifies:
+ * its other sessions may still be working when this one's steps are done. The
+ * record is asked as well as the definition, which may have lost a lane since.
+ */
+function finished(input: {
+  read: RunRead;
+  followed?: Workflow;
+  now: number;
+  cwd: string;
+}): boolean {
+  const { read, followed, now, cwd } = input;
+  if (read.state !== 'ok' || !followed) return false;
+  const { lane, lanes } = read.progress;
+  if (lane || Object.keys(lanes ?? {}).length > 0 || graph.hasLanes(followed.steps)) return false;
+  return serveNext(read.progress, followed, { now, cwd }).outcome === 'complete';
+}
+
+/**
  * Arm a run at the calling session.
  *
  * This is what makes a failed seed self-healing. The host seeds at send time,
@@ -325,6 +350,9 @@ export function stepPlan(input: {
  * composed host-side can only degrade quietly.
  */
 function planStart(input: {
+  /** The definition the caller's existing run follows, for {@link finished}. */
+  followed?: Workflow;
+  cwd: string;
   shell: commands.Shell;
   caller: string | undefined;
   read: RunRead;
@@ -344,7 +372,7 @@ function planStart(input: {
     return { ok: false, code: 2, reason: noSuchWorkflow(input.workflowId) };
   }
   // Replacing a live run discards its cursor. The record has no history to restore.
-  if (input.read.state !== 'missing' && !input.force) {
+  if (input.read.state !== 'missing' && !input.force && !finished(input)) {
     const running =
       input.read.state === 'ok'
         ? (input.read.progress.label ?? input.read.progress.workflowId)
@@ -352,7 +380,7 @@ function planStart(input: {
     return {
       ok: false,
       code: 2,
-      reason: `a run is already at this session (${running}) — pass --force to replace it`
+      reason: `a run is already at this session (${running}) — finish it, or ask the user before replacing it with --force`
     };
   }
   const workflow = input.workflow;
@@ -427,7 +455,8 @@ function planStart(input: {
     out: `Following "${workflow.label}" (${workflow.id}), ${progress.steps.length} steps. Run \`${stepCommand(input.shell, 'next')}\` for the first one.`,
     unresolved: [],
     write: progress,
-    replace: true
+    replace: true,
+    ...(input.read.state === 'ok' && !input.force ? { over: input.read.progress } : {})
   };
 }
 
@@ -638,7 +667,16 @@ async function commit(planned: Progress): Promise<Written> {
   if (!fresh) {
     return unwritten(5, 'the record for this run went away while this command was deciding');
   }
-  const moved = runMoved(fresh, planned);
+  const moved = refuseMoved(fresh, planned);
+  if (moved) return moved;
+  const written = await writeProgress(mergeOnto(fresh, planned));
+  // `writeAtomicJson` returns false rather than throwing, so without this the
+  // command exits 0 having recorded nothing.
+  return written ? { ok: true } : unwritten(5, 'the record for this run could not be written');
+}
+
+function refuseMoved(fresh: Progress, read: Progress): Written | undefined {
+  const moved = runMoved(fresh, read);
   if (moved === 'cancelled') {
     return unwritten(2, 'this run was cancelled from the panel');
   }
@@ -651,10 +689,7 @@ async function commit(planned: Progress): Promise<Written> {
       'this workflow was armed again at this session while this command was deciding'
     );
   }
-  const written = await writeProgress(mergeOnto(fresh, planned));
-  // `writeAtomicJson` returns false rather than throwing, so without this the
-  // command exits 0 having recorded nothing.
-  return written ? { ok: true } : unwritten(5, 'the record for this run could not be written');
+  return undefined;
 }
 
 function unwritten(code: 2 | 5, reason: string): Written {
@@ -677,7 +712,11 @@ export function mergeOnto(fresh: Progress, planned: Progress): Progress {
   };
 }
 
-async function replace(planned: Progress): Promise<Written> {
+/** `over` is the finished run this may replace. Any run armed since is kept. */
+async function replace(planned: Progress, over?: Progress): Promise<Written> {
+  const fresh = over && (await readProgress(planned.sessionId));
+  const moved = fresh && refuseMoved(fresh, over);
+  if (moved) return moved;
   return (await writeProgress(planned))
     ? { ok: true }
     : unwritten(5, 'the record for this run could not be written');
@@ -986,7 +1025,10 @@ async function main(): Promise<void> {
   // lets a run whose file was deleted still record its last step.
   const wanted =
     verb === 'start' ? opts['workflow-id'] : verb === 'next' ? progress?.workflowId : undefined;
-  const workflow = wanted ? (await readWorkflows()).find((w) => w.id === wanted) : undefined;
+  const workflows = wanted ? await readWorkflows() : [];
+  const workflow = workflows.find((w) => w.id === wanted);
+  const followed =
+    verb === 'start' && progress ? workflows.find((w) => w.id === progress.workflowId) : undefined;
   const now = Date.now();
   const cwd = path.resolve(process.cwd());
   const namedLane = opts.lane === undefined || opts.lane === '' ? undefined : opts.lane;
@@ -1029,6 +1071,7 @@ async function main(): Promise<void> {
     shell: toolShell(ownBrand(process.env)),
     read,
     workflow,
+    followed,
     workflowId: opts['workflow-id'],
     force: opts.force !== undefined,
     note: opts.note,
@@ -1063,7 +1106,7 @@ async function main(): Promise<void> {
     die(plan.code, plan.reason);
   }
   if (plan.write && plan.write !== progress) {
-    const wrote = await (plan.replace ? replace(plan.write) : commit(plan.write));
+    const wrote = await (plan.replace ? replace(plan.write, plan.over) : commit(plan.write));
     if (!wrote.ok) {
       die(wrote.code, wrote.reason);
     }

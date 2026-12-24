@@ -1,6 +1,6 @@
 /**
- * The `@` menu that names a model, a skill or a session, shared by the composer
- * and the workflow editor. What it draws and every spelling a pick sends is
+ * The `@` menu that names one of `mention_text.ts`'s kinds, shared by the
+ * composer, routine tasks and the workflow editor. What it draws and every spelling a pick sends is
  * `mention_text.ts`. This is the DOM and keyboard half over it.
  *
  * A caller supplies the box (a `MentionTarget`), what it offers (`sources`), and

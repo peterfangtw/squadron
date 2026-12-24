@@ -1399,7 +1399,7 @@ describe('the list nav bar', () => {
     );
     assert.deepEqual(names(p), ['b1', 'b2'], 'a card was dropped by a paint, not by a click');
     assert.deepEqual(tally(p), ['All2', '1 busy', '1 idle'], 'the tally stopped reading the board');
-    const refresh = statusMenu(p).querySelector<HTMLElement>('.faction');
+    const refresh = statusMenu(p).querySelector<HTMLElement>('.ffoot-act');
     assert.ok(refresh);
     refresh.click();
     assert.deepEqual(names(p), ['b2'], 'refresh must capture the current matches');

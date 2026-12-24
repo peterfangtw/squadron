@@ -1,6 +1,14 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Panel, cardView, groupView, openPanel, portsMsg, stateMessage } from '../harness';
+import {
+  Panel,
+  cardView,
+  groupView,
+  openPanel,
+  openServers,
+  portsMsg,
+  stateMessage
+} from '../harness';
 
 /**
  * The servers sheet: a rail of a repo's worktrees beside everything the selected
@@ -27,8 +35,7 @@ const stateWith = (rows: ServerRowView[]) =>
 
 /** Opens the sheet by the door, the way a reader does. */
 function openSheet(p: Panel, rows: ServerRowView[] = [row(), idleSide]): void {
-  p.push(stateWith(rows));
-  p.window.document.querySelector<HTMLElement>('.sdoor')?.click();
+  openServers(p, rows, ROOT);
 }
 
 const doc = (p: Panel) => p.window.document;

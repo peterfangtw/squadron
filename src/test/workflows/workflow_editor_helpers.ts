@@ -37,21 +37,7 @@ export function sheetItems(p: Panel): HTMLElement[] {
 
 export function clickNew(p: Panel): void {
   p.window.document.querySelector<HTMLElement>('#wattach .fpill')?.click();
-  p.window.document.querySelector<HTMLElement>('#wattach .fmenu .faction')?.click();
-}
-
-/** Edit is on every row now, behind the row's own `⋯`. */
-export function openEditShip(p: Panel): void {
-  editWorkflow(p, 'plan→build→review');
-}
-
-export function editWorkflow(p: Panel, label: string): void {
-  select(p);
-  openSheet(p);
-  sheetItems(p)
-    .find((el) => (el.querySelector('.nm')?.textContent ?? '').includes(label))
-    ?.querySelector<HTMLElement>('.act.edit')
-    ?.click();
+  p.window.document.querySelector<HTMLElement>('#wattach .fmenu .ffoot-act')?.click();
 }
 
 /** A real keydown: cancelable, so an owner that takes it can say so. */

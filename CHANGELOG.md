@@ -9,6 +9,16 @@ scalability", only when that benefit is supported; omit implementation details.
 Do not add a release note for edits to this guidance.
 -->
 
+## 0.7.8
+
+- Question previews widen to fit their content, and options use the remaining
+  space.
+- The Workflow started row in chat is as wide as the workflow's step rows.
+- Type @ to mention a workflow. The agent gets its exact name and can run it,
+  hand it to a new session, or start it after another one finishes.
+- Messages from other sessions and wait results take one line in chat. Click one
+  to read it in full.
+
 ## 0.7.7
 
 - Send now says Sending while queued messages are delivered, and offers Send

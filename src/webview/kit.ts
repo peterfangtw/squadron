@@ -10,9 +10,37 @@
  */
 
 import morphdom from 'morphdom';
+import { ACTION_TOKENS, actionClass, type ActionSpec } from '../ui/action_class';
 import { placeAnchored, placeFlyout } from '../ui/place';
 import { LAYER_INSET, dot, el, imeKey, typingIn } from './dom';
 import * as layers from './layers';
+
+/**
+ * A ranked action button: `type="button"`, so one inside a form never submits
+ * it, and the classes `css/action_buttons.ts` paints. A caller adds its own
+ * hook class (`cta`, `fbtn`) beside them; paint never goes through the hook.
+ */
+export function action(spec: ActionSpec, label: string | Node): HTMLButtonElement {
+  const button = el('button', actionClass(spec)) as HTMLButtonElement;
+  button.type = 'button';
+  button.append(label);
+  return button;
+}
+
+/** Re-rank a button in place, leaving every class that is not an action token. */
+export function setAction(button: HTMLElement, spec: ActionSpec): void {
+  button.classList.remove(...ACTION_TOKENS);
+  button.classList.add(...actionClass(spec).split(' '));
+}
+
+/**
+ * Lock an action button in, or release it: `chosen` for one that stays on,
+ * `open` for one whose disclosure stands open. A button that fires once never
+ * calls this, and a menu's trigger has it from `opensMenu`.
+ */
+export function setLocked(button: HTMLElement, as: 'chosen' | 'open', on: boolean): void {
+  button.setAttribute(as === 'chosen' ? 'aria-pressed' : 'aria-expanded', String(on));
+}
 
 export type DropdownTrigger = {
   wrap: HTMLElement;

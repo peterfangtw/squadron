@@ -324,6 +324,50 @@ describe('a pending question', () => {
     );
   });
 
+  /**
+   * The preview column is as wide as this node, so it must hold what every row
+   * could show and must not follow the pointer. What width it comes to is
+   * `ask_columns.smoke.ts`'s; jsdom has no layout.
+   */
+  it('sizes the preview column by every option’s sample, whichever is on show', (t) => {
+    const p = openThread(
+      t,
+      threadView({
+        pending: [
+          askRequest({
+            questions: [
+              question({
+                options: [
+                  { label: 'Left', preview: '```\nl e f t\n```' },
+                  { label: 'Right', preview: 'r i g h t' },
+                  { label: 'Neither' }
+                ]
+              })
+            ]
+          })
+        ]
+      })
+    );
+    const sizer = (): Element | null => p.window.document.querySelector('#question .qprev-size');
+    assert.equal(sizer()?.textContent, 'l e f t\nr i g h t');
+    assert.equal(sizer()?.getAttribute('aria-hidden'), 'true');
+    opts(p)[1]?.dispatchEvent(new p.window.MouseEvent('mouseenter'));
+    assert.equal(p.window.document.querySelector('#question pre.qprev')?.textContent, 'r i g h t');
+    assert.equal(sizer()?.textContent, 'l e f t\nr i g h t', 'a peek resizes nothing');
+  });
+
+  it('wraps the own-words notice, which is prose and not a sample', (t) => {
+    const withPreview = question({ options: [{ label: 'Left', preview: 'l e f t' }] });
+    const p = openThread(t, threadView({ pending: [askRequest({ questions: [withPreview] })] }));
+    const wraps = (): boolean | undefined =>
+      p.window.document.querySelector('#question pre.qprev')?.classList.contains('words');
+    assert.equal(wraps(), false);
+    p.window.document.querySelector<HTMLElement>('#question .qopt.other button')?.click();
+    assert.equal(wraps(), true);
+    opts(p)[0]?.click();
+    assert.equal(wraps(), false);
+  });
+
   it('confirms on Enter in the question, and still sends on Enter in the box', (t) => {
     const p = openThread(t, threadView({ pending: [askRequest({ questions: [question()] })] }));
     opts(p)[0]?.click();

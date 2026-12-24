@@ -15,7 +15,8 @@ import {
   threadView,
   typeProse,
   workflowView,
-  type Panel
+  type Panel,
+  openEditShip
 } from '../harness';
 import {
   board,
@@ -24,7 +25,6 @@ import {
   openSheet,
   sheetItems,
   clickNew,
-  openEditShip,
   escOn,
   interrupts,
   editBehindBusy,
@@ -111,7 +111,7 @@ describe('workflow editor', () => {
     ];
     assert.ok(kids[0]?.classList.contains('wsrow'));
     assert.ok(kids.at(-1)?.classList.contains('wsnew'), 'the add is the last thing in the list');
-    assert.equal(p.window.document.querySelector('#bottomdrawer-foot .faction'), null);
+    assert.equal(p.window.document.querySelector('#bottomdrawer-foot .ffoot-act'), null);
     assert.equal(p.window.document.querySelector('#bottomdrawer-foot button'), null);
   });
 
@@ -467,7 +467,7 @@ describe('workflow editor', () => {
       select(p);
       openSheet(p);
       p.window.document.querySelector<HTMLElement>('#wattach .fpill')?.click();
-      const foot = p.window.document.querySelector<HTMLElement>('#wattach .fmenu .faction');
+      const foot = p.window.document.querySelector<HTMLElement>('#wattach .fmenu .ffoot-act');
       assert.match(foot?.textContent ?? '', /New workflow/);
       foot?.click();
       shut(p, 'New workflow…');

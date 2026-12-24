@@ -186,7 +186,7 @@ section('a dev server, in the real IDE', () => {
         await tile.waitFor();
         assert.ok(await within(tile, '#runsheet'), 'the port tile spills out of the picker');
         assert.ok(
-          await within(sheet.locator('.sact.go'), '#runsheet'),
+          await within(sheet.locator('.sact.chosen'), '#runsheet'),
           'Run spills out of the picker'
         );
         await closeServers();
@@ -237,7 +237,7 @@ section('a dev server, in the real IDE', () => {
       }
 
       // The open row's Run names the port it would take.
-      const run = sheet.locator('.sact.go');
+      const run = sheet.locator('.sact.chosen');
       assert.match((await run.textContent()) ?? '', /^Run :\d+$/);
       const runBox = await run.boundingBox();
       assert.ok(runBox && runBox.height >= 24, `Run is ${runBox?.height}px tall`);
@@ -322,7 +322,7 @@ section('a dev server, in the real IDE', () => {
       const row = sheet.locator('.sstart').first();
       await row.locator('.spick').click({ timeout: 30_000 });
       await sheet.locator('.sports input.rport').fill(String(TYPED_PORT));
-      await sheet.locator('.sact.go', { hasText: ':' + TYPED_PORT }).click();
+      await sheet.locator('.sact.chosen', { hasText: ':' + TYPED_PORT }).click();
       await row.locator('.nm i.bad', { hasText: 'port in use' }).waitFor({ timeout: 15_000 });
       assert.equal(
         await panel()

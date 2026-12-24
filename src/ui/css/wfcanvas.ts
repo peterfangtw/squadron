@@ -311,29 +311,20 @@ export const css = /* css */ `
   #wfcanvas .wctitle:focus, #wfcanvas .wcbody:focus-within {
     outline: 1px solid var(--av-focus); outline-offset: -1px;
   }
+  /* Done and Remove are action buttons (webview/wfcanvas.ts); these are their
+     box, and the same box for both so the pair shares a baseline. */
   #wfcanvas .wcdone {
     margin-top: 8px; padding: 3px 10px; border-radius: 5px;
-    border: 1px solid var(--av-btn-border); background: var(--av-btn-bg);
-    color: var(--av-btn-fg); font: inherit; font-size: var(--av-fs-md); cursor: pointer;
+    font-size: var(--av-fs-md); line-height: inherit;
     min-height: 24px; box-sizing: border-box;
   }
-  /* Beside Done, in the open step's foot. Same box as .wcdone so the pair
-     shares a baseline; outline, the way Delete sits beside Save. */
   #wfcanvas .wcfoot .werm {
     flex: none;
     margin-top: 8px; padding: 3px 10px;
     border-radius: 5px;
-    border: 1px solid color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 45%, var(--av-border));
-    background: transparent;
-    color: var(--av-red, var(--vscode-charts-red));
-    font: inherit; font-size: var(--av-fs-md); line-height: normal;
-    cursor: pointer;
+    font-size: var(--av-fs-md); line-height: normal;
     min-height: 24px; box-sizing: border-box;
   }
-  #wfcanvas .wcfoot .werm:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 12%, transparent);
-  }
-  #wfcanvas .wcfoot .werm:disabled { cursor: default; opacity: 0.5; }
 
   /* The reorder grip (R1), left of the badge. Three bars read as a handle at
      14px. Quiet until the node is hovered or has focus, so a form full of

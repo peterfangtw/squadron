@@ -15,7 +15,7 @@ import { closeTicketDetail } from './ticket_details';
 import { el, imeKey } from './dom';
 import * as layers from './layers';
 import { ask, chats, clearWantAskIf, qlaunch, question, scrim, ui, vscode } from './state';
-import { awaiting, morph, paintIfChanged } from './kit';
+import { action, awaiting, morph, paintIfChanged } from './kit';
 import { bailBox, focusHeld, heldBox, rebuild, sendKey, sweepHeld, type Holder } from './boxes';
 import { permissionDialog } from './permission';
 import { endable } from './chat';
@@ -378,10 +378,16 @@ function previewPane(
   const capPeek = el('span', 'peek', 'peeking · not staged');
   cap.append(document.createTextNode('Preview '), capOf, capPeek);
   const pre = el('pre', 'qprev');
+  // Every sample at once, unseen: the column takes its width from this, so
+  // showing another one cannot move the rows under the pointer.
+  const samples = qq.options.flatMap((o) => (o.preview ? [unfenced(o.preview)] : []));
+  const size = el('div', 'qprev-size', samples.join('\n'));
+  size.setAttribute('aria-hidden', 'true');
   const showPreview = (index: number, peeking: boolean): void => {
     const opt = qq.options[index];
     if (!opt?.preview) return;
     pre.textContent = unfenced(opt.preview);
+    pre.classList.remove('words');
     capOf.textContent = opt.label;
     capPeek.classList.toggle('show', peeking);
   };
@@ -391,6 +397,7 @@ function previewPane(
     pre.textContent = seen
       ? 'These words were sent as written; the model read them in place of a label.'
       : 'Your answer is sent as written; the model reads it in place of a label.';
+    pre.classList.add('words');
     capOf.textContent = '— none for your own words';
     capPeek.classList.toggle('show', peeking);
   };
@@ -409,7 +416,7 @@ function previewPane(
     else showPreview([...marks.picks][0] ?? 0, false);
   };
   const col = el('div', 'qprev-col');
-  col.append(cap, pre);
+  col.append(size, cap, pre);
   return { col, showPreview, showOther, restore };
 }
 
@@ -604,7 +611,8 @@ function noteBox(dlg: AskView, shown: number): HTMLElement | undefined {
  *  answer for it, which is `endable`'s rule and not a second copy of it. */
 function cancelButton(t: ThreadView): HTMLButtonElement | undefined {
   if (!endable(t)) return undefined;
-  const cancel = el('button', 'qcancel', 'Cancel this turn') as HTMLButtonElement;
+  const cancel = action({ kind: 'text', tone: 'none' }, 'Cancel this turn');
+  cancel.classList.add('qcancel');
   cancel.dataset.tip = 'End the turn. The session drops the request and goes back to its prompt.';
   cancel.onclick = () =>
     vscode.postMessage({ type: 'interrupt', pid: t.pid, startedAt: t.startedAt });
@@ -751,6 +759,9 @@ function askDialog(t: ThreadView, dlg: AskView): HTMLElement {
           placeholder: 'What should it know instead?',
           action: 'Send · no answer',
           cls: 'qreply',
+          // An outline: not the ordinary way past the dialog, and not an error.
+          // Cancel this turn recedes further, to text, because it ends the turn.
+          spec: { kind: 'line', tone: 'none' },
           // The CLI's own `Chat about this` is a denial carrying feedback, and a
           // denial carrying none says nothing the model can act on.
           needsText: true,
@@ -795,11 +806,9 @@ function askDialog(t: ThreadView, dlg: AskView): HTMLElement {
         : picks.size
           ? 'Confirm “' + (qq.options[[...picks][0] ?? 0]?.label ?? '') + '”'
           : 'Confirm';
-  const cta = el(
-    'button',
-    'cta' + (isCtaRow(qq, s?.cur ?? -1) ? ' cur' : ''),
-    label
-  ) as HTMLButtonElement;
+  const cta = action({ kind: 'fill', tone: 'none' }, label);
+  cta.classList.add('cta');
+  cta.classList.toggle('cur', isCtaRow(qq, s?.cur ?? -1));
   cta.disabled = !ctaReady(dlg);
   cta.onclick = () => confirmAsk(t.pid, dlg);
   // Keep the action label separate from the sending state.
@@ -975,7 +984,8 @@ function replayDialog(open: { record: AnsweredAskView; shown: number }): HTMLEle
   root.append(block);
   // Keep the CTA row's height in records, with only the exit button.
   const row = el('div', 'qrow seen');
-  const close = el('button', 'qclose', 'Close') as HTMLButtonElement;
+  const close = action({ kind: 'line', tone: 'none' }, 'Close');
+  close.classList.add('qclose');
   close.onclick = () => {
     clearReplay();
     // Leave a record, not a pending live dialog. With nothing pending, close the layer.

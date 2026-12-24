@@ -40,6 +40,7 @@ export const css = /* css */ `
     white-space: nowrap; color: var(--av-fg-2); font-size: var(--av-fs-sm);
   }
   .lmodal .close {
+    /* action-exception token: an icon button, not a ranked action, wearing the fill's colours */
     position: absolute; top: 10px; right: 10px; z-index: 1;
     display: grid; place-items: center; width: 30px; height: 30px;
     border: 1px solid var(--av-btn-border);
@@ -47,6 +48,7 @@ export const css = /* css */ `
     font: inherit; font-size: 17px; line-height: 1; cursor: pointer;
   }
   .lmodal .close:hover {
+    /* action-exception token: the icon button's hover, mixed from the fill's colours */
     background: color-mix(in srgb, var(--av-btn-fg) 14%, var(--av-btn-bg));
   }
   .lmodal .close:focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }

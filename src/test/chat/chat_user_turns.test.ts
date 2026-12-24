@@ -44,7 +44,7 @@ describe('a turn someone sent', () => {
       box.select(1, 21);
       formatButton(p, 'codeBlock').click();
       enter(p);
-      const body = p.window.document.querySelector('#thread .turn.sending .body');
+      const body = p.window.document.querySelector('#thread .turn[data-operation-id] .body');
       assert.deepEqual(blocksIn(body), ['alpha\nbeta\n\ngamma']);
     });
   });
@@ -70,7 +70,7 @@ describe('a turn someone sent', () => {
       const p = openThread(t, threadView({ status: 'busy' }));
       importComposer(p, 'see **x** now');
       enter(p);
-      const body = p.window.document.querySelector('#thread .turn.sending .body');
+      const body = p.window.document.querySelector('#thread .turn[data-operation-id] .body');
       assert.equal(body?.querySelector('strong')?.textContent, 'x');
       assert.equal(body?.textContent, 'see x now');
     });
@@ -166,7 +166,7 @@ describe('a turn someone sent', () => {
       assert.equal(turns[0]?.querySelector('.who')?.textContent, 'you');
       const who = turns[1]?.querySelector('.who');
       assert.match(who?.textContent ?? '', /^peer/);
-      assert.equal(who?.querySelector('.attr')?.textContent, 'sess-a1b');
+      assert.equal(who?.querySelector('.attr')?.textContent, 'session and-more');
     });
 
     it('is still a user turn, and still says what arrived', (t) => {

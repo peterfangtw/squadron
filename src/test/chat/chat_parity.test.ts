@@ -27,7 +27,6 @@ import {
   stateMessage,
   threadView,
   typeIn,
-  typeMention,
   workflowView,
   type Panel
 } from '../harness';
@@ -98,10 +97,6 @@ function deliver(p: Panel, kind: Kind, pid = 8): Extract<WebviewMessage, { type:
   return lastSend(p);
 }
 
-function at(p: Panel): void {
-  typeMention(p, '');
-}
-
 const skillRows = (p: Panel): string[] =>
   [...p.window.document.querySelectorAll('#mentionmenu:not([hidden]) .mnrow')].map(
     (r) => r.textContent?.trim() ?? ''
@@ -125,7 +120,7 @@ describe('composer parity, New vs existing', () => {
 
     it(`expands a directory skill on send (${kind})`, (t) => {
       const p = open(t, kind);
-      at(p);
+      typeIn(p, '@skill:');
       assert.deepEqual(skillRows(p), SKILLS);
       p.window.document.querySelector<HTMLElement>('#mentionmenu .mnrow')?.click();
       assert.equal(composerValue(p), 'the dataviz skill ');

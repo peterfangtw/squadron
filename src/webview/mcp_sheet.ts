@@ -1,6 +1,7 @@
 /** Agents detail with one section per repository and one column per CLI. */
 import { brandMark, btn } from './accounts';
 import { el } from './dom';
+import { action } from './kit';
 import { mcpMark } from './mcp_marks';
 import { ui, vscode } from './state';
 
@@ -516,12 +517,14 @@ function mcpUrlBlock(url: string): HTMLElement {
   const wrap = el('div', 'mcpurl');
   const block = el('div', 'aurl');
   block.append(el('span', null, url.replace(/^https:\/\//, '')));
-  const copy = btn('b sec', 'Copy');
+  const copy = action({ kind: 'line', tone: 'none' }, 'Copy');
+  copy.classList.add('mcp-copy');
   copy.onclick = (e) => {
     e.stopPropagation();
     void navigator.clipboard?.writeText(url);
   };
-  const open = btn('b pri', 'Open');
+  const open = action({ kind: 'fill', tone: 'none' }, 'Open');
+  open.classList.add('mcp-open');
   open.onclick = (e) => {
     e.stopPropagation();
     vscode.postMessage({ type: 'openLoginUrl', url });

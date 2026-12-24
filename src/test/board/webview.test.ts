@@ -18,6 +18,7 @@ import { css as bottomDrawerCss } from '../../ui/css/bottom_drawer';
 import { css as workflowsModeCss } from '../../ui/css/workflows_mode';
 import { css as mascotCss } from '../../ui/css/mascot';
 import { css as lightboxCss } from '../../ui/css/lightbox';
+import { css as actionButtonsCss } from '../../ui/css/action_buttons';
 import { css as cafeCss } from '../../ui/css/cafe';
 import { css as shellCss } from '../../ui/css/shell';
 import { css as watermarkCss } from '../../ui/css/watermark';
@@ -116,6 +117,7 @@ describe('the inlined stylesheet', () => {
     { name: 'workflowsmode', css: workflowsModeCss },
     { name: 'mascot', css: mascotCss },
     { name: 'lightbox', css: lightboxCss },
+    { name: 'action_buttons', css: actionButtonsCss },
     { name: 'cafe', css: cafeCss }
   ];
 

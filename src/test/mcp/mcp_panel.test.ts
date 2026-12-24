@@ -546,7 +546,7 @@ describe('mcp servers — the sheet', () => {
       sheet.querySelector('.bdetail .wait')?.textContent,
       'Open this to authorise, then come back'
     );
-    const open = sheet.querySelector<HTMLButtonElement>('.mcpurl .aurl .b.pri');
+    const open = sheet.querySelector<HTMLButtonElement>('.mcpurl .aurl .mcp-open');
     assert.ok(open, 'Open button on the url block');
     open.click();
     assert.deepEqual(lastAction(p), {
@@ -577,7 +577,7 @@ describe('mcp servers — the sheet', () => {
     assert.equal(sheet.querySelectorAll('.bdetail').length, 1, 'one line for one cell');
     assert.equal(sheet.querySelectorAll('.bdbrand').length, 1, 'and it says Claude once');
     assert.match(sheet.textContent ?? '', /Waiting for authorisation/);
-    assert.ok(sheet.querySelector('.mcpurl .aurl .b.pri'), 'the url block is on that line');
+    assert.ok(sheet.querySelector('.mcpurl .aurl .mcp-open'), 'the url block is on that line');
   });
 
   it('says the wait on an in-flight Grok cell, and draws no url', (t) => {
@@ -709,7 +709,7 @@ describe('mcp servers — the sheet', () => {
     push(
       busy('Open this to authorise, then come back', 'https://mcp.notion.com/a?code_challenge=x')
     );
-    const open = sheet.querySelector<HTMLButtonElement>('.mcpurl .aurl .b.pri');
+    const open = sheet.querySelector<HTMLButtonElement>('.mcpurl .aurl .mcp-open');
     assert.ok(open, 'the url block appears without reopening the sheet');
     open.click();
     assert.deepEqual(lastAction(p), {

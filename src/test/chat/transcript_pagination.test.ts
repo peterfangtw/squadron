@@ -155,7 +155,7 @@ it('keeps echo multiplicity and new questions current while older recorded turns
   });
   importComposer(p, 'again');
   composerKey(p, 'Enter');
-  assert.ok(p.window.document.querySelector('#thread .turn.sending'));
+  assert.ok(p.window.document.querySelector('#thread .turn[data-operation-id]'));
   p.push({
     type: 'thread',
     selection: selected.selection,
@@ -168,7 +168,7 @@ it('keeps echo multiplicity and new questions current while older recorded turns
       pending: [askRequest()]
     }
   });
-  assert.equal(p.window.document.querySelector('#thread .turn.sending'), null);
+  assert.equal(p.window.document.querySelector('#thread .turn[data-operation-id]'), null);
   assert.match(p.window.document.querySelector('#thread')?.textContent ?? '', /old recorded turn/);
   assert.ok(p.window.document.querySelector('#ask')?.textContent?.trim());
 });

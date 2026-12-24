@@ -73,6 +73,10 @@ Full map, including the two files whose name differs from their surface's:
 - **Dialog** / **modal** — permission or question prompt awaiting an answer,
   drawn in the ask layer **over the board** — not in the dock. Never call one
   "card".
+- **Action button** — a ranked button: filled (the one action a surface leads
+  with), outlined, or text-only. Painted by one sheet; see Action buttons
+  below. Icon buttons, chips, tabs, hub words, menu items, switches and pills
+  are other controls.
 
 Above is surfaces. Below is what kind of session a card is for.
 
@@ -170,11 +174,88 @@ Workflow execution names both an agent role and the code that resolves waits.
 Composer/chat mention pills use `src/webview/mention_text.ts` for recognition,
 labels and presentation, `prose.ts` for editor atoms, and `mention_pill.ts` for
 chat markup. New kinds join this contract; do not create a separate pill path.
+Each kind is one entry of `MENTIONS`: recognition, label, class, clipboard
+policy, and its `@` menu half (rows, Recent identity and lookup). A missing part
+does not compile, and no kind's entry reads another's.
 `squadron/mention-pills` lint guards direct class construction outside those
-renderers. Exceptions require `eslint-disable-next-line` with a `--` reason.
+renderers. Exceptions require `eslint-disable-next-line` with a `--` reason;
+`squadron/exception-reason` enforces that for both boundary rules.
 Filter chips, status badges and file/image attachments are separate concepts.
 Ticket delivery text and clipboard text differ deliberately: rich HTML restores
 its validated reference inside Squadron; plain text is an ordinary URL.
+
+### Action buttons
+
+Every ranked button — filled, outlined or text-only — takes its paint from
+`src/ui/css/action_buttons.ts` and its classes from `src/ui/action_class.ts`.
+The webview builds one with `action(spec, label)` or re-ranks one with
+`setAction(button, spec)` (`webview/kit.ts`); static markup in `ui/`
+interpolates `actionClass(spec)`. Never type an `action-*` class.
+
+| Spec | Classes | Paint |
+| --- | --- | --- |
+| `{ kind: 'fill', tone: 'none' }` | `action-fill` | `--av-btn-bg`/`-fg`/`-border` |
+| `{ kind: 'line', tone: 'none' }` | `action-line` | `--av-fg` on `--av-btn-outline` |
+| `{ kind: 'line', tone: 'danger' }` | `action-line action-danger` | `--av-red` text and edge |
+| `{ kind: 'line', tone: 'warn' }` | `action-line action-warn` | `--av-warn-border` text and edge |
+| `{ kind: 'line', tone: 'queue' }` | `action-line action-queue` | `--av-orange`: `#send` while a turn runs |
+| `{ kind: 'text', tone: 'none' }` | `action-text` | `--av-fg-3`, no edge; hover text `--av-fg` |
+
+`tone` is required, so every call states it. A tone is a compound on
+`action-line`, never a class alone. Hover, disabled (`:disabled` or
+`aria-disabled="true"`) and `:focus-visible` are one rule per kind. The states
+follow `PRD_planned_interaction_states.md`: hover lays the button's own
+`currentColor` at 8% over its fill (`background-image`), so a tone tints in
+its own colour and needs no hover rule. Focus is an inset `box-shadow` ring
+(2px `--av-focus`, 1px `--av-bg`) with `outline: none`, so it never moves
+layout.
+
+**Locked in** is the component's and each button opts in, through
+`setLocked(button, as, on)` (`webview/kit.ts`). The ARIA attribute is the state:
+`chosen` is `aria-pressed`, `open` is `aria-expanded`, and `opensMenu` already
+writes the second. A `line` button takes a 20% accent fill with accent-leaning
+border and text; a `fill` keeps its fill. Only `chosen` gains a ✓. A button that
+fires once (Send, Allow, Retry) never calls it, and `text` and the tones have no
+locked-in look.
+
+- **Ownership is by property.** The sheet owns every `background*`, `color`,
+  `border*` but `border-radius`, `filter`, `outline*`, `box-shadow`, `opacity`,
+  `cursor` and `font-family`. The surface owns the rest: radius, size, weight,
+  padding, margin, line-height, display. A surface rule may name an
+  `action-*` class for layout only (`auth.ts`'s
+  `:is(.asfoot, …) :is(.action-fill, .action-line, .action-text)` sets size
+  and padding); the guards check properties, not selectors.
+  An out-of-scope or container rule that would paint an action button is split:
+  its paint half takes `:not(.action-fill, .action-line, .action-text)`.
+- **Hooks find, ranks paint.** A class naming *which* button it is (`cta`,
+  `pallow`, `fbtn`, `login-submit`) is the hook code, tests and layout select
+  by; no rule paints through one. Code never reads an `action-*` class to find
+  a button; tests read one only to assert a rank. The retired rank classes
+  (`b pri`/`sec`/`dgr`, `sact go`, `faction`, `fbtn danger`) do not come back.
+- **Exceptions.** In CSS, `/* action-exception token: <reason> */` (an
+  `--av-btn-*` use outside the sheet) or `/* action-exception cascade: <reason> */`
+  (a surface rule painting a rendered action button) inside the rule. A
+  cascade exception must also win: the sheet comes late, so the rule needs
+  higher specificity than each sheet rule it overrides. In TS,
+  `eslint-disable-next-line squadron/action-buttons -- <reason>`. A missing
+  reason fails, and a CSS exception that excuses nothing fails as stale.
+- **Guards.** `test/board/action_buttons_sheet.test.ts` holds the sheet and
+  the token boundary; `action_buttons_rendered.test.ts` renders the states
+  its rows list and checks every shown match of each hook's rank, one kind
+  each, the cascade (an exception must outrank the sheet) and one fill per
+  surface; `squadron/action-buttons` lints literals and `'action-' + x`
+  builds in `src/webview/` and `src/ui/`, bar `src/ui/css/` and
+  `ui/action_class.ts`, which spell the classes on purpose. A button no row
+  renders is unguarded. A new ranked button joins a row in
+  `test/board/action_buttons_rows.ts`.
+
+What stays review judgement: which action is a surface's one fill (named
+two-fill cases: Settings accounts signed out, the dock's Log in beside
+`#send`, the workflow editor with a canvas node open); when red is earned
+(`danger` for a destructive action a sheet or editor offers — Delete, Remove,
+a destructive confirm; `warn` for the inline Yes of a row's own confirm); and
+text versus line (text for the quiet way out — Cancel this turn, Skip, the
+reply box's Back).
 
 ### Style
 

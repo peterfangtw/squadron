@@ -87,47 +87,14 @@ export const css = /* css */ `
     text-transform: uppercase; letter-spacing: 0.05em;
     color: var(--av-fg-3); padding: 2px 0;
   }
+  /* Back, Delete and Save are action buttons (webview/editor.ts); paint is
+     css/action_buttons.ts. */
   #wfeditor .weback, #wfeditor .wesave, #wfeditor .wedelete {
-    font: inherit; font-size: var(--av-fs-md); cursor: pointer;
+    font-size: var(--av-fs-md); line-height: inherit;
     border-radius: 6px; padding: 5px 12px;
-    border: 1px solid var(--av-btn-outline); background: transparent; color: var(--av-fg);
   }
-  #wfeditor .weback { color: var(--av-fg-3); }
-  #wfeditor .weback:hover:not(:disabled) {
-    color: var(--av-fg); background: var(--av-hover);
-  }
-  /* Armed by an Escape over unsaved edits: the next one discards them. */
-  #wfeditor .weback.armed {
-    color: var(--av-red, var(--vscode-charts-red));
-    border-color: color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 45%, var(--av-border));
-    font-weight: 600;
-  }
-  #wfeditor .wesave {
-    background: var(--av-btn-bg, var(--vscode-button-background, #0078d4));
-    border-color: var(--av-btn-border);
-    color: var(--av-btn-fg, var(--vscode-button-foreground, #fff));
-    font-weight: 600;
-  }
-  #wfeditor .wesave:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
-  #wfeditor .wesave:disabled, #wfeditor .wedelete:disabled,
-  #wfeditor .weback:disabled {
-    opacity: 0.5; cursor: default;
-  }
-  /* Left of Save on edit only — outline, not filled: destructive secondary. */
-  #wfeditor .wedelete {
-    color: var(--av-red, var(--vscode-charts-red));
-    border-color: color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 45%, var(--av-border));
-  }
-  #wfeditor .wedelete:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 12%, transparent);
-  }
-  /* Second click is the real decision — fill so it cannot be skimmed as Save. */
-  #wfeditor .wedelete.armed {
-    background: color-mix(in srgb, var(--av-red, var(--vscode-charts-red)) 18%, transparent);
-    font-weight: 600;
-  }
+  /* Armed: Back's next Escape discards the edits, Delete's next click deletes. */
+  #wfeditor .weback.armed, #wfeditor .wedelete.armed, #wfeditor .wesave { font-weight: 600; }
 
   #wfeditor .wefield { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   /* The one label left on the surface, and now the only thing that names the

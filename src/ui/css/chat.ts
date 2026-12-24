@@ -188,11 +188,7 @@ export const css = /* css */ `
   .history-nav, #reply-prediction > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     padding: 8px 12px; color: var(--av-fg-3); font-size: var(--av-fs-md); }
   .history-nav span { margin-right: auto; }
-  .history-nav button, #reply-prediction-back { min-height: 28px; padding: 3px 8px; border-radius: 3px;
-    color: var(--av-fg); background: var(--av-card); border: 1px solid var(--av-btn-outline); cursor: pointer; }
-  .history-nav button:hover, #reply-prediction-back:hover { background: var(--av-hover); }
-  .history-nav button:focus-visible, #reply-prediction-back:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .history-nav button, #reply-prediction-back { min-height: 28px; padding: 3px 8px; border-radius: 3px; }
   .history-note { display: flex; align-items: center; gap: 8px;
                   color: var(--av-fg-3); font-size: var(--av-fs-md); }
   @media (prefers-reduced-motion: reduce) {
@@ -217,7 +213,7 @@ export const css = /* css */ `
          color: var(--av-fg-3); }
   .workflow-chat-event { min-width: 0; padding: 0 8px; border: 1px solid var(--av-border);
                          border-radius: 4px; color: var(--av-fg-2); font-size: var(--av-fs-md); }
-  .workflow-chat-event.workflow-chat-launch { margin-inline-start: 11px; background: var(--av-code-bg); }
+  .workflow-chat-event.workflow-chat-launch { background: var(--av-code-bg); }
   .workflow-chat-event summary { min-height: 32px; padding: 4px 0; cursor: pointer;
                                  display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px;
                                  list-style: none; }
@@ -254,6 +250,31 @@ export const css = /* css */ `
      colour, because \`wait\` is a role of its own and inherits no rule above.
      The label stays muted like a peer's: the hue lives on the rail. */
   .turn.wait .body { border-left: 2px solid var(--av-purple); padding-left: 9px; }
+  /* Both of those, held to one dimmed line until opened (\`quieten\` in
+     webview/chat_turns.ts), so a coordinated session still reads as the
+     conversation. Shut, the blocks run together as inline text: a line clamp
+     keeps a list's or a fence's own spacing and cuts its first line in half.
+     Only a hard break still ends the line, and the height hides what follows. */
+  .turn.quiet .body { font-size: var(--av-fs-md); color: var(--av-fg-2); }
+  .turn.quiet .body code { font-size: inherit; }
+  .turn.quiet:not(.open) { cursor: pointer; }
+  .turn.quiet:not(.open) .body { max-height: 1lh; overflow: hidden; text-overflow: ellipsis;
+                                 white-space: nowrap; color: var(--av-fg-3); }
+  .turn.quiet:not(.open):hover .body { color: var(--av-fg-2); }
+  .turn.quiet:not(.open) .body :not(.sref, .sref *) { display: inline; margin: 0; padding: 0;
+                                 border: 0; background: none; white-space: nowrap; font: inherit; color: inherit; }
+  .turn.quiet:not(.open) .body :is(p, li, pre, blockquote, h1, h2, h3, h4, h5, h6, td, th)::after {
+    content: ' '; }
+  .turn.quiet:not(.open) .body blockquote::before { content: none; }
+  .turn.quiet:not(.open) .body .fence .copy:not(.sref) { display: none; }
+  .turn.quiet .who { cursor: pointer; }
+  .quiet-toggle { flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+                  text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+  .turn.quiet .who:hover .quiet-toggle { color: var(--av-fg-2); }
+  .quiet-toggle:focus-visible { outline: 1px solid var(--av-focus); outline-offset: 2px; }
+  .who .attr[data-sender] { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                       white-space: nowrap; font-family: inherit; }
+  .who .attr[data-sender].gone { color: var(--av-fg-3); font-style: italic; }
   /* A settled turn's work, behind one line. Sits where the first hidden turn
      would have, and reads as a statement with a control in it rather than as a
      turn: no author, no body, and the same muted register as the tool rows it
@@ -410,6 +431,12 @@ export const css = /* css */ `
   /* A model pick, in .pchip.model's grey (css/prose.ts says why no accent). */
   .sref.model { background: color-mix(in srgb, var(--av-fg-3) 18%, transparent);
                 box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-fg-3) 50%, transparent); }
+  /* A workflow, in .pchip.workflow's grey: the mark tells it from a model. */
+  .sref.workflow { background: color-mix(in srgb, var(--av-fg-2) 20%, transparent);
+                   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-fg-2) 60%, transparent); }
+  .sref.workflow::before { content: ''; display: inline-block; width: 1em; height: 1em;
+    margin-right: 3px; vertical-align: -0.125em; background: currentColor;
+    mask: var(--workflow-mark) center / contain no-repeat; }
   button.sref.ticket { border: 0; font: inherit; color: var(--av-link); cursor: pointer;
     background: color-mix(in srgb, var(--av-link) 24%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-link) 60%, transparent); }
@@ -569,6 +596,8 @@ export const css = /* css */ `
   .turn.queued .who { color: var(--av-orange); opacity: .8;
                       display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .turn.queued .who :is(.tag, .qwho) { flex: none; }
+  /* One row: a long sender name gives way before the controls do. */
+  .turn.queued.quiet .who { flex-wrap: nowrap; }
   /* The amber is the pill's — it says "pending". An author beside it in the
      same colour reads as a second pill, which is the one thing this row already
      has. Muted, like the author line on the turn this is standing in for. */
@@ -649,8 +678,10 @@ export const css = /* css */ `
   .flytag { position: absolute; top: 0; left: 0; font-size: var(--av-fs-sm);
             text-transform: uppercase; letter-spacing: .06em; color: var(--av-orange);
             pointer-events: none; }
-  /* The copy of a sent message's words flying from the box to its turn. */
-  .flier { box-sizing: border-box; }
+  /* The copy of a sent message's words flying from the box to its row, in a
+     frame that clips it at the thread's top edge. */
+  .aloft.sky { left: 0; right: 0; bottom: 0; overflow: hidden; }
+  .flier { position: absolute; margin: 0; }
   .qghost { position: absolute; margin: 0; pointer-events: none; box-sizing: border-box; }
   /* Being written right now, for a session the panel drives: full strength,
      because these are real words, with a caret to say more is coming. */

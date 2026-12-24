@@ -8,7 +8,9 @@ import {
   stateMessage,
   typeProse,
   workflowView,
-  type Panel
+  type Panel,
+  openEditShip,
+  editWorkflow
 } from '../harness';
 import { LANE_MODELS, openReview, review } from './workflow_review';
 import {
@@ -16,8 +18,6 @@ import {
   ship,
   select,
   clickNew,
-  openEditShip,
-  editWorkflow,
   openNode,
   stepBadges,
   hitIs,

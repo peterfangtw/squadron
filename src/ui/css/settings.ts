@@ -16,7 +16,7 @@ export const css = /* css */ `
     background: none; border: none; border-radius: 4px; color: var(--av-muted); cursor: pointer;
   }
   #settings .settings-close:hover { background: var(--av-hover); color: var(--av-fg); }
-  #settings :is(button, summary):focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }
+  #settings :is(button:not(.action-fill, .action-line, .action-text), summary):focus-visible { outline: 2px solid var(--av-focus); outline-offset: 2px; }
   #settings .settings-layout { display: flex; flex: 1; min-height: 0; }
   #settings .settings-tabs {
     width: 174px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; overflow-y: auto;
@@ -89,16 +89,18 @@ export const css = /* css */ `
   #settings .acct :is(.act, .acts) { grid-column: 4; }
   #settings .acct .out { margin-left: 48px; }
   #settings .acct .plan { font-size: var(--av-fs-md); height: auto; padding: 2px 5px; color: var(--av-fg); }
-  #settings .acct .act { min-height: 32px; padding: 5px 10px; border: 1px solid var(--av-btn-outline); color: var(--av-fg); }
-  #settings .acct .act.in { background: var(--av-btn-bg); color: var(--av-btn-fg); border-color: var(--av-btn-border); }
-  #settings .acct .act.path { background: none; color: var(--av-muted); border-color: var(--av-btn-outline); }
+  #settings .acct .act { min-height: 32px; padding: 5px 10px; }
+  #settings .acct span.act {
+    /* action-exception token: Soon is a span, not a button, and keeps the outlined edge it shares with the row's action buttons */
+    border: 1px solid var(--av-btn-outline); color: var(--av-fg);
+  }
   #settings .acct .acts { gap: 6px; }
   #settings .account-state { display: flex; align-items: center; gap: 6px; color: var(--av-muted); margin-top: 2px; font-size: var(--av-fs-md); }
   #settings .account-state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--av-muted); }
   #settings .settings-tour { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   #settings .settings-report { display: flex; align-items: center; gap: 8px; }
-  #settings :is(.settings-tab, .settings-report .b).survey-pending { position: relative; }
-  #settings :is(.settings-tab, .settings-report .b).survey-pending::after {
+  #settings :is(.settings-tab, .settings-report button).survey-pending { position: relative; }
+  #settings :is(.settings-tab, .settings-report button).survey-pending::after {
     content: ''; position: absolute; top: 2px; right: 2px;
     width: 6px; height: 6px; border-radius: 50%; background: var(--av-red); pointer-events: none;
   }

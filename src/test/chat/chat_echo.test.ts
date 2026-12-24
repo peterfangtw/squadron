@@ -12,6 +12,7 @@ import {
   threadView,
   composerKey,
   importComposer,
+  pasteComposer,
   type Panel
 } from '../harness';
 import { settledTurn, sonnetPick, userTurnBody } from './chat_helpers';
@@ -196,7 +197,7 @@ describe('a send handing over to its turn', () => {
     };
     const exchanges: ExchangeView[] = [];
     for (const [from, remaining] of [
-      ['peer-b', ['peer-a', 'you']],
+      ['peer-b', ['session peer-a', 'you']],
       ['peer-a', ['you']],
       [undefined, []]
     ] as const) {
@@ -260,7 +261,7 @@ describe('a send handing over to its turn', () => {
     const p = openPanel(t);
     p.push(stateMessage(groups));
     p.window.document.querySelector<HTMLElement>('.card')?.click();
-    p.push(stateMessage(groups, { thread: threadView({ status: 'busy' }) }));
+    p.push(stateMessage(groups, { thread: threadView() }));
     importComposer(p, typed);
     enter(p);
     const echo = p.window.document.querySelector('#thread .turn.sending .body')?.innerHTML;
@@ -279,7 +280,7 @@ describe('a send leaving the box', () => {
   type Flight = { node: Element; frames: Keyframe[]; finish: () => void };
 
   /** WAAPI recorded, and the composer standing 300px under every thread turn. */
-  function motion(p: Panel): Flight[] {
+  function motion(p: Panel, gap = 0): Flight[] {
     const flights: Flight[] = [];
     const proto = p.window.Element.prototype as unknown as {
       animate: (frames: Keyframe[]) => Partial<Animation>;
@@ -289,8 +290,11 @@ describe('a send leaving the box', () => {
       const flight: Partial<Animation> = {
         onfinish: null,
         oncancel: null,
+        // A frame later, as Chromium does it: nothing may lean on it.
         cancel(): void {
-          flight.oncancel?.call(flight as Animation, {} as AnimationPlaybackEvent);
+          setImmediate(() => {
+            flight.oncancel?.call(flight as Animation, {} as AnimationPlaybackEvent);
+          });
         }
       };
       flights.push({
@@ -305,13 +309,15 @@ describe('a send leaving the box', () => {
     proto.getBoundingClientRect = function (this: Element) {
       // The box stands tall while it holds words; the thread's turns stack up
       // from its end, 20px each, so an append moves every one above it.
+      if (this.id === 'thread')
+        return { left: 0, top: -400, width: 340, height: 700, right: 340, bottom: 300 } as DOMRect;
       const writing = this.matches('.compose-writing');
       const typed = !!this.querySelector('.ProseMirror')?.textContent?.trim();
       const height = writing && typed ? 80 : writing ? 29 : 20;
       const row = this.closest('#thread > *');
       let after = 0;
       for (let next = row?.nextElementSibling; next; next = next.nextElementSibling) after++;
-      const top = this.closest('#input') ? 400 : 100 - after * 20;
+      const top = this.closest('#input') ? 400 : 100 - after * (20 + gap);
       return { left: 20, top, width: 300, height, right: 320, bottom: top + height } as DOMRect;
     };
     return flights;
@@ -337,7 +343,7 @@ describe('a send leaving the box', () => {
     assert.ok(echo, 'no echo');
     const words = echo.firstElementChild as HTMLElement | null;
     assert.ok(words);
-    const clone = doc.querySelector<HTMLElement>('body > .aloft.flier');
+    const clone = doc.querySelector<HTMLElement>('body > .aloft .flier');
     assert.ok(clone, 'no copy of the words over the dock');
     assert.equal(clone.textContent, 'look at the parser');
     const travel = flights.find(({ node }) => node === clone);
@@ -429,26 +435,284 @@ describe('a send leaving the box', () => {
     );
   });
 
-  it('lands the copy at once when the echo is rebuilt under it', (t) => {
-    // The transcript's turn taking over mid-flight: its words are visible, so
-    // a copy still flying would be the second one on screen.
+  it('flies every paragraph of a message as one', (t) => {
+    const p = openPanel(t);
+    open(p);
+    const flights = motion(p);
+    importComposer(p, 'the parser\n\nline1\nline2');
+    enter(p);
+    const doc = p.window.document;
+    const flier = doc.querySelector<HTMLElement>('.flier');
+    assert.ok(flier);
+    const parts = [...doc.querySelectorAll<HTMLElement>('#thread .turn.sending .body > *')];
+    assert.equal(parts.length, 2);
+    assert.deepEqual(
+      [...flier.querySelectorAll('.body > *')].map((node) => node.textContent),
+      parts.map((node) => node.textContent)
+    );
+    assert.deepEqual(
+      parts.map((node) => node.style.visibility),
+      ['hidden', 'hidden'],
+      'a paragraph stood at the end before the rest arrived'
+    );
+    on(flights, flier)[0]?.finish();
+    assert.deepEqual(
+      parts.map((node) => node.style.visibility),
+      ['', '']
+    );
+  });
+
+  it('slides the thread by what it moved, the gaps between turns included', (t) => {
+    const p = openPanel(t);
+    open(p);
+    const flights = motion(p, 14);
+    const doc = p.window.document;
+    const earlier = [...doc.querySelectorAll<HTMLElement>('#thread > .turn.user')].at(-1);
+    importComposer(p, 'look at the parser');
+    enter(p);
+    assert.deepEqual(
+      on(flights, earlier).map(({ frames }) => frames[0]?.transform),
+      ['translateY(68px)'],
+      'the thread jumped'
+    );
+  });
+
+  it('sends behind a running turn straight to its queue row', (t) => {
+    const p = openPanel(t);
+    open(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', exchanges: [said('earlier')] })
+      })
+    );
+    motion(p);
+    importComposer(p, 'look at the parser');
+    enter(p);
+    const doc = p.window.document;
+    const rows = (): Element[] => [...doc.querySelectorAll('#thread .outbox .turn.queued')];
+    assert.deepEqual(
+      rows().map((row) => row.querySelector('.body')?.textContent),
+      ['look at the parser']
+    );
+    assert.equal(doc.querySelector('#thread .turn.sending'), null, 'drawn above the queue first');
+    assert.match(String(doc.querySelector('.qbar .lbl')?.textContent), /^1 held/);
+    const acts = (): string[] =>
+      [...doc.querySelectorAll<HTMLElement>('#thread .outbox .qact')]
+        .filter((button) => button.style.visibility !== 'hidden')
+        .map((button) => button.textContent);
+    assert.deepEqual(acts(), [], 'offered an act on a message the host does not hold yet');
+    const flier = doc.querySelector('.flier');
+    assert.ok(flier, 'the words did not fly to the row');
+
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          status: 'busy',
+          exchanges: [said('earlier')],
+          queued: [{ id: 'q1', text: 'look at the parser' }]
+        })
+      })
+    );
+    assert.equal(rows().length, 1, 'the row and its echo are one message');
+    assert.equal((rows()[0] as HTMLElement).dataset.outboxId, 'q1');
+    assert.deepEqual(acts(), ['Dismiss', 'Send now']);
+    assert.equal(doc.querySelector('.flier'), flier, 'the host taking it cut the flight short');
+    const words = rows()[0]?.querySelector<HTMLElement>('.body p');
+    assert.equal(words?.style.visibility, 'hidden', 'two copies of the words on screen');
+  });
+
+  it('gives the thread its final size while the box closes', (t) => {
+    const p = openPanel(t);
+    open(p);
+    const flights = motion(p);
+    importComposer(p, 'look at the parser');
+    enter(p);
+    // The box closes by 51px, and an outbox parked at the thread's foot would
+    // ride down with it.
+    const wrap = on(flights, p.window.document.getElementById('threadwrap'))[0];
+    assert.deepEqual(
+      Array.from(wrap?.frames ?? [], (frame) => frame.marginBottom),
+      ['-51px', '0px']
+    );
+  });
+
+  it('keeps one copy on screen when its row moves under it', async (t) => {
     const p = openPanel(t);
     open(p);
     motion(p);
     importComposer(p, 'look at the parser');
     enter(p);
     const doc = p.window.document;
-    assert.ok(doc.querySelector('body > .flier'), 'no flight to interrupt');
+    const echo = doc.querySelector<HTMLElement>('#thread > .turn.sending');
+    // A row more under the echo, which keeps its node.
     p.push(
       stateMessage(groups, {
-        thread: threadView({ exchanges: [said('earlier'), said('look at the parser')] })
+        thread: threadView({
+          status: 'busy',
+          exchanges: [said('earlier')],
+          queued: [{ id: 'q1', text: 'something else' }]
+        })
       })
     );
-    assert.equal(doc.querySelector('.flier'), null, 'the copy flew on over its turn');
-    const shown = [...doc.querySelectorAll<HTMLElement>('#thread .turn .body > *')].filter(
-      (node) => node.style.visibility === 'hidden'
+    assert.equal(echo?.isConnected, true);
+    assert.equal(doc.querySelectorAll('.sky').length, 1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(doc.querySelectorAll('.sky').length, 1);
+    assert.equal(
+      echo.querySelector<HTMLElement>('.body p')?.style.visibility,
+      'hidden',
+      'the flight put down showed the words under the next copy'
     );
-    assert.deepEqual(shown, [], 'words left hidden');
+  });
+
+  it('lands on time however often its row moves', (t) => {
+    const p = openPanel(t);
+    open(p);
+    motion(p);
+    let now = 1_000;
+    p.window.performance.now = () => now;
+    importComposer(p, 'look at the parser');
+    enter(p);
+    const doc = p.window.document;
+    for (let i = 0; i < 10; i++) {
+      now += 60;
+      p.push(
+        stateMessage(groups, {
+          thread: threadView({
+            status: 'busy',
+            exchanges: [said('earlier')],
+            queued: i % 2 ? [] : [{ id: 'q1', text: 'something else' }]
+          })
+        })
+      );
+      if (i === 1) assert.ok(doc.querySelector('.flier'), 'put down before its time');
+    }
+    assert.equal(doc.querySelector('.flier'), null, 'every move started the flight again');
+    const words = doc.querySelector<HTMLElement>('#thread > .turn.sending .body p');
+    assert.equal(words?.style.visibility, '');
+  });
+
+  it('queues a send behind one the host has yet to answer for', (t) => {
+    const p = openPanel(t);
+    open(p);
+    importComposer(p, 'one');
+    enter(p);
+    importComposer(p, 'two');
+    enter(p);
+    const doc = p.window.document;
+    assert.equal(doc.querySelector('#thread > .turn.sending .body')?.textContent, 'one');
+    assert.equal(doc.querySelector('#thread .outbox .turn .body')?.textContent, 'two');
+  });
+
+  it('keeps two sends of the same words on their own rows', (t) => {
+    const p = openPanel(t);
+    open(p);
+    p.push(
+      stateMessage(groups, { thread: threadView({ status: 'busy', exchanges: [said('earlier')] }) })
+    );
+    const flights = motion(p);
+    for (let i = 0; i < 2; i++) {
+      importComposer(p, 'yes');
+      enter(p);
+    }
+    const doc = p.window.document;
+    const fliers = [...doc.querySelectorAll('.flier')];
+    assert.equal(fliers.length, 2);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          status: 'busy',
+          exchanges: [said('earlier')],
+          queued: [{ id: 'q1', text: 'yes' }]
+        })
+      })
+    );
+    // The first is the host's now and the second still an echo: landing the
+    // first uncovers the host's row and no other.
+    on(flights, fliers[0])[0]?.finish();
+    const hidden = (row: string): string | undefined =>
+      doc.querySelector<HTMLElement>(`.outbox ${row} .body p`)?.style.visibility;
+    assert.equal(hidden('[data-outbox-id="q1"]'), '');
+    assert.equal(hidden('[data-operation-id]'), 'hidden');
+  });
+
+  it('counts the images of a row the host has yet to take', async (t) => {
+    const p = openPanel(t);
+    open(p);
+    p.push(
+      stateMessage(groups, { thread: threadView({ status: 'busy', exchanges: [said('earlier')] }) })
+    );
+    pasteComposer(p, { files: [{ name: 'shot.png', type: 'image/png' }] });
+    // The paste is read off the clipboard before it is a chip.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    enter(p);
+    assert.equal(p.window.document.querySelector('.outbox .qshots')?.textContent, '1 image');
+  });
+
+  it('keeps an idle send a sent turn when the session goes busy with it', (t) => {
+    const p = openPanel(t);
+    open(p);
+    importComposer(p, 'look at the parser');
+    enter(p);
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({ status: 'busy', exchanges: [said('earlier')] })
+      })
+    );
+    const doc = p.window.document;
+    assert.ok(doc.querySelector('#thread > .turn.sending'));
+    assert.equal(doc.querySelector('#thread .outbox'), null);
+  });
+
+  it('flies on to the turn that takes over from the echo', (t) => {
+    const p = openPanel(t);
+    open(p);
+    const flights = motion(p);
+    importComposer(p, 'look at the parser');
+    enter(p);
+    const doc = p.window.document;
+    assert.ok(doc.querySelector('.flier'), 'no flight to interrupt');
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          status: 'busy',
+          exchanges: [said('earlier'), said('look at the parser')]
+        })
+      })
+    );
+    const words = [...doc.querySelectorAll<HTMLElement>('#thread > .turn.user')]
+      .at(-1)
+      ?.querySelector<HTMLElement>('.body p');
+    const fliers = [...doc.querySelectorAll('.flier')];
+    assert.equal(fliers.length, 1, 'the flight was cut short');
+    const fades = on(flights, fliers[0]).filter(({ frames }) => frames[0]?.opacity !== undefined);
+    assert.deepEqual(
+      fades.map(({ frames }) => frames.at(-1)?.opacity),
+      [0.5, 1],
+      'the copy landed dimmed on a turn at full strength'
+    );
+    assert.equal(words?.style.visibility, 'hidden', 'two copies of the words on screen');
+    on(flights, fliers[0]).forEach((flight) => flight.finish());
+    assert.equal(words?.style.visibility, '');
+    assert.equal(doc.querySelector('.aloft'), null);
+  });
+
+  it('lands the copy at once when nothing takes over from the echo', (t) => {
+    const p = openPanel(t);
+    open(p);
+    motion(p);
+    importComposer(p, '/simplify');
+    enter(p);
+    const doc = p.window.document;
+    assert.ok(doc.querySelector('.flier'), 'no flight to interrupt');
+    p.push(
+      stateMessage(groups, {
+        thread: threadView({
+          exchanges: [said('earlier'), { mark: 'skill', skill: 'simplify', by: 'you' }]
+        })
+      })
+    );
+    assert.equal(doc.querySelector('.aloft'), null, 'a copy flew on with nowhere to land');
   });
 
   it('flies nothing to a turn outside the thread’s view', (t) => {

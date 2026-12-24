@@ -1,5 +1,6 @@
 import * as formatting from './format_controls';
 import { icon } from './icons';
+import { actionClass } from './action_class';
 
 export function composeInputMarkup({
   prefix = '',
@@ -47,7 +48,7 @@ export function composeInputMarkup({
             submit
               ? `<span class="compose-submit">
             <button class="icon" id="chat-handoff" type="button" data-tip="Handoff" aria-label="Handoff" hidden>${icon('external')}</button>
-            <button id="send" type="button" aria-label="Send" class="compose-send">Send</button>
+            <button id="send" type="button" aria-label="Send" class="compose-send ${actionClass({ kind: 'fill', tone: 'none' })}">Send</button>
           </span>`
               : ''
           }

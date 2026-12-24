@@ -26,7 +26,7 @@ import * as graph from '../core/workflows/graph';
 import { sameDoc, type ComposeDoc } from '../ui/compose_doc';
 import { catalogMenu, effortPick } from './board_settings';
 import { keptBox, sweepHeld } from './boxes';
-import { closeMenu, menuItem } from './kit';
+import { action, closeMenu, menuItem, setAction } from './kit';
 import * as layers from './layers';
 import { attachMentions, closeMentionMenu } from './mentions';
 import { createProse, markdownDoc, type Prose } from './prose';
@@ -449,12 +449,13 @@ export function renderEditor(): void {
 
   const head = el('div', 'wehead');
   const leaving = d.leaveArmed === shape(d);
-  const back = el(
-    'button',
-    'weback' + (leaving ? ' armed' : ''),
+  // Armed by an Escape over unsaved edits, the next one discards them: red.
+  const back = action(
+    leaving ? { kind: 'line', tone: 'danger' } : { kind: 'line', tone: 'none' },
     leaving ? 'Discard edits' : '← Board'
-  ) as HTMLButtonElement;
-  back.type = 'button';
+  );
+  back.classList.add('weback');
+  if (leaving) back.classList.add('armed');
   back.disabled = locked;
   if (leaving) back.dataset.tip = 'Escape again, or click, to leave without saving';
   back.onclick = () => {
@@ -468,12 +469,10 @@ export function renderEditor(): void {
   // real host (and smoke) does not need a workbench modal.
   if (d.id !== undefined) {
     const delLabel = d.deleting ? 'Deleting…' : d.confirmDelete ? 'Confirm delete' : 'Delete';
-    const del = el(
-      'button',
-      'wedelete' + (d.confirmDelete && !d.deleting ? ' armed' : ''),
-      delLabel
-    ) as HTMLButtonElement;
-    del.type = 'button';
+    // Outlined red, not filled: a destructive secondary beside Save.
+    const del = action({ kind: 'line', tone: 'danger' }, delLabel);
+    del.classList.add('wedelete');
+    if (d.confirmDelete && !d.deleting) del.classList.add('armed');
     del.disabled = locked;
     del.dataset.tip = d.confirmDelete
       ? 'Click again to permanently delete this workflow'
@@ -481,8 +480,8 @@ export function renderEditor(): void {
     del.onclick = () => postDelete();
     head.append(del);
   }
-  const save = el('button', 'wesave', d.saving ? 'Saving…' : 'Save') as HTMLButtonElement;
-  save.type = 'button';
+  const save = action({ kind: 'fill', tone: 'none' }, d.saving ? 'Saving…' : 'Save');
+  save.classList.add('wesave');
   save.disabled = locked || authoring.structuralReasons(d.steps).length > 0;
   save.onclick = () => postSave();
   head.append(save);
@@ -663,6 +662,7 @@ function disarmBack(): void {
   const back = document.querySelector<HTMLElement>('#wfeditor .weback');
   if (!back) return;
   back.classList.remove('armed');
+  setAction(back, { kind: 'line', tone: 'none' });
   back.textContent = '← Board';
   delete back.dataset.tip;
 }

@@ -238,6 +238,91 @@ export function openAgents(p: Panel): HTMLElement {
   return drawer;
 }
 
+/** The bottom drawer's modes, as `webview/bottom_drawer_modes.ts` names them.
+ *  Spelled here because importing that module, even for a type, pulls the
+ *  whole webview graph into the test build; a wrong id fails at the hub. */
+type DrawerModeId = 'agents' | 'workflows' | 'routines' | 'remote' | 'warm' | 'awake';
+
+/** Raise the bottom drawer in `mode` off its hub word, from shut or from
+ *  another mode, and hand back the drawer. */
+export function openDrawer(p: Panel, mode: DrawerModeId): HTMLElement {
+  const doc = p.window.document;
+  const drawer = doc.querySelector<HTMLElement>('#bottomdrawer');
+  if (drawer && !drawer.hidden) doc.querySelector<HTMLElement>('#bottomdrawer-close')?.click();
+  const word = doc.querySelector<HTMLElement>(`#bottomhub [data-drawer-mode="${mode}"]`);
+  assert.ok(word, `no ${mode} word on the bottom hub`);
+  word.click();
+  assert.ok(drawer && !drawer.hidden, `${mode} opened no drawer`);
+  return drawer;
+}
+
+/** The host's confirmation, as `session_close.ts` raises one for End, over
+ *  the whole panel. `over` replaces the default's fields. */
+export function openConfirm(p: Panel, over: Partial<ConfirmModalMessage> = {}): HTMLElement {
+  p.push({
+    type: 'confirmModal',
+    requestId: 'confirm-1',
+    title: 'End Platform seam?',
+    detail: 'Its transcript is kept.',
+    actions: [{ id: 'end', label: 'End', destructive: true }],
+    ...over
+  });
+  const scrim = p.window.document.querySelector<HTMLElement>('#cscrim');
+  assert.ok(scrim && !scrim.hidden, 'the confirmation did not open');
+  return scrim;
+}
+
+/** The servers sheet over one repo at `cwd`, opened by its door the way a
+ *  reader does. The starts arrive with a `ports` push (`portsMsg`). */
+export function openServers(
+  p: Panel,
+  rows: ServerRowView[],
+  cwd = '/Users/someone/proj'
+): HTMLElement {
+  p.push(stateMessage([groupView({ cwd, label: path.basename(cwd), servers: rows })]));
+  p.window.document.querySelector<HTMLElement>('.sdoor')?.click();
+  const sheet = p.window.document.querySelector<HTMLElement>('#runsheet');
+  assert.ok(sheet, 'the door opened no servers sheet');
+  return sheet;
+}
+
+/** The login sheet for the first signed-out brand in `accounts`, opened from
+ *  the nav's Log in through that brand's Sign in. */
+export function openLogin(p: Panel, accounts: AccountView[]): HTMLElement {
+  p.push(stateMessage([groupView()], { accounts }));
+  const doc = p.window.document;
+  doc.querySelector<HTMLElement>('#nav .lim')?.click();
+  const first = accounts.find((a) => a.state === 'signed_out');
+  [...doc.querySelectorAll<HTMLButtonElement>('button.act.in')]
+    .find((b) => first !== undefined && b.closest('.acct')?.textContent?.includes(first.name))
+    ?.click();
+  const scrim = doc.querySelector<HTMLElement>('#ascrim');
+  assert.ok(scrim && !scrim.hidden, 'the login sheet did not open');
+  return scrim;
+}
+
+/** The first-launch dialog, as the host raises it, over `accounts`. */
+export function openOnboarding(p: Panel, accounts: AccountView[]): void {
+  p.push(stateMessage([groupView()], { accounts, onboarding: true }));
+}
+
+/** The workflow editor on the saved workflow labelled `label`, by the
+ *  Workflows drawer's row Edit. The board must already carry it. */
+export function editWorkflow(p: Panel, label: string): void {
+  const doc = p.window.document;
+  doc.querySelector<HTMLElement>('.card')?.click();
+  openDrawer(p, 'workflows');
+  [...doc.querySelectorAll<HTMLElement>('#bottomdrawer-body .wsrow')]
+    .find((row) => (row.querySelector('.nm')?.textContent ?? '').includes(label))
+    ?.querySelector<HTMLElement>('.act.edit')
+    ?.click();
+}
+
+/** `editWorkflow` on `plan→build→review`, the workflow editor suites' fixture. */
+export function openEditShip(p: Panel): void {
+  editWorkflow(p, 'plan→build→review');
+}
+
 /** A switch row's label alone: `.t`'s first child rather than the whole of it,
  *  since a row may carry a `.tag` in there too ("beta") and `textContent` runs
  *  the two words together. */
@@ -717,13 +802,66 @@ export const enter = (p: Panel): void => {
  * otherwise, which is every single-group scenario.
  */
 export function newDraft(p: Panel, cwd?: string): void {
-  const halves = [...p.window.document.querySelectorAll<HTMLElement>('.card.add .half')];
-  const half = halves.find(
+  const half = addHalves(p).find(
     (h) => h.dataset.act === 'open' && (cwd === undefined || h.dataset.cwd === cwd)
   );
   assert.ok(half, `no New half${cwd === undefined ? '' : ` for ${cwd}`}`);
   half.click();
 }
+
+/** The two halves of every add slot on the board: Resume, then New. */
+export const addHalves = (p: Panel): HTMLElement[] => [
+  ...p.window.document.querySelectorAll<HTMLElement>('.card.add .half')
+];
+
+/** A conversation as the host sends one, with only what a case is about set. */
+export const conversationView = (over: Partial<ConversationView> = {}): ConversationView => ({
+  sessionId: 'abc',
+  brand: 'claude',
+  title: 'Measure board columns',
+  titled: true,
+  lastActivity: Date.now() - 60_000,
+  branch: 'staging',
+  cwd: '/dev/app',
+  ...over
+});
+
+export type ListConversations = Extract<WebviewMessage, { type: 'listConversations' }>;
+
+/** The resume picker's last ask for conversations. */
+export const conversationsAsk = (p: Panel): ListConversations => {
+  const last = [...p.posted].reverse().find((m) => m.type === 'listConversations');
+  assert.ok(last?.type === 'listConversations', 'the picker asked for no conversations');
+  return last;
+};
+
+/** The host's answer to the picker's last ask: page 1 of snapshot `snap-1`
+ *  unless that ask carried a cursor, whose place it answers. */
+export const answerConversations = (
+  p: Panel,
+  rows: ConversationView[],
+  over: Partial<ConversationsMessage> = {}
+): void => {
+  const ask = conversationsAsk(p);
+  p.push({
+    type: 'conversations',
+    requestId: ask.requestId,
+    cwd: ask.cwd,
+    snapshotId: ask.cursor?.snapshotId ?? 'snap-1',
+    offset: ask.cursor?.offset ?? 0,
+    rows,
+    ...over
+  });
+};
+
+/** The resume picker, opened by the add slot's Resume half and answered with
+ *  one conversation. */
+export const openPicker = (p: Panel, cwd = '/dev/app'): void => {
+  addHalves(p)
+    .find((h) => h.dataset.act === 'resume')
+    ?.click();
+  answerConversations(p, [conversationView()], { cwd });
+};
 
 /**
  * Type literal text into the composer, replacing what is there, and announce

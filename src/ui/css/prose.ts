@@ -69,5 +69,12 @@ export const css = /* css */ `
      session there. */
   .prose .pchip.model { background: color-mix(in srgb, var(--av-fg-3) 18%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-fg-3) 50%, transparent); }
+  /* A workflow: neutral like the composer's own workflow chip, one step
+     stronger than a model, and marked with the glyph that chip wears. */
+  .prose .pchip.workflow { background: color-mix(in srgb, var(--av-fg-2) 20%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-fg-2) 60%, transparent); }
+  .prose .pchip.workflow::before { content: ''; display: inline-block; width: 1em; height: 1em;
+    margin-right: 3px; vertical-align: -0.125em; background: currentColor;
+    mask: var(--workflow-mark) center / contain no-repeat; }
   .prose .pchip.ProseMirror-selectednode { outline: 1px solid var(--av-focus); }
 `;

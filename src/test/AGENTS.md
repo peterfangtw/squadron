@@ -485,8 +485,12 @@ smoke/
   models.smoke.ts    installed model-discovery CLI, configured accounts with
                      the panel closed; runs before panel.smoke in the barrel
   asks.smoke.ts      an answered ask, replayed off the fixture transcript
+  ask_columns.smoke.ts the ask's two columns as boxes: the preview fits its widest
+                     sample, and neither a peek nor typing moves the divide
   thread_table.smoke.ts a table wider than the dock scrolls inside itself, and
                      the thread does not pan
+  quiet_turns.smoke.ts a peer's message through `squadron-send`: one line until
+                     pressed, whatever it opens with, and the label by keyboard
   diff.smoke.ts      a pill's counts: the hue they resolve to, and the tab they
                      open — against HEAD, re-read, and with the file gone
   session.smoke.ts   one owned session's whole life, in sequence

@@ -2,7 +2,7 @@ import { icon } from '../ui/icons';
 import * as ticketRefs from '../core/ticket_ref';
 import * as ticketToken from '../core/ticket_token';
 import * as clipboard from './mention_clipboard';
-import { iconButton } from './kit';
+import { action, iconButton } from './kit';
 import { el } from './dom';
 import { ui, vscode } from './state';
 import * as sheets from './sheet';
@@ -141,7 +141,8 @@ export function takeTicketDetail(message: TicketDetailMessage): void {
   if (message.state === 'error') {
     const error = el('p', 'td-notice', message.reason);
     error.setAttribute('role', 'alert');
-    const retry = el('button', 'td-retry', 'Retry');
+    const retry = action({ kind: 'line', tone: 'none' }, 'Retry');
+    retry.classList.add('td-retry');
     retry.onclick = request;
     body.append(error, retry);
     if (focusBody) retry.focus({ preventScroll: true });

@@ -123,7 +123,7 @@ section('a monorepo, in the real IDE', () => {
     const picked = await portOf(one);
     assert.ok(picked && firstFree, 'no port was offered');
     assert.notEqual(picked, firstFree, 'the last free port is the first one');
-    await sheet().locator('.sact.go').click();
+    await sheet().locator('.sact.chosen').click();
     await closeServers();
 
     // Green means the host wrote the reservation, created a terminal, ran the

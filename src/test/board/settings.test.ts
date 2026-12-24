@@ -261,7 +261,7 @@ test.describe('settings modal', () => {
     );
     assert.ok(show);
     const style = p.window.getComputedStyle(show);
-    assert.equal(style.cursor, 'pointer', 'the shared .b rank styles it, not the UA');
+    assert.equal(style.cursor, 'pointer', 'the action sheet styles it, not the UA');
     assert.equal(style.borderRadius, '5px');
   });
 });

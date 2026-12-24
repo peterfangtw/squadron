@@ -3,26 +3,20 @@ import { describe, it } from 'node:test';
 import { checkoutLabel } from '../../ui/text';
 import {
   Panel,
+  addHalves,
+  answerConversations,
   cardView,
+  conversationView,
+  conversationsAsk,
   enter,
   groupView,
   lastOpen,
   openPanel,
+  openPicker,
   stateMessage,
+  type ListConversations,
   typeIn
 } from '../harness';
-
-/** A conversation as the host sends one, with only what a case is about set. */
-const conversationView = (over: Partial<ConversationView> = {}): ConversationView => ({
-  sessionId: 'abc',
-  brand: 'claude',
-  title: 'Measure board columns',
-  titled: true,
-  lastActivity: Date.now() - 60_000,
-  branch: 'staging',
-  cwd: '/dev/app',
-  ...over
-});
 
 /** A board with one group and its add slot, which is where resume starts. */
 const board = (
@@ -44,44 +38,12 @@ const posted = (p: Panel): Extract<WebviewMessage, { type: 'resume' }> => {
   return last;
 };
 
-const halves = (p: Panel): HTMLElement[] => [
-  ...p.window.document.querySelectorAll<HTMLElement>('.card.add .half')
-];
-
 const rows = (p: Panel): HTMLElement[] => [
   ...p.window.document.querySelectorAll<HTMLElement>('.pit')
 ];
 
-type ListConversations = Extract<WebviewMessage, { type: 'listConversations' }>;
-
-/** The picker's last ask for conversations. */
-const asked = (p: Panel): ListConversations => {
-  const last = [...p.posted].reverse().find((m) => m.type === 'listConversations');
-  assert.ok(last?.type === 'listConversations', 'the picker asked for no conversations');
-  return last;
-};
-
 const asks = (p: Panel): ListConversations[] =>
   p.posted.filter((m): m is ListConversations => m.type === 'listConversations');
-
-/** The host's answer to the picker's last ask: page 1 of snapshot `snap-1`
- *  unless that ask carried a cursor, whose place it answers. */
-const answer = (
-  p: Panel,
-  rows: ConversationView[],
-  over: Partial<ConversationsMessage> = {}
-): void => {
-  const ask = asked(p);
-  p.push({
-    type: 'conversations',
-    requestId: ask.requestId,
-    cwd: ask.cwd,
-    snapshotId: ask.cursor?.snapshotId ?? 'snap-1',
-    offset: ask.cursor?.offset ?? 0,
-    rows,
-    ...over
-  });
-};
 
 /** `n` rows, newest first, keyed `<prefix>0`…; distinct titles for search cases. */
 const many = (n: number, prefix = 'r', from = 0): ConversationView[] =>
@@ -112,25 +74,18 @@ const key = (p: Panel, name: string): void => {
     ?.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: name, bubbles: true }));
 };
 
-const openPicker = (p: Panel, cwd = '/dev/app'): void => {
-  halves(p)
-    .find((h) => h.dataset.act === 'resume')
-    ?.click();
-  answer(p, [conversationView()], { cwd });
-};
-
 describe('the add slot', () => {
   it('offers both a resume and a new session, in that order', (t) => {
     const p = board(t);
     assert.deepEqual(
-      halves(p).map((h) => h.dataset.act),
+      addHalves(p).map((h) => h.dataset.act),
       ['resume', 'open']
     );
   });
 
   it('opens a draft from the second half, and starts nothing yet', (t) => {
     const p = board(t);
-    halves(p)[1]?.click();
+    addHalves(p)[1]?.click();
     assert.deepEqual(p.posted, [], 'New spawned before there was anything to say');
 
     // The send is what starts it, and it starts here: since row 71 a start is
@@ -144,8 +99,8 @@ describe('the add slot', () => {
 
   it('asks for the folder’s conversations from the first, and starts nothing', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    const requestId = asked(p).requestId;
+    addHalves(p)[0]?.click();
+    const requestId = conversationsAsk(p).requestId;
     assert.ok(requestId);
     assert.deepEqual(p.posted, [{ type: 'listConversations', requestId, cwd: '/dev/app' }]);
   });
@@ -154,7 +109,7 @@ describe('the add slot', () => {
 describe('the resume picker', () => {
   it('returns focus to the Resume control that opened it', (t) => {
     const p = board(t);
-    const opener = halves(p).find((h) => h.dataset.act === 'resume');
+    const opener = addHalves(p).find((h) => h.dataset.act === 'resume');
     assert.ok(opener);
     opener.focus();
     assert.equal(p.window.document.activeElement, opener, 'Resume cannot take focus');
@@ -247,7 +202,7 @@ describe('the resume picker', () => {
   });
   it('says it is reading before the host answers', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
+    addHalves(p)[0]?.click();
     assert.equal(p.window.document.getElementById('picker')?.hidden, false);
     assert.match(
       p.window.document.querySelector('.pnote')?.textContent ?? '',
@@ -266,8 +221,10 @@ describe('the resume picker', () => {
 
   it('marks a prompt standing in for a title', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ title: 'now do the websocket client', titled: false })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
+      conversationView({ title: 'now do the websocket client', titled: false })
+    ]);
     const [row] = rows(p);
     assert.ok(row?.querySelector('.t')?.classList.contains('said'), 'untitled row not marked');
     // And it is not offered as the resumed session's name — `--name` should not
@@ -285,8 +242,8 @@ describe('the resume picker', () => {
     // other as a prompt standing in, so nothing a CLI guessed reaches `--name`
     // here and a resumed session goes on titling itself.
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ title: 'Own the stated name', titled: true })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ title: 'Own the stated name', titled: true })]);
     rows(p)[0]?.click();
     const posted = p.posted.at(-1) as { name?: string; placeholder?: string };
     assert.equal(posted.name, 'Own the stated name');
@@ -295,8 +252,8 @@ describe('the resume picker', () => {
 
   it('shows a running conversation rather than hiding it', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ running: true })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ running: true })]);
     assert.equal(rows(p)[0]?.querySelector('.now')?.textContent, 'running');
   });
 
@@ -373,8 +330,8 @@ describe('the resume picker', () => {
         }
       ]
     });
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ brand: 'grok' })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ brand: 'grok' })]);
     rows(p)[0]?.click();
     const out = posted(p).target ?? {};
     assert.equal(out.model, '', 'a Claude model rode a Grok resume');
@@ -395,8 +352,8 @@ describe('the resume picker', () => {
 
   it('resumes a sibling checkout in its own directory, and says which', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ cwd: '/dev/app/apps/web', where: 'apps/web' })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ cwd: '/dev/app/apps/web', where: 'apps/web' })]);
     assert.match(rows(p)[0]?.querySelector('.m')?.textContent ?? '', /apps\/web/);
     rows(p)[0]?.click();
     // The picker's folder would be the wrong one: the CLI finds a session id
@@ -407,8 +364,8 @@ describe('the resume picker', () => {
   it('paints the host Windows checkout leaf and resumes its raw directory', (t) => {
     const cwd = 'C:\\work\\App\\.worktrees\\ENG-42';
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ cwd, where: checkoutLabel('C:\\work\\App', cwd) })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ cwd, where: checkoutLabel('C:\\work\\App', cwd) })]);
     assert.match(rows(p)[0]?.querySelector('.m')?.textContent ?? '', /ENG-42/);
     assert.ok(!rows(p)[0]?.querySelector('.m')?.textContent?.includes('C:'));
     rows(p)[0]?.click();
@@ -417,8 +374,8 @@ describe('the resume picker', () => {
 
   it('takes the row the arrows are resting on when Enter is pressed', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
       conversationView({ sessionId: 'first' }),
       conversationView({ sessionId: 'second' })
     ]);
@@ -467,16 +424,18 @@ describe('the resume picker', () => {
 
   it('paints a brand mark on a Grok row', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ brand: 'grok', sessionId: 'g1', title: 'Load the session' })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
+      conversationView({ brand: 'grok', sessionId: 'g1', title: 'Load the session' })
+    ]);
     const [row] = rows(p);
     assert.ok(row?.querySelector('.bmwrap .bm.gr'), 'Grok row has no brand mark');
   });
 
   it('marks an already-running Codex row with its own brand', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
       conversationView({
         brand: 'codex',
         sessionId: 'cx1',
@@ -491,8 +450,8 @@ describe('the resume picker', () => {
 
   it('treats the same session id on two brands as two rows', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
       conversationView({ sessionId: 'same', brand: 'claude', title: 'Claude turn' }),
       conversationView({ sessionId: 'same', brand: 'grok', title: 'Grok turn' })
     ]);
@@ -503,8 +462,10 @@ describe('the resume picker', () => {
 
   it('posts the row’s brand when a Grok row is pressed', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ brand: 'grok', sessionId: 'g1', title: 'Load the session' })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
+      conversationView({ brand: 'grok', sessionId: 'g1', title: 'Load the session' })
+    ]);
     rows(p)[0]?.click();
     assert.equal(posted(p).target?.brand, 'grok');
   });
@@ -512,8 +473,8 @@ describe('the resume picker', () => {
   it('asks the host to search the open’s snapshot once typing pauses', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
       conversationView({ sessionId: 'a', title: 'Measure board columns' }),
       conversationView({ sessionId: 'b', title: 'Probe the resume flag' })
     ]);
@@ -524,11 +485,11 @@ describe('the resume picker', () => {
     assert.equal(asks(p).length, before, 'searched before typing paused');
     t.mock.timers.tick(1);
     assert.equal(asks(p).length, before + 1, 'one search per pause');
-    const ask = asked(p);
+    const ask = conversationsAsk(p);
     assert.equal(ask.query, 'resume');
     assert.deepEqual(ask.cursor, { snapshotId: 'snap-1', offset: 0 });
     assert.notEqual(ask.requestId, asks(p)[0]?.requestId);
-    answer(p, [conversationView({ sessionId: 'b', title: 'Probe the resume flag' })]);
+    answerConversations(p, [conversationView({ sessionId: 'b', title: 'Probe the resume flag' })]);
     assert.deepEqual(
       rows(p).map((r) => r.dataset.key),
       ['claude\0b']
@@ -541,7 +502,7 @@ describe('the resume picker', () => {
     openPicker(p);
     typeQuery(p, 'grok');
     t.mock.timers.tick(150);
-    answer(p, []);
+    answerConversations(p, []);
     assert.equal(
       p.window.document.querySelector('.pnote')?.textContent,
       'No conversation matches that.'
@@ -550,8 +511,8 @@ describe('the resume picker', () => {
 
   it('says the 30-day window is empty when the folder has no recent history', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, []);
+    addHalves(p)[0]?.click();
+    answerConversations(p, []);
     assert.match(
       p.window.document.querySelector('.pnote')?.textContent ?? '',
       /^No conversation in the last 30 days\.$/
@@ -560,8 +521,8 @@ describe('the resume picker', () => {
 
   it('ignores an answer for a folder it is no longer asking about', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView()], { cwd: '/dev/elsewhere' });
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView()], { cwd: '/dev/elsewhere' });
     assert.equal(rows(p).length, 0, 'another folder’s conversations were drawn');
   });
 });
@@ -569,8 +530,8 @@ describe('the resume picker', () => {
 describe('the resume picker’s pages', () => {
   it('asks for a fresh ranking on open and draws page 1 in the host’s order', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    const ask = asked(p);
+    addHalves(p)[0]?.click();
+    const ask = conversationsAsk(p);
     assert.ok(ask.requestId, 'the open carried no request id');
     assert.equal(ask.cursor, undefined, 'an open must rank afresh, not page an old snapshot');
     assert.equal(ask.query, undefined);
@@ -584,7 +545,7 @@ describe('the resume picker’s pages', () => {
         lastActivity: Date.now() - 86_400_000
       })
     ];
-    answer(p, page);
+    answerConversations(p, page);
     assert.deepEqual(
       keys(p),
       page.map((r) => r.title)
@@ -593,22 +554,22 @@ describe('the resume picker’s pages', () => {
 
   it('offers no older rows when the host says the list ends', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(5));
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(5));
     assert.equal(more(p), null);
   });
 
   it('appends the next page without drawing a row twice', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     assert.equal(more(p)?.textContent, 'Show older');
     more(p)?.click();
-    const ask = asked(p);
+    const ask = conversationsAsk(p);
     assert.deepEqual(ask.cursor, { snapshotId: 'snap-1', offset: 20 });
     assert.equal(ask.query, undefined);
     // `r19` again: the de-duplication guard behind the snapshot's own.
-    answer(p, [...many(1, 'r', 19), ...many(3, 'r', 20)]);
+    answerConversations(p, [...many(1, 'r', 19), ...many(3, 'r', 20)]);
     assert.deepEqual(
       keys(p),
       many(23).map((r) => r.title)
@@ -618,17 +579,17 @@ describe('the resume picker’s pages', () => {
 
   it('loads the next page when the arrows walk past the last row', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(2), { next: { snapshotId: 'snap-1', offset: 2 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(2), { next: { snapshotId: 'snap-1', offset: 2 } });
     const before = asks(p).length;
     key(p, 'ArrowDown');
     assert.equal(asks(p).length, before, 'walking onto the last row loaded a page');
     key(p, 'ArrowDown');
     assert.equal(asks(p).length, before + 1, 'walking past the last row loaded no page');
-    assert.deepEqual(asked(p).cursor, { snapshotId: 'snap-1', offset: 2 });
+    assert.deepEqual(conversationsAsk(p).cursor, { snapshotId: 'snap-1', offset: 2 });
     key(p, 'ArrowDown');
     assert.equal(asks(p).length, before + 1, 'a page already asked for was asked again');
-    answer(p, many(1, 'r', 2));
+    answerConversations(p, many(1, 'r', 2));
     assert.equal(p.window.document.querySelector('.pit.on .t')?.textContent, 'Row r2');
     key(p, 'Enter');
     assert.equal(posted(p).sessionId, 'r2');
@@ -636,12 +597,12 @@ describe('the resume picker’s pages', () => {
 
   it('keeps the highlighted row when Show older is clicked', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     key(p, 'ArrowDown');
     key(p, 'ArrowDown');
     more(p)?.click();
-    answer(p, many(20, 'r', 20), { next: { snapshotId: 'snap-1', offset: 40 } });
+    answerConversations(p, many(20, 'r', 20), { next: { snapshotId: 'snap-1', offset: 40 } });
     assert.equal(rows(p).length, 40);
     assert.equal(p.window.document.querySelector('.pit.on .t')?.textContent, 'Row r2');
     key(p, 'Enter');
@@ -651,8 +612,8 @@ describe('the resume picker’s pages', () => {
   it('takes the first match of a search typed and entered before the host answered', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [
+    addHalves(p)[0]?.click();
+    answerConversations(p, [
       conversationView({ sessionId: 'a', title: 'Measure board columns' }),
       conversationView({ sessionId: 'b', title: 'Probe the resume flag' })
     ]);
@@ -660,14 +621,14 @@ describe('the resume picker’s pages', () => {
     typeQuery(p, 'probe');
     key(p, 'Enter');
     assert.equal(asks(p).length, before + 1, 'Enter left the search waiting for the pause');
-    assert.equal(asked(p).query, 'probe');
+    assert.equal(conversationsAsk(p).query, 'probe');
     assert.ok(
       !p.posted.some((m) => m.type === 'resume'),
       'Enter resumed a row of the list the search replaces'
     );
     t.mock.timers.tick(150);
     assert.equal(asks(p).length, before + 1, 'the search Enter sent was sent again');
-    answer(p, [conversationView({ sessionId: 'b', title: 'Probe the resume flag' })]);
+    answerConversations(p, [conversationView({ sessionId: 'b', title: 'Probe the resume flag' })]);
     assert.equal(posted(p).sessionId, 'b');
   });
 
@@ -679,7 +640,7 @@ describe('the resume picker’s pages', () => {
     t.mock.timers.tick(150);
     key(p, 'Enter');
     assert.ok(!p.posted.some((m) => m.type === 'resume'), 'Enter took a row before the answer');
-    answer(p, []);
+    answerConversations(p, []);
     assert.ok(!p.posted.some((m) => m.type === 'resume'));
     assert.equal(
       p.window.document.querySelector('.pnote')?.textContent,
@@ -690,7 +651,7 @@ describe('the resume picker’s pages', () => {
     key(p, 'Enter');
     typeQuery(p, 'probes');
     t.mock.timers.tick(150);
-    answer(p, [conversationView({ sessionId: 'p', title: 'Probes' })]);
+    answerConversations(p, [conversationView({ sessionId: 'p', title: 'Probes' })]);
     assert.ok(!p.posted.some((m) => m.type === 'resume'), 'a withdrawn Enter still resumed');
   });
 
@@ -713,18 +674,18 @@ describe('the resume picker’s pages', () => {
     typeQuery(p, 'probe');
     key(p, 'Enter');
     key(p, 'ArrowDown');
-    answer(p, many(2));
+    answerConversations(p, many(2));
     assert.equal(rows(p).length, 2);
     assert.ok(!p.posted.some((m) => m.type === 'resume'), 'a withdrawn Enter still resumed');
   });
 
   it('presses the highlighted row while a page is only being appended', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     key(p, 'ArrowDown');
     more(p)?.click();
-    assert.equal(asked(p).cursor?.offset, 20);
+    assert.equal(conversationsAsk(p).cursor?.offset, 20);
     key(p, 'Enter');
     assert.equal(posted(p).sessionId, 'r1');
   });
@@ -735,10 +696,10 @@ describe('the resume picker’s pages', () => {
     openPicker(p);
     typeQuery(p, 'probe');
     key(p, 'Enter');
-    answer(p, [], { expired: true });
-    assert.equal(asked(p).query, 'probe');
+    answerConversations(p, [], { expired: true });
+    assert.equal(conversationsAsk(p).query, 'probe');
     assert.ok(!p.posted.some((m) => m.type === 'resume'), 'Enter took a row before the restart');
-    answer(p, [conversationView({ sessionId: 'p1', title: 'Probe the flag' })], {
+    answerConversations(p, [conversationView({ sessionId: 'p1', title: 'Probe the flag' })], {
       snapshotId: 'snap-2'
     });
     assert.equal(posted(p).sessionId, 'p1');
@@ -746,24 +707,24 @@ describe('the resume picker’s pages', () => {
 
   it('ignores a reply whose request or snapshot is not the one asked for', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
-    answer(p, many(1, 'stale'), { requestId: 'an-older-ask', offset: 0 });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    answerConversations(p, many(1, 'stale'), { requestId: 'an-older-ask', offset: 0 });
     assert.equal(rows(p).length, 20, 'a reply to another request was drawn');
     more(p)?.click();
-    answer(p, many(1, 'other'), { snapshotId: 'snap-2' });
+    answerConversations(p, many(1, 'other'), { snapshotId: 'snap-2' });
     assert.equal(rows(p).length, 20, 'a page of another snapshot was appended');
-    answer(p, many(1, 'r', 20));
+    answerConversations(p, many(1, 'r', 20));
     assert.equal(rows(p).length, 21);
   });
 
   it('ignores a late reply to the picker it closed, though the folder is the same', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    const first = asked(p);
+    addHalves(p)[0]?.click();
+    const first = conversationsAsk(p);
     key(p, 'Escape');
-    halves(p)[0]?.click();
-    assert.notEqual(asked(p).requestId, first.requestId);
+    addHalves(p)[0]?.click();
+    assert.notEqual(conversationsAsk(p).requestId, first.requestId);
     p.push({
       type: 'conversations',
       requestId: first.requestId,
@@ -778,15 +739,15 @@ describe('the resume picker’s pages', () => {
 
   it('restarts at page 1 when the snapshot expired', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     more(p)?.click();
-    answer(p, [], { expired: true });
-    const ask = asked(p);
+    answerConversations(p, [], { expired: true });
+    const ask = conversationsAsk(p);
     assert.equal(ask.cursor, undefined, 'an expired snapshot was paged again');
     assert.equal(ask.query, undefined);
     assert.equal(rows(p).length, 20, 'the list emptied while page 1 was read again');
-    answer(p, many(2, 'fresh'), { snapshotId: 'snap-2' });
+    answerConversations(p, many(2, 'fresh'), { snapshotId: 'snap-2' });
     assert.deepEqual(keys(p), ['Row fresh0', 'Row fresh1']);
   });
 
@@ -796,12 +757,12 @@ describe('the resume picker’s pages', () => {
     openPicker(p);
     typeQuery(p, 'probe');
     t.mock.timers.tick(150);
-    answer(p, [], { expired: true });
-    const ask = asked(p);
+    answerConversations(p, [], { expired: true });
+    const ask = conversationsAsk(p);
     assert.equal(ask.cursor, undefined);
     assert.equal(ask.query, 'probe');
     assert.equal(filterBox(p).value, 'probe');
-    answer(p, [conversationView({ sessionId: 'p1', title: 'Probe the flag' })], {
+    answerConversations(p, [conversationView({ sessionId: 'p1', title: 'Probe the flag' })], {
       snapshotId: 'snap-2'
     });
     assert.deepEqual(keys(p), ['Probe the flag']);
@@ -810,13 +771,13 @@ describe('the resume picker’s pages', () => {
   it('shows a match from beyond the loaded pages as its query’s first page', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     typeQuery(p, 'ledger');
     t.mock.timers.tick(150);
     // One matched by its prompt, one by the name somebody stated for it; both
     // were on page 3, never loaded here.
-    answer(
+    answerConversations(
       p,
       [
         conversationView({ sessionId: 'deep1', title: 'Fix the ledger rounding', titled: false }),
@@ -826,8 +787,8 @@ describe('the resume picker’s pages', () => {
     );
     assert.deepEqual(keys(p), ['Fix the ledger rounding', 'Ledger export']);
     more(p)?.click();
-    assert.deepEqual(asked(p).cursor, { snapshotId: 'snap-1', offset: 2 });
-    assert.equal(asked(p).query, 'ledger', 'the next page of a search lost its query');
+    assert.deepEqual(conversationsAsk(p).cursor, { snapshotId: 'snap-1', offset: 2 });
+    assert.equal(conversationsAsk(p).query, 'ledger', 'the next page of a search lost its query');
   });
 
   it('drops a late reply to an earlier query', (t) => {
@@ -836,7 +797,7 @@ describe('the resume picker’s pages', () => {
     openPicker(p);
     typeQuery(p, 'a');
     t.mock.timers.tick(150);
-    const first = asked(p);
+    const first = conversationsAsk(p);
     typeQuery(p, 'ab');
     t.mock.timers.tick(150);
     p.push({
@@ -848,35 +809,37 @@ describe('the resume picker’s pages', () => {
       rows: [conversationView({ sessionId: 'late', title: 'Late a' })]
     });
     assert.deepEqual(keys(p), ['Measure board columns'], 'the earlier query’s reply was drawn');
-    answer(p, [conversationView({ sessionId: 'ab', title: 'Matches ab' })]);
+    answerConversations(p, [conversationView({ sessionId: 'ab', title: 'Matches ab' })]);
     assert.deepEqual(keys(p), ['Matches ab']);
   });
 
   it('restores the unfiltered page 1 when the query is cleared', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     typeQuery(p, 'r1');
     t.mock.timers.tick(150);
-    answer(p, many(1, 'r', 1));
+    answerConversations(p, many(1, 'r', 1));
     typeQuery(p, '');
     t.mock.timers.tick(150);
-    const ask = asked(p);
+    const ask = conversationsAsk(p);
     assert.equal(ask.query, undefined, 'a cleared box still searched');
     assert.deepEqual(ask.cursor, { snapshotId: 'snap-1', offset: 0 });
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     assert.equal(rows(p).length, 20);
     assert.ok(more(p));
   });
 
   it('marks a running row on page 2, and pressing it asks for that conversation', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     more(p)?.click();
-    assert.deepEqual(asked(p).cursor, { snapshotId: 'snap-1', offset: 20 });
-    answer(p, [conversationView({ sessionId: 'live', title: 'Still running', running: true })]);
+    assert.deepEqual(conversationsAsk(p).cursor, { snapshotId: 'snap-1', offset: 20 });
+    answerConversations(p, [
+      conversationView({ sessionId: 'live', title: 'Still running', running: true })
+    ]);
     assert.equal(rows(p).length, 21);
     const row = rows(p).find((r) => r.dataset.key === 'claude\0live');
     assert.equal(row?.querySelector('.now')?.textContent, 'running');
@@ -887,11 +850,11 @@ describe('the resume picker’s pages', () => {
 
   it('ends at 500 loaded rows with no row in place of Show older', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     for (let offset = 20; offset < 500; offset += 20) {
       more(p)?.click();
-      answer(
+      answerConversations(
         p,
         many(20, 'r', offset),
         offset + 20 < 500 ? { next: { snapshotId: 'snap-1', offset: offset + 20 } } : {}
@@ -905,11 +868,11 @@ describe('the resume picker’s pages', () => {
   it('gives a query its own list under the same limit', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
+    addHalves(p)[0]?.click();
+    answerConversations(p, many(20), { next: { snapshotId: 'snap-1', offset: 20 } });
     typeQuery(p, 'row');
     t.mock.timers.tick(150);
-    answer(p, many(20, 'q'), { next: { snapshotId: 'snap-1', offset: 20 } });
+    answerConversations(p, many(20, 'q'), { next: { snapshotId: 'snap-1', offset: 20 } });
     assert.deepEqual(
       keys(p),
       many(20, 'q').map((r) => r.title),
@@ -917,7 +880,7 @@ describe('the resume picker’s pages', () => {
     );
     for (let offset = 20; offset < 500; offset += 20) {
       more(p)?.click();
-      answer(
+      answerConversations(
         p,
         many(20, 'q', offset),
         offset + 20 < 500 ? { next: { snapshotId: 'snap-1', offset: offset + 20 } } : {}
@@ -998,8 +961,8 @@ describe('resume startup feedback', () => {
 
   it('keeps feedback in the picker group while resuming the row’s own checkout', (t) => {
     const p = board(t);
-    halves(p)[0]?.click();
-    answer(p, [conversationView({ cwd: '/dev/other' })]);
+    addHalves(p)[0]?.click();
+    answerConversations(p, [conversationView({ cwd: '/dev/other' })]);
     rows(p)[0]?.click();
     assert.equal(posted(p).cwd, '/dev/other');
     assert.equal(pending(p)?.closest<HTMLElement>('.grid')?.dataset.cwd, '/dev/app');
@@ -1029,7 +992,7 @@ describe('resume startup feedback', () => {
 
   it('preserves an unsent draft while showing resume feedback', (t) => {
     const p = board(t);
-    halves(p)[1]?.click();
+    addHalves(p)[1]?.click();
     typeIn(p, 'keep this draft');
     openPicker(p);
     rows(p)[0]?.click();
@@ -1053,10 +1016,10 @@ describe('the pick a resume carries', () => {
    *  is given — a conversation of `brand`, which is what the pick is measured
    *  against. */
   const resumed = (p: Panel, brand: BrandId = 'grok'): WebviewMessage | undefined => {
-    halves(p)
+    addHalves(p)
       .find((h) => h.dataset.act === 'resume')
       ?.click();
-    answer(p, [conversationView({ brand, sessionId: 'g1' })]);
+    answerConversations(p, [conversationView({ brand, sessionId: 'g1' })]);
     rows(p)[0]?.click();
     return p.posted.at(-1);
   };

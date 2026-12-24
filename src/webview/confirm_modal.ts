@@ -1,3 +1,4 @@
+import * as kit from './kit';
 import * as sheet from './sheet';
 
 let cancelPrevious: (() => void) | undefined;
@@ -20,18 +21,18 @@ export function confirmModal(
   modal.body.textContent = view.detail;
   modal.element.setAttribute('aria-describedby', modal.body.id);
 
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'b sec';
-  cancel.textContent = 'Cancel';
+  const cancel = kit.action({ kind: 'line', tone: 'none' }, 'Cancel');
+  cancel.classList.add('confirm-cancel');
   cancel.autofocus = true;
   cancel.onclick = () => finish();
   modal.foot.append(cancel);
   for (const action of view.actions) {
-    const button = document.createElement('button');
-    button.className = action.destructive ? 'b dgr' : 'b pri';
-    button.textContent = action.label;
-    button.type = 'button';
+    // Destructive stays outlined in red: a filled red is not a rank this panel has.
+    const button = kit.action(
+      action.destructive ? { kind: 'line', tone: 'danger' } : { kind: 'fill', tone: 'none' },
+      action.label
+    );
+    button.classList.add('confirm-go');
     button.onclick = () => finish(action.id);
     modal.foot.append(button);
   }

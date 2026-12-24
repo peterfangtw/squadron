@@ -1323,6 +1323,10 @@ section('a session the panel owns, in the real IDE', () => {
     // where until 2026-08-04 it said nothing at all and a stopped run read
     // green `done`. One step completed, one working, one pending.
     await writeProgressWorking(followed, 'two', undefined, ['one']);
+    // Dated ahead of the clicks above: each acknowledges the card in the
+    // background, and one landing after this write would retire the tally.
+    const ahead = new Date(Date.now() + 60_000);
+    await fs.utimes(followed.progressFile, ahead, ahead);
     // `attached`, not `visible`: the dock is open over the board for the whole
     // of this case, so the card is rendered and covered rather than absent.
     await card()
@@ -1427,7 +1431,7 @@ section('a session the panel owns, in the real IDE', () => {
     // Free-text while live must not re-arm: no second enrich line on this send.
     await send('keep following');
     const free = panel()
-      .locator('#thread .turn.user:not(.sending)', { hasText: 'keep following' })
+      .locator('#thread .turn.user:not(.sending, .queued)', { hasText: 'keep following' })
       .last();
     await free.waitFor({ timeout: 30_000 });
     assert.equal(await free.locator('details.workflow-chat-launch').count(), 0);
@@ -1445,7 +1449,8 @@ section('a session the panel owns, in the real IDE', () => {
     await card().and(panel().locator('.busy')).waitFor({ timeout: 30_000 });
     await live.waitFor({ timeout: 10_000 });
     await send('held while live');
-    await panel().locator('#thread .outbox').waitFor({ timeout: 30_000 });
+    // The host's row, not the echo: dismissing needs one it holds.
+    await panel().locator('#thread .outbox [data-outbox-id]').waitFor({ timeout: 30_000 });
     assert.ok(
       await panel().locator('#composer #wattach .wflow:not(.armed)').count(),
       'chip stays in composer while the queue is held in the thread'
@@ -1987,7 +1992,29 @@ section('a session the panel owns, in the real IDE', () => {
     // No box before anyone means to refuse.
     assert.equal(await dlg.locator('.say-in').count(), 0);
 
+    // Deny… stays locked in while its reason is open: an accent tone, no check,
+    // and the same box. jsdom resolves neither the mix nor the box.
+    const readDeny = () =>
+      dlg
+        .locator('.pdeny')
+        .first()
+        .evaluate((node) => {
+          const css = getComputedStyle(node);
+          const box = node.getBoundingClientRect();
+          return {
+            fill: css.backgroundColor,
+            mark: getComputedStyle(node, '::before').content,
+            size: [box.width, box.height]
+          };
+        });
+    const shut = await readDeny();
+    assert.equal(shut.fill, 'rgba(0, 0, 0, 0)');
     await dlg.locator('.pdeny').first().click();
+    await dlg.locator('.pdeny[aria-expanded="true"]').waitFor();
+    const open = await readDeny();
+    assert.notEqual(open.fill, shut.fill, 'an open Deny… fills with the accent tone');
+    assert.equal(open.mark, 'none', 'a check would read as already denied');
+    assert.deepEqual(open.size, shut.size, 'locked in resized the button');
     await dlg.locator('.say-in .ProseMirror').first().fill('not that file');
     await dlg.locator('.pdeny-go').first().click();
 
@@ -2218,7 +2245,8 @@ section('a session the panel owns, in the real IDE', () => {
     const held = 'slow, and this one was held';
     await send(held);
     const outbox = panel().locator('#thread .outbox');
-    await outbox.waitFor({ timeout: 30_000 });
+    // The host's row, not the echo: an interrupt must not overtake the send.
+    await outbox.locator('[data-outbox-id]').waitFor({ timeout: 30_000 });
 
     // Watching before the drain, so the frame the handover happens on is inside
     // the sample and not before it.
@@ -3427,7 +3455,7 @@ section('a session the panel owns, in the real IDE', () => {
     for (let i = 1; i <= 3; i++) {
       await send(`tail ${i}`);
       await panel()
-        .locator('#thread .turn.user:not(.sending)', { hasText: `tail ${i}` })
+        .locator('#thread .turn.user:not(.sending, .queued)', { hasText: `tail ${i}` })
         .waitFor({ timeout: 30_000 });
       await card().and(panel().locator('.idle')).waitFor({ timeout: 30_000 });
     }
@@ -3437,7 +3465,7 @@ section('a session the panel owns, in the real IDE', () => {
     await panel().locator('#thread .outbox').waitFor({ state: 'detached', timeout: 30_000 });
     await card().and(panel().locator('.idle')).waitFor({ timeout: 30_000 });
     await panel()
-      .locator('#thread .turn.user:not(.sending)', { hasText: 'tail 3' })
+      .locator('#thread .turn.user:not(.sending, .queued)', { hasText: 'tail 3' })
       .waitFor({ timeout: 30_000 });
 
     /** Every prompt's offset, where the scroller stops, and the room under it. */

@@ -51,6 +51,15 @@ section(
       await steps.filter({ hasText: 'Step 2 of 2' }).waitFor();
       assert.equal(await steps.count(), 2, 'a forged or repeated result drew an extra step');
       assert.equal(await thread.locator('.tool.failed').count(), 1);
+      const span = (row: Element): { left: number; right: number } => {
+        const { left, right } = row.getBoundingClientRect();
+        return { left, right };
+      };
+      assert.deepEqual(
+        await launch.evaluate(span),
+        await served.evaluate(span),
+        'the launch and step rows do not share one width'
+      );
       const summary = served.locator('summary');
       await summary.getByText('Done', { exact: true }).waitFor();
       assert.match((await summary.textContent()) ?? '', /Step 1 of 2.*Check evidence/);

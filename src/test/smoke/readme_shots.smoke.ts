@@ -287,6 +287,7 @@ function collabCards(now: number): CardView[] {
     }),
     card({
       pid: 802,
+      sessionId: CODEX_ID,
       name: 'Build trip links',
       fullCwd: WEB,
       status: 'busy',
@@ -302,6 +303,7 @@ function collabCards(now: number): CardView[] {
     }),
     card({
       pid: 803,
+      sessionId: GROK_ID,
       name: 'Review trip links',
       fullCwd: WEB,
       status: 'idle',

@@ -18,7 +18,20 @@ export function refFor(pid: number, transcript: string): string {
  * pid after. The pid may have been reused by then — accepted.
  */
 export function refLabel(pid: number, name: string | undefined): string {
-  return `@${name ?? `session ${pid}`}`;
+  return `@${sessionName(name, pid)}`;
+}
+
+/** A session's card name, or `session` and the id the caller has for it. */
+export function sessionName(name: string | undefined, id: number | string): string {
+  return name ?? `session ${id}`;
+}
+
+/**
+ * Enough of a session id to tell two apart. The tail, because Codex and Grok
+ * mint UUIDv7: its head is a clock that sessions started together share.
+ */
+export function shortId(sessionId: string): string {
+  return sessionId.slice(-8);
 }
 
 // A path with `]` or a line break in it is not one this matches. No brand's

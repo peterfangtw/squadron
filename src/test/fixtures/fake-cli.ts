@@ -14,6 +14,7 @@
  * | Text | What comes back |
  * | --- | --- |
  * | `ask` | an `AskUserQuestion` control request — three questions, the multi-select in slot 2 |
+ * | `ask previews` | the same request — two questions whose options carry samples |
  * | `two` | two `Write` permission requests, both open at once |
  * | `write` | a `Write` permission request, with a suggestion on it |
  * | `held-tool` | a silent busy turn with an open Bash tool, until interrupted |
@@ -486,6 +487,40 @@ if (process.argv.includes('--json-schema')) {
     ]
   };
 
+  /** Options carrying samples: one wide and taller than any layer, then a pair
+   *  of short ones. */
+  const ASK_PREVIEWS = {
+    questions: [
+      {
+        question: 'Send this summary to the channel? Two examples are left out.',
+        header: 'Post',
+        multiSelect: false,
+        options: [
+          {
+            label: 'Send now',
+            description: 'Post the draft exactly as shown',
+            preview:
+              'https://docs.example.com/en/manual/your-account/users/roles/permissions/store-permissions' +
+              '\nline'.repeat(80)
+          },
+          { label: 'Edit first', description: 'Say what to change', preview: 'short' }
+        ]
+      },
+      {
+        question: 'Which layout?',
+        header: 'Layout',
+        multiSelect: false,
+        options: [
+          { label: 'Row', description: 'Side by side', preview: '[A] [B]' },
+          {
+            label: 'Stack them one above the other, with the longest name any option here carries, so the caption outgrows its sample',
+            preview: '[A]\n[B]'
+          }
+        ]
+      }
+    ]
+  };
+
   /** Every request left open, so an interrupt can retract them the way a real one
    *  does — the cancel arrives before the interrupt's own response. A list rather
    *  than a slot because `pending_permission_requests` is plural on the wire, and
@@ -745,7 +780,7 @@ if (process.argv.includes('--json-schema')) {
         request: {
           subtype: 'can_use_tool',
           tool_name: 'AskUserQuestion',
-          input: ASK,
+          input: text.includes('ask previews') ? ASK_PREVIEWS : ASK,
           tool_use_id: 'toolu_ask',
           requires_user_interaction: true
         }
